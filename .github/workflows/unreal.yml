@@ -2,11 +2,9 @@ name: Unreal
 # Compiles the project with the real engine and runs its tests without a window.
 # Needs a repository secret named UNREAL_TOKEN: a GitHub "classic" token with
 # only read:packages, from an account that has joined the EpicGames organization.
+# Runs on pull requests only, because each build uses about 16 free minutes.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ["Unreal/**", "Simulation/include/**", "Simulation/src/**", ".github/workflows/unreal.yml"]
   pull_request:
     paths: ["Unreal/**", "Simulation/include/**", "Simulation/src/**", ".github/workflows/unreal.yml"]
 permissions:
