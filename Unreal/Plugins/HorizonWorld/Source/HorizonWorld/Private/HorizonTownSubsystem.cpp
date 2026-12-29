@@ -96,6 +96,11 @@ bool UHorizonTownSubsystem::FindStairs(const FVector& Feet, bool bUp, FVector& O
 }
 
 void UHorizonTownSubsystem::SkipDays(int32 Days) { if (Town && Days > 0) { Town->advance(Days * hz::kDay); } }
+void UHorizonTownSubsystem::SkipToHour(float Hour)
+{
+	if (Town) { Town->advance(hz::minutesUntil(static_cast<int>(Town->now() % hz::kDay), FMath::RoundToInt32(Hour * 60.f) % hz::kDay)); }
+}
+
 int32 UHorizonTownSubsystem::GetResidentCount() const { return Town ? static_cast<int32>(Town->people().size()) : 0; }
 
 FHorizonResident UHorizonTownSubsystem::GetResident(int32 Id) const

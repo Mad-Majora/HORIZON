@@ -68,6 +68,7 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("The player walks in through the tavern door (3.0 m away, went %.1f m)"), Went / 100.0), Went > 380.0);
 			TestTrue(TEXT("The tavern floor holds"), FMath::Abs(Me->GetActorLocation().Z - Half) < 8.f);
 
+			Mind->SetAsLocalPlayerController();  // there is no real player behind it
 			Mind->Possess(Me);
 			Mind->SetControlRotation(Facing);
 			const FVector Turned = Me->GetActorLocation();

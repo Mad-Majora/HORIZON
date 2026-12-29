@@ -3,6 +3,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HorizonHUD.h"
+#include "HorizonPhotographer.h"
 #include "HorizonSky.h"
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
@@ -19,6 +20,7 @@ void AHorizonGameMode::StartPlay()
 	UWorld* World = GetWorld();
 	if (!TActorIterator<AHorizonTownPreview>(World)) { World->SpawnActor<AHorizonTownPreview>(); }
 	if (!TActorIterator<AHorizonSky>(World)) { World->SpawnActor<AHorizonSky>(); }
+	if (AHorizonPhotographer::Wanted()) { World->SpawnActor<AHorizonPhotographer>(); }
 	Super::StartPlay();
 }
 

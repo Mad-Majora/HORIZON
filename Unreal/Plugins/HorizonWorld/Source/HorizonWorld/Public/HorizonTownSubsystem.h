@@ -76,6 +76,9 @@ public:
 	bool FindStairs(const FVector& Feet, bool bUp, FVector& OutFeet) const;
 	UFUNCTION(BlueprintCallable, Category = "Horizon") void SkipDays(int32 Days);
 
+	/** Runs the town forward to the next time the clock shows this hour, 0 to 24. */
+	UFUNCTION(BlueprintCallable, Category = "Horizon") void SkipToHour(float Hour);
+
 	UFUNCTION(BlueprintPure, Category = "Horizon") int32 GetResidentCount() const;
 	UFUNCTION(BlueprintPure, Category = "Horizon") FHorizonResident GetResident(int32 Id) const;
 	/** Positions only, for everyone alive and in town. Cheap enough to call every frame. */
