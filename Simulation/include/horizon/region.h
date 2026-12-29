@@ -63,6 +63,7 @@ class Region {
   Vec2 where(const Journey& j, double t) const;         // in cells
   float traded(int from, int to, Good g) const { return flow_[static_cast<size_t>((from * size() + to) * kGoods + static_cast<int>(g))]; }  // units a week, lately
   std::vector<RegionNews> news(int max) const;
+  const History& history() const { return *history_; }
   uint64_t hash() const;
 
   // --- the player
@@ -82,6 +83,11 @@ class Region {
   void settle(Rng& rng, int towns, int villages);
   void layRoads();
   void bindFamilies();
+  // lore.cpp
+  void tracePeople();
+  void commemorate();
+  void keepChronicle();
+  bool historySound() const;                            // every number in a loaded history points at something
   void hourly();
   // people
   int homeOf(int32_t soul) const;
@@ -124,6 +130,8 @@ class Region {
   struct Moved { int32_t soul; int16_t town; };
   std::vector<Moved> moved_;                            // sorted by soul
   std::vector<float> flow_;
+  std::unique_ptr<History> history_;                    // on the heap, so the towns' pointers survive a move
+  std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
 };
 

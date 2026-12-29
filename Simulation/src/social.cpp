@@ -27,7 +27,7 @@ float Town::compat(const Person& a, const Person& b) const {
   float d = 0;
   const Trait like[] = {Openness, Honesty, Sociability, Diligence, Ambition};
   for (Trait t : like) d += std::fabs(a.trait[t] - b.trait[t]);
-  float warm = (a.trait[Kindness] + b.trait[Kindness]) * 0.32f;
+  float warm = (a.trait[Kindness] + b.trait[Kindness]) * 0.32f; if (past_) warm -= past_->grudge(a.house, b.house) * 0.008f;  // whose grandchildren they are
   float spark = static_cast<float>(mix64(static_cast<uint64_t>(std::min(a.id, b.id)) * 100003u + static_cast<uint64_t>(std::max(a.id, b.id)) + seed_) >> 40) / 16777216.0f - 0.5f;
   return clampf(0.62f - d * 0.24f + warm + spark * 0.9f + (a.hobby == b.hobby ? 0.2f : 0.0f), -1, 1);
 }
@@ -35,6 +35,10 @@ float Town::compat(const Person& a, const Person& b) const {
 bool Town::related(const Person& a, const Person& b) const {
   auto par = [](const Person& x, Id y) { return x.mother == y || x.father == y; };
   if (par(a, b.id) || par(b, a.id)) return true;
+  if (past_) {
+    auto up = [&](const Person& x, int32_t f) { for (Id y : {x.mother, x.father}) if (y >= 0 && P(y).forebear >= 0 && past_->siblings(P(y).forebear, f)) return true; return x.forebear >= 0 && past_->siblings(x.forebear, f); };
+    if ((a.forebear >= 0 && up(b, a.forebear)) || (b.forebear >= 0 && up(a, b.forebear))) return true;
+  }
   if ((a.mother >= 0 && a.mother == b.mother) || (a.father >= 0 && a.father == b.father)) return true;
   for (Id x : {a.mother, a.father}) if (x >= 0) { const Person& q = P(x); if (par(q, b.id)) return true;
     for (Id y : {b.mother, b.father}) if (y >= 0) { const Person& s = P(y); if ((q.mother >= 0 && q.mother == s.mother) || (q.father >= 0 && q.father == s.father)) return true; } }

@@ -24,6 +24,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 `Town` runs one settlement and can be used alone. `Region` (`horizon/region.h`) runs ten of them in step and moves people, goods and news along the roads.
 
+`History` (`horizon/history.h`) lives out the centuries before play, one year at a time: founders, families, rulers, wars, plagues, feuds and ruins. People alive today descend from it, and tell its stories their own way. `hzhistory [seed] [weight]` prints a region's chronicle.
+
 The same seed always gives the same world, on every compiler and in the browser. Keep it that way: take all randomness from the town's own `Rng`, never draw from it twice inside one call or expression (compilers differ on the order), and add any new state to `serialize()` in `save.cpp`.
 
 ## Build the browser viewer
