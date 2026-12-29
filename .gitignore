@@ -1,0 +1,11 @@
+build/
+Simulation/web/dist/
+
+# Unreal
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+*.sln
+*.vcxproj*

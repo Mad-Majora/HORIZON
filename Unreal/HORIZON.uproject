@@ -1,0 +1,8 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "",
+	"Description": "HORIZON",
+	"Modules": [ { "Name": "HORIZON", "Type": "Runtime", "LoadingPhase": "Default" } ],
+	"Plugins": [ { "Name": "HorizonWorld", "Enabled": true } ]
+}

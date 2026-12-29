@@ -1,0 +1,10 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1",
+	"FriendlyName": "Horizon World",
+	"Description": "Connects the HORIZON simulation core to Unreal.",
+	"Category": "Simulation",
+	"CanContainContent": false,
+	"Modules": [ { "Name": "HorizonWorld", "Type": "Runtime", "LoadingPhase": "Default" } ]
+}

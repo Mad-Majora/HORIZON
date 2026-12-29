@@ -1,0 +1,37 @@
+# HORIZON
+
+A single-player high-fantasy open world where every person has a name, a home, a job, a memory and an opinion.
+
+## What is here
+
+| Folder | What it is | State |
+| --- | --- | --- |
+| `Simulation/` | The living world, in plain C++20 with no dependencies. One town so far. | Built and tested |
+| `Simulation/web/` | A map viewer that runs the same C++ in a browser or on a phone. | Working |
+| `Unreal/` | An Unreal Engine 5 project with a plugin that runs `Simulation/` inside the game. | **Draft. Never yet compiled in Unreal.** |
+
+The simulation knows nothing about Unreal. Unreal asks it who is where, what they are doing and what they say, and draws the answer.
+
+## Build and test the simulation
+
+```sh
+cmake -S Simulation -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+```
+
+`hzrun [seed] [years] [people]` prints how a town turns out. `hzstory [seed] [years] [person]` prints one person's life.
+
+The same seed always gives the same town. Keep it that way: take all randomness from the town's own `Rng`, and add any new state to `serialize()` in `save.cpp`.
+
+## Build the browser viewer
+
+With [Emscripten](https://emscripten.org) on your PATH, run `sh Simulation/web/build.sh`, then serve `Simulation/web/dist`.
+
+## Open it in Unreal
+
+1. Install Unreal Engine 5 and Visual Studio with the C++ game development workload.
+2. Open `Unreal/HORIZON.uproject` and let it build the missing modules.
+3. Place a `HorizonTownPreview` actor in an empty level and press Play.
+
+Keep the `Simulation` and `Unreal` folders side by side. The plugin compiles the simulation's source from there.

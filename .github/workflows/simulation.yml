@@ -1,0 +1,21 @@
+name: Simulation
+on:
+  push:
+    paths: ["Simulation/**", ".github/workflows/simulation.yml"]
+  pull_request:
+    paths: ["Simulation/**", ".github/workflows/simulation.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Simulation -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure --parallel 4

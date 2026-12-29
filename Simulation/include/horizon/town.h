@@ -1,0 +1,231 @@
+// One settlement and everyone in it. Fully deterministic for a given seed and
+// sequence of player commands. Towns share nothing, so many can run in parallel.
+#pragma once
+#include "horizon/types.h"
+
+namespace hz {
+
+struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = 412;
+  bool aging = true;  // chosen when a world is created; when off, adults stay the age they are and children still grow up
+};
+
+struct PersonView { Vec2 pos; int8_t floor; bool walking, indoors; };  // metres
+
+enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell };
+enum class Deed : uint8_t { Chat, Compliment, Joke, Insult, Gift, Flirt, HelpWork, Threaten, Fight, Rumour, Steal, AskWork, Apologise };
+
+struct DeedResult { bool ok = false; std::string text; };
+
+struct TownStats {
+  int population = 0, children = 0, employed = 0, jobless = 0, sick = 0, jailed = 0, homeless = 0;
+  int births = 0, deaths = 0, weddings = 0, arrivals = 0, departures = 0, thefts = 0;
+  float avgMood = 0, coin = 0, foodDays = 0, medianCoin = 0; float avgFood = 0;
+};
+
+class Town {
+ public:
+  explicit Town(const TownConfig& cfg);
+  Town() = default;  // empty; only useful as a target for load()
+
+  // --- time
+  void advance(int minutes);
+  Minute now() const { return now_; }
+  int today() const { return static_cast<int>(now_ / kDay); }
+
+  // --- state, read-only
+  const std::string& name() const { return name_; }
+  const TownMap& map() const { return map_; }
+  const std::deque<Person>& people() const { return people_; }
+  const std::deque<Place>& places() const { return places_; }
+  const std::deque<Household>& households() const { return households_; }
+  const std::deque<Business>& businesses() const { return businesses_; }
+  const std::vector<Event>& events() const { return events_; }
+  const std::vector<Gathering>& gatherings() const { return gatherings_; }
+  const Weather& weather() const { return weather_; }
+  const Event* findEvent(int32_t id) const;
+  float price(Good g) const { return price_[static_cast<int>(g)]; }
+  float treasury() const { return treasury_; }
+  Id mayor() const { return mayor_; }
+  int age(const Person& p) const { return ageOn(p, today()); }
+  const Rel* findRel(Id a, Id b) const;
+  TownStats stats() const;
+  PersonView view(Id person, double t) const;         // where to draw someone at time t
+  std::vector<Vec2> route(Id fromPlace, Id toPlace) const;  // door to door, metres
+  int travelMinutes(Id fromPlace, Id toPlace) const;
+  uint64_t hash() const;                               // fingerprint of the whole state
+
+  // --- words, all derived from state
+  std::string fullName(Id p) const;
+  std::string birthName(Id p) const;
+  std::string jobTitle(const Person& p) const;
+  std::string activityText(const Person& p) const;     // "Kneading the morning dough"
+  std::string reasonText(const Person& p) const;       // why they chose it
+  std::string activityLine(const Activity& a, const Person& p) const;
+  std::string personality(const Person& p) const;
+  std::string moodText(const Person& p) const;
+  std::string relationText(Id a, Id b) const;          // "old friend", "sister", "rival"
+  std::string describe(const Event& e, Id blamed = -2, Id reader = None) const;
+  std::string say(Id speaker, Topic topic, Id about = None) const;  // to the player
+
+  // --- the player, who is a citizen under the same rules
+  Id addPlayer(const std::string& given, const std::string& family);
+  void renamePlayer(const std::string& given, const std::string& family);
+  Id player() const { return player_; }
+  DeedResult approach(Id target);                      // walk over; time passes
+  DeedResult goTo(Id place);
+  DeedResult deed(Deed d, Id target, Id about = None, int amount = 0);
+  std::string talk(Id target, Topic topic, Id about = None);  // conversation that both remember
+
+  // --- outside forces
+  void igniteBuilding(Id place);
+  void failHarvest();
+  void startFever();
+
+  // --- persistence
+  std::vector<uint8_t> save() const;
+  bool load(const std::vector<uint8_t>& bytes);
+
+ private:
+  struct Choice { Activity act; int minutes = 30; float score = -1e9f; };
+  struct Impact { float moral, harm, gravity; };
+
+  // layout.cpp
+  void buildMap(int population);
+  void buildInterior(Place& pl, Rng& rng);
+  Id addPlace(PlaceKind k, int tx, int ty, int tw, int th, int facing, Rng& rng);
+  void buildRoutes();
+  void routeFor(size_t place);
+  // population.cpp
+  void populate(int population);
+  Person& newPerson(bool female, int birthDay, const std::string& family);
+  void inheritTraits(Person& child, const Person* m, const Person* f);
+  Id newHousehold(Id home, float coin);
+  void joinHousehold(Id person, Id household);
+  void seedRelationships();
+  Id findHome(int size) const;
+  void chooseDream(Person& p);
+  // mind.cpp
+  void wake(Id id);
+  void settle(Person& p);
+  void decide(Person& p);
+  void begin(Person& p, const Activity& a, int minutes);
+  void interrupt(Person& p, int delay = 1);
+  void scheduleWake(Person& p, Minute t);
+  void finishActivity(Person& p, int minutes);
+  void bedtime(const Person& p, int& bed, int& up) const;
+  float computeMood(const Person& p) const;
+  bool present(const Person& p, Id place) const { return p.alive && p.inTown && p.act.place == place && p.arriveT <= now_; }
+  bool awakeHere(const Person& p, Id place) const { return present(p, place) && p.act.kind != Act::Sleep; }
+  Id findPlace(PlaceKind k, Id near) const;
+  // social.cpp
+  Rel& rel(Id a, Id b);
+  float compat(const Person& a, const Person& b) const;
+  int newsFor(const Person& p) const;                  // index of the memory most worth telling the player, or -1
+  bool related(const Person& a, const Person& b) const;
+  bool attractedTo(const Person& a, const Person& b) const;
+  void mingle(Person& p, int minutes);
+  void converse(Person& a, Person& b);
+  void gossip(Person& a, Person& b);
+  int32_t happen(Ev k, Id a, Id b, Id place, float amount, int weight);
+  void learn(Person& p, int32_t event, Id blamed, Id from, int retellings, float strength);
+  void witness(int32_t event, Id place);
+  Impact impactOf(Ev k) const;
+  void feel(Person& p, const Event& e, Id blamed, float strength, bool firsthand, float& feeling);
+  void noteLife(Id person, int32_t event);
+  void startCourting(Person& a, Person& b);
+  void endBond(Person& a, bool died);
+  void brawl(Person& a, Person& b);
+  // economy.cpp
+  void setupBusiness(Id place);
+  void restock();
+  void updatePrices();
+  void caravan();
+  void manageBusinesses();
+  void hire(Id person, Id business);
+  void leaveJob(Id person, Ev how);
+  void setShift(Person& p, const Business& b);
+  void workHours(Person& p, float hours);
+  bool buyFor(Household& h, Good g, float qty);
+  float rations(const Household& h) const;
+  float consumeFood(Household& h, float need);
+  void dailyHouseholds();
+  void closeBusiness(Business& b);
+  Id findSeller(Good g, Id near) const;
+  // life.cpp
+  void midnight();
+  void rollWeather();
+  void dailyPerson(Person& p);
+  void die(Person& p);
+  void giveBirth(Person& p);
+  void wed(Person& a, Person& b);
+  void moveOut(Person& p);
+  void immigrate(int count);
+  void emigrate(Id household);
+  void election();
+  void holdGatherings();
+  void weeklyLife();
+  void checkDream(Person& p);
+  void rehome(Household& h);
+  void pruneEvents();
+  void adoptOrphans(Household& h);
+  void pickHeir(Business& b, const Person& late);
+  // trouble.cpp
+  void commitTheft(Person& p, Id place);
+  void arrest(Person& culprit, int32_t event);
+  void watchDuty(Person& guard);
+  void fireStep();
+  void ignite(Id place, Id culprit);
+
+  int ageOn(const Person& p, int day) const { return ((p.alive ? day : p.deathDay) - p.birthDay) / kDaysPerYear; }
+  Household& houseOf(const Person& p) { return households_[static_cast<size_t>(p.household)]; }
+  const Household& houseOf(const Person& p) const { return households_[static_cast<size_t>(p.household)]; }
+  Person& P(Id i) { return people_[static_cast<size_t>(i)]; }
+  const Person& P(Id i) const { return people_[static_cast<size_t>(i)]; }
+  Place& L(Id i) { return places_[static_cast<size_t>(i)]; }
+  const Place& L(Id i) const { return places_[static_cast<size_t>(i)]; }
+  Business& B(Id i) { return businesses_[static_cast<size_t>(i)]; }
+  const Business& B(Id i) const { return businesses_[static_cast<size_t>(i)]; }
+  Vec2 spotIn(const Person& p, int8_t& floor) const;
+  template <class A> void serialize(A& ar);
+
+  std::string name_;
+  uint64_t seed_ = 0;
+  bool aging_ = true;
+  Rng rng_{1};
+  Minute now_ = 0;
+  TownMap map_;
+  std::deque<Person> people_;
+  std::deque<Place> places_;
+  std::deque<Household> households_;
+  std::deque<Business> businesses_;
+  std::vector<Event> events_;
+  int32_t nextEvent_ = 1;
+  std::vector<Gathering> gatherings_;
+  Weather weather_;
+  float price_[kGoods] = {}, sold_[kGoods] = {}, demand_[kGoods] = {};
+  float treasury_ = 0, taxRate_ = 0.12f, harvest_ = 1.0f;
+  Id mayor_ = None, player_ = None;
+  int32_t feverUntil_ = 0;
+  int fires_ = 0;
+  int births_ = 0, deaths_ = 0, weddings_ = 0, arrivals_ = 0, departures_ = 0, thefts_ = 0;
+  std::vector<std::vector<Id>> wakeRing_;  // one bucket per minute of the day
+
+  // derived from the map; rebuilt on load
+  std::vector<std::vector<uint8_t>> flow_;  // per place: direction to walk from every tile
+  std::vector<uint16_t> travel_;            // minutes between doors
+  std::vector<std::vector<Id>> byKind_;     // places of each kind
+  std::vector<int32_t> eventAt_; int32_t eventBase_ = 0;  // event id to position
+  void indexEvents();
+};
+
+// Static facts
+struct GoodInfo { const char* name; float base; float ration; };
+const GoodInfo& goodInfo(Good g);
+const char* placeKindName(PlaceKind k);
+const char* roomKindName(RoomKind k);
+const char* seasonName(Season s);
+const char* weekdayName(int d);
+const char* hobbyName(Hobby h);
+std::string clockText(int minute);
+
+}  // namespace hz
