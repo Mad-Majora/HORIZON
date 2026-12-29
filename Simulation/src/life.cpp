@@ -244,12 +244,12 @@ void Town::immigrate(int count) {
     static const char* const fams[] = {"Vale", "Ostrander", "Teague", "Morrow", "Lindqvist", "Haddon", "Corvane", "Bellamy", "Strand", "Yarrow", "Kessel", "Drummond", "Oakes", "Pellan", "Sorrow", "Whitlock"};
     std::string fam = fams[rng_.below(16)];
     const int day = today(); std::vector<Id> g;
-    auto grown = [&](bool f) { Person& p = newPerson(f, day - rng_.between(20, 36) * kDaysPerYear - rng_.below(kDaysPerYear), fam); int k = rng_.below(kBizKinds); p.skill[k] = rng_.range(15, 60); g.push_back(p.id); return p.id; };
+    auto grown = [&](bool f) { int born = day - rng_.between(20, 36) * kDaysPerYear; born -= rng_.below(kDaysPerYear); Person& p = newPerson(f, born, fam); int k = rng_.below(kBizKinds); p.skill[k] = rng_.range(15, 60); g.push_back(p.id); return p.id; };
     Id a = grown(rng_.chance(0.5f));
     if (rng_.chance(0.45f)) {
       Id b = grown(!P(a).female); P(a).partner = b; P(b).partner = a; P(a).bond = P(b).bond = Bond::Married; P(a).bondDay = P(b).bondDay = day - 700;
       for (Id q : {a, b}) (P(q).female ? P(q).likesMen : P(q).likesWomen) = true;
-      if (rng_.chance(0.6f)) { Person& k = newPerson(rng_.chance(0.5f), day - rng_.between(1, 6) * kDaysPerYear, fam); Id m = P(a).female ? a : b, f = m == a ? b : a; k.mother = m; k.father = f; inheritTraits(k, &P(m), &P(f)); P(m).children.push_back(k.id); P(f).children.push_back(k.id); g.push_back(k.id); }
+      if (rng_.chance(0.6f)) { const bool girl = rng_.chance(0.5f); Person& k = newPerson(girl, day - rng_.between(1, 6) * kDaysPerYear, fam); Id m = P(a).female ? a : b, f = m == a ? b : a; k.mother = m; k.father = f; inheritTraits(k, &P(m), &P(f)); P(m).children.push_back(k.id); P(f).children.push_back(k.id); g.push_back(k.id); }
     }
     Id hh = newHousehold(findHome(static_cast<int>(g.size())), rng_.range(60, 260));
     int32_t e = 0;

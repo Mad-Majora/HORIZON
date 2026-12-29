@@ -204,11 +204,18 @@ static void yearOf(uint64_t seed) {
   for (int q = 0; q < 4; ++q) { for (int d = 0; d < 84; ++d) r.advance(kDay); wholeRegion(r); for (int i = 0; i < r.size(); ++i) { TownStats s = r.town(i).stats(); CHECK(s.avgFood > 45, "season %d: %s goes hungry, %f", q, r.town(i).name().c_str(), s.avgFood); CHECK(s.population > (i ? 45 : 600), "%s has %d people", r.town(i).name().c_str(), s.population); CHECK(s.avgMood > -40 && s.avgMood < 45, "%f", s.avgMood); } }
   int now = 0; for (int i = 0; i < r.size(); ++i) { now += r.town(i).stats().population; for (const Person& p : r.town(i).people()) moved += p.alive && p.inTown && !p.visitor && (p.soul >> 20) != i; } CHECK(now > start * 85 / 100 && now < start * 115 / 100, "%d people became %d", start, now); CHECK(moved > 10); printf("region %d after a year: %d people, was %d; %d of them moved between places\n", (int)seed, now, start, moved);
 }
+// The same numbers from GCC, clang, MSVC and WebAssembly. If a deliberate change to the
+// simulation moves them, put the new ones here; if only one compiler disagrees, that is a bug.
+static void everywhere() {
+  Region r = region(5); r.addPlayer(2, "Ryn", "Ashford"); r.advance(20 * kDay); r.travel(0); r.advance(5 * kDay);
+  TownConfig k; k.seed = 7; Town t(k); t.advance(kDaysPerYear * kDay);
+  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 2771890549858794042ULL && b == 6962147088557302282ULL, "region %lluULL town %lluULL", a, b);
+}
 static void year_a() { yearOf(6); }
 static void year_b() { yearOf(11); }
 
 int main(int c, char** v) {
-  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"year_a", year_a}, {"year_b", year_b}};
+  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"year_a", year_a}, {"year_b", year_b}};
   for (auto& t : all) if (c < 2 || !strcmp(v[1], t.n)) t.f();
   printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }

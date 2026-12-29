@@ -149,15 +149,15 @@ void Town::populate(int population) {
       for (int c = 0; c < kids; ++c) {
         int ca = r.between(0, a - 20);
         if (ca > 19) continue;  // grown and gone to other homes
-        Person& ch = newPerson(r.chance(0.5f), bornAt(ca), fam);
+        const bool girl = r.chance(0.5f); Person& ch = newPerson(girl, bornAt(ca), fam);
         ch.mother = x; ch.father = y; inheritTraits(ch, &P(x), &P(y));
         P(x).children.push_back(ch.id); P(y).children.push_back(ch.id);
       }
     } else if (kind < 0.80f) {  // someone old, living alone
-      Person& e = newPerson(r.chance(0.55f), bornAt(r.between(63, 80)), fam); elders.push_back(e.id);
+      const bool woman = r.chance(0.55f); Person& e = newPerson(woman, bornAt(r.between(63, 80)), fam); elders.push_back(e.id);
     } else {  // young adults, alone or sharing with a sibling
       int n = r.between(1, 2);
-      for (int i = 0; i < n; ++i) newPerson(r.chance(0.5f), bornAt(r.between(18, 34)), fam);
+      for (int i = 0; i < n; ++i) { const bool woman = r.chance(0.5f); newPerson(woman, bornAt(r.between(18, 34)), fam); }
     }
     int size = static_cast<int>(people_.size() - first);
     Id home = findHome(size);
@@ -179,7 +179,7 @@ void Town::populate(int population) {
     if (a < 14) continue;
     int craft = r.below(kBizKinds);
     p.skill[craft] = clampf(static_cast<float>(a - 14) * r.range(1.0f, 2.4f) + 8, 5, 92);
-    p.skill[r.below(kBizKinds)] += r.range(3, 25);
+    const int second = r.below(kBizKinds); p.skill[second] += r.range(3, 25);
   }
   for (int pass = 0; pass < 2; ++pass)
     for (Business& b : businesses_) {
@@ -277,7 +277,7 @@ Town::Town(const TownConfig& cfg) {
   scale_ = clampf(static_cast<float>(cfg.population) / 330.0f, 0.25f, 4); if (!inRegion_) scale_ = 1; rng_ = Rng(cfg.seed);
   now_ = static_cast<Minute>(cfg.startYear) * kDaysPerYear * kDay + 20 * static_cast<Minute>(kDay);
   Rng nr(cfg.seed ^ 0x4e414d45ULL);
-  name_ = std::string(any(kTownA, nr)) + any(kTownB, nr); if (!cfg.name.empty()) name_ = cfg.name;
+  name_ = any(kTownA, nr); name_ += any(kTownB, nr); if (!cfg.name.empty()) name_ = cfg.name;
   wakeRing_.assign(kDay, {});
   for (int g = 0; g < kGoods; ++g) price_[g] = goodInfo(static_cast<Good>(g)).base;
   treasury_ = 4000 * scale_;
