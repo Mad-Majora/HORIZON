@@ -41,9 +41,7 @@ private:
 
 	UHorizonTownSubsystem* Sim() const;
 	void Forward(float Value);
-	void Backward(float Value) { Forward(-Value); }
 	void Right(float Value);
-	void Left(float Value) { Right(-Value); }
 	void Turn(float Value);
 	void Look(float Value);
 	void Run();

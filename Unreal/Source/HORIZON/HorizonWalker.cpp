@@ -48,12 +48,11 @@ bool AHorizonWalker::IsHolding() const { return Hands->GetGrabbedComponent() != 
 void AHorizonWalker::SetupPlayerInputComponent(UInputComponent* Input)
 {
 	Super::SetupPlayerInputComponent(Input);
-	Input->BindAxisKey(EKeys::W, this, &AHorizonWalker::Forward);
-	Input->BindAxisKey(EKeys::S, this, &AHorizonWalker::Backward);
-	Input->BindAxisKey(EKeys::D, this, &AHorizonWalker::Right);
-	Input->BindAxisKey(EKeys::A, this, &AHorizonWalker::Left);
-	Input->BindAxisKey(EKeys::MouseX, this, &AHorizonWalker::Turn);
-	Input->BindAxisKey(EKeys::MouseY, this, &AHorizonWalker::Look);
+	// The keys for these are in Config/DefaultInput.ini.
+	Input->BindAxis(TEXT("Forward"), this, &AHorizonWalker::Forward);
+	Input->BindAxis(TEXT("Right"), this, &AHorizonWalker::Right);
+	Input->BindAxis(TEXT("Turn"), this, &AHorizonWalker::Turn);
+	Input->BindAxis(TEXT("Look"), this, &AHorizonWalker::Look);
 	Input->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ACharacter::Jump);
 	Input->BindKey(EKeys::SpaceBar, IE_Released, this, &ACharacter::StopJumping);
 	Input->BindKey(EKeys::LeftShift, IE_Pressed, this, &AHorizonWalker::Run);

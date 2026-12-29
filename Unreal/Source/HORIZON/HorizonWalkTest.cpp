@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Components/CapsuleComponent.h"
+#include "Components/InputComponent.h"
 #include "Components/LightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
@@ -13,6 +14,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonSky.h"
 #include "HorizonTownSubsystem.h"
@@ -71,6 +73,13 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 			Mind->SetAsLocalPlayerController();  // there is no real player behind it
 			Mind->Possess(Me);
 			Mind->SetControlRotation(Facing);
+			TestTrue(TEXT("The player's controls are connected"), Me->InputComponent && Me->InputComponent->AxisBindings.Num() == 4);
+			for (const TCHAR* Axis : { TEXT("Forward"), TEXT("Right"), TEXT("Turn"), TEXT("Look") })
+			{
+				TArray<FInputAxisKeyMapping> Keys;
+				GetDefault<UInputSettings>()->GetAxisMappingByName(Axis, Keys);
+				TestTrue(FString::Printf(TEXT("%s has keys"), Axis), Keys.Num() >= 2);
+			}
 			const FVector Turned = Me->GetActorLocation();
 			Pass(0.5f, [&] { Me->AddMovementInput(-Ahead, 1.f); });
 			Report(TEXT("With a controller"));
