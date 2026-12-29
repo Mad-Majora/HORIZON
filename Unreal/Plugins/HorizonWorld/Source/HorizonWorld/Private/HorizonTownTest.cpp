@@ -66,6 +66,7 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Loading brings back the same town"), Saved == Again);
 	}
 
+	World->EndPlay(EEndPlayReason::Quit);
 	Game->Shutdown();
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);

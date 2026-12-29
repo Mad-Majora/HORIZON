@@ -8,7 +8,7 @@ A single-player high-fantasy open world where every person has a name, a home, a
 | --- | --- | --- |
 | `Simulation/` | The living world, in plain C++20 with no dependencies. A region: one city, three towns and six villages, with roads, trade, travellers and news between them. | Built and tested |
 | `Simulation/web/` | A map viewer that runs the same C++ in a browser or on a phone. | Working |
-| `Unreal/` | An Unreal Engine 5 project with a plugin that runs `Simulation/` inside the game. | **Draft. Never yet compiled in Unreal.** |
+| `Unreal/` | An Unreal Engine 5 project with a plugin that runs `Simulation/` inside the game. | Compiles and passes its test in Unreal 5.8 on Linux, with no graphics. Not yet opened on Windows. |
 
 The simulation knows nothing about Unreal. Unreal asks it who is where, what they are doing and what they say, and draws the answer.
 
