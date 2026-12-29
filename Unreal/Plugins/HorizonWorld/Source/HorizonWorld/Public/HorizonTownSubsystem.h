@@ -33,6 +33,18 @@ struct HORIZONWORLD_API FHorizonResident
 	UPROPERTY(BlueprintReadOnly, Category = "Horizon") bool bAsleep = false;
 };
 
+USTRUCT(BlueprintType)
+struct HORIZONWORLD_API FHorizonWeather
+{
+	GENERATED_BODY()
+
+	/** All 0 to 1. */
+	UPROPERTY(BlueprintReadOnly, Category = "Horizon") float Rain = 0.f;
+	UPROPERTY(BlueprintReadOnly, Category = "Horizon") float Cloud = 0.3f;
+	UPROPERTY(BlueprintReadOnly, Category = "Horizon") float Wind = 0.2f;
+	UPROPERTY(BlueprintReadOnly, Category = "Horizon") bool bSnow = false;
+};
+
 /** Owns the simulated town for this world and keeps its clock running. */
 UCLASS()
 class HORIZONWORLD_API UHorizonTownSubsystem : public UTickableWorldSubsystem
@@ -43,14 +55,25 @@ public:
 	UHorizonTownSubsystem();
 	virtual ~UHorizonTownSubsystem() override;
 
-	/** Simulated minutes per real second. 1 makes a day last 24 real minutes. */
-	UPROPERTY(BlueprintReadWrite, Category = "Horizon") float MinutesPerSecond = 1.f;
+	/**
+	 * Simulated minutes per real second. At 0.1 a day lasts four real hours.
+	 * People cover ground in simulated time, so a faster clock also makes them move faster.
+	 */
+	UPROPERTY(BlueprintReadWrite, Category = "Horizon") float MinutesPerSecond = 0.1f;
+	static constexpr int64 DefaultSeed = 7;
 
 	UFUNCTION(BlueprintCallable, Category = "Horizon") void CreateTown(int64 Seed, bool bPeopleAge = true);
 	UFUNCTION(BlueprintPure, Category = "Horizon") bool HasTown() const;
 	UFUNCTION(BlueprintPure, Category = "Horizon") FString GetTownName() const;
 	/** 0 to 24. Drive the sun from this. */
 	UFUNCTION(BlueprintPure, Category = "Horizon") float GetHour() const;
+	UFUNCTION(BlueprintPure, Category = "Horizon") FHorizonWeather GetWeather() const;
+	/** A spot in the street facing the tavern's front door, on the ground. */
+	bool GetStart(FVector& OutFeet, FRotator& OutFacing) const;
+	/** The person nearest the middle of the view, or -1. */
+	int32 FindResident(const FVector& Eye, const FVector& Direction, float Range) const;
+	/** Where the stairs within reach of these feet lead. With a choice of both, bUp decides. */
+	bool FindStairs(const FVector& Feet, bool bUp, FVector& OutFeet) const;
 	UFUNCTION(BlueprintCallable, Category = "Horizon") void SkipDays(int32 Days);
 
 	UFUNCTION(BlueprintPure, Category = "Horizon") int32 GetResidentCount() const;
@@ -72,6 +95,8 @@ public:
 	virtual TStatId GetStatId() const override;
 
 	static constexpr float FloorHeight = 300.f;
+	/** Streets lie this far below the ground floors of houses. */
+	static constexpr float StreetDrop = 15.f;
 
 private:
 	TUniquePtr<hz::Town> Town;
