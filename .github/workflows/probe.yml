@@ -1,0 +1,57 @@
+name: Probe
+true:
+  push:
+    branches:
+    - claude/project-thread-uafhfs
+permissions:
+  contents: read
+concurrency:
+  group: unreal-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  UE_TAG: dev-slim-5.8
+  ROOT: /ue
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v4
+    - name: Make room
+      run: 'for d in /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache
+        /usr/local/.ghcup /usr/share/swift /opt/az /opt/google /opt/microsoft; do
+        sudo rm -rf "$d" & done; wait
+
+        # The unpacked engine is bigger than the space left, so keep it on a compressed
+        disk image.
+
+        sudo truncate -s 120G /engine.img
+
+        sudo mkfs.btrfs -q /engine.img
+
+        sudo mkdir -p "$ROOT"
+
+        sudo mount -o loop,compress=zstd:1,noatime /engine.img "$ROOT"
+
+        df -h / "$ROOT"
+
+        '
+    - run: 'sudo Unreal/Tools/fetch-engine.sh actions/actions-runner latest "$ROOT";
+        sudo sync; df -h / "$ROOT"
+
+        echo ''ue4:x:1001:1001::/home/ue4:/bin/bash'' | sudo tee -a /ue/etc/passwd
+
+        sudo mkdir -p /ue/home/ue4/UnrealEngine/Engine/{Build/BatchFiles/Linux,Binaries/Linux}
+
+        printf ''#!/bin/bash\nid; echo build "$@"; ls $PWD /horizon\n'' | sudo tee
+        /ue/home/ue4/UnrealEngine/Engine/Build/BatchFiles/Linux/Build.sh >/dev/null
+
+        printf ''#!/bin/bash\necho run "$@"; mkdir -p /horizon/Unreal/Saved/TestReport;
+        printf "\\xEF\\xBB\\xBF{\\"succeeded\\":1,\\"succeededWithWarnings\\":0,\\"failed\\":0,\\"notRun\\":0,\\"tests\\":[{\\"state\\":\\"Success\\",\\"fullTestPath\\":\\"X\\",\\"entries\\":[]}]}"
+        > /horizon/Unreal/Saved/TestReport/index.json\n'' | sudo tee /ue/home/ue4/UnrealEngine/Engine/Binaries/Linux/UnrealEditor-Cmd
+        >/dev/null
+
+        sudo chmod -R 755 /ue/home/ue4
+
+        sudo Unreal/Tools/in-engine.sh /ue build && sudo Unreal/Tools/in-engine.sh
+        /ue test'
