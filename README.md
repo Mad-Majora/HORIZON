@@ -6,7 +6,7 @@ A single-player high-fantasy open world where every person has a name, a home, a
 
 | Folder | What it is | State |
 | --- | --- | --- |
-| `Simulation/` | The living world, in plain C++20 with no dependencies. One town so far. | Built and tested |
+| `Simulation/` | The living world, in plain C++20 with no dependencies. A region: one city, three towns and six villages, with roads, trade, travellers and news between them. | Built and tested |
 | `Simulation/web/` | A map viewer that runs the same C++ in a browser or on a phone. | Working |
 | `Unreal/` | An Unreal Engine 5 project with a plugin that runs `Simulation/` inside the game. | **Draft. Never yet compiled in Unreal.** |
 
@@ -20,9 +20,11 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-`hzrun [seed] [years] [people]` prints how a town turns out. `hzstory [seed] [years] [person]` prints one person's life.
+`hzrun [seed] [years] [people]` prints how a town turns out. `hzstory [seed] [years] [person]` prints one person's life. `hzregion [seed] [days] [m]` grows a whole region and prints how each settlement is doing, with a map.
 
-The same seed always gives the same town. Keep it that way: take all randomness from the town's own `Rng`, and add any new state to `serialize()` in `save.cpp`.
+`Town` runs one settlement and can be used alone. `Region` (`horizon/region.h`) runs ten of them in step and moves people, goods and news along the roads.
+
+The same seed always gives the same world, on every compiler and in the browser. Keep it that way: take all randomness from the town's own `Rng`, never draw from it twice inside one call or expression (compilers differ on the order), and add any new state to `serialize()` in `save.cpp`.
 
 ## Build the browser viewer
 

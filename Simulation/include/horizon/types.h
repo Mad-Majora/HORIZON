@@ -4,6 +4,13 @@
 
 namespace hz {
 
+// ---------------------------------------------------------------- settlements
+enum class SiteKind : uint8_t { Village, Town, City };
+enum class Living : uint8_t { Market, Farming, Fishing, Mining, Logging, Herding };  // what a settlement is known for
+enum class Errand : uint8_t { None, Trade, Kin, Market, Moving };                      // why someone is on the road
+
+constexpr int32_t kPlayerSoul = 0x7fffffff;
+
 // ---------------------------------------------------------------- goods
 enum class Good : uint8_t { Grain, Flour, Bread, Vegetables, Livestock, Meat, Fish, Ale, Wood, Iron, Tools,
   Wool, Cloth, Clothes, Herbs, Medicine, Furniture, Luxury, Count };
@@ -53,7 +60,7 @@ enum class Act : uint8_t { Idle, Sleep, Eat, Work, School, Shop, Drink, Visit, S
 
 enum class Why : uint8_t { None, Night, Exhausted, Hungry, FamilySupper, Shift, PantryLow, NeedGoods, Lonely, Friend,
   Bored, Faith, Grief, Romance, Baby, Ill, Injured, Wedding, Funeral, Festival, Jobless, Desperate, Greedy, Sentence,
-  Alarm, Restless, HouseWork, Lessons, Troubled, Market, Player, Naming, Count };
+  Alarm, Restless, HouseWork, Lessons, Troubled, Market, Player, Naming, Cart, Kin, Count };
 
 enum class Hobby : uint8_t { Fishing, Reading, Gardening, Fiddle, Carving, Stargazing, Dice, Sketching, Foraging, Singing, Count };
 enum class Dream : uint8_t { OwnBusiness, FindLove, RaiseFamily, MasterCraft, Wealth, SeeWorld, BeRespected, QuietLife, Count };
@@ -78,6 +85,8 @@ struct Event {
   Id a = None, b = None, place = None; float amount = 0;
   bool closed = false;  // the watch has dealt with it
   uint8_t weight = 0;  // 0 private .. 3 the whole town talks about it
+  // News from another settlement: where it happened, its number there, and the story as it was told.
+  int16_t origin = -1; int32_t originId = 0; std::string tale;
 };
 
 // What one person believes about an event. May be wrong about who did it.
@@ -99,6 +108,10 @@ struct Person {
   Id id = None;
   std::string given, family, born;       // born: family name at birth
   bool female = false, alive = true, inTown = true, player = false;
+  int32_t soul = 0;                      // the same person has the same soul in every settlement that knows them
+  bool visitor = false;                  // here as a guest; they live in another settlement
+  bool away = false;                     // lives here, but is on a journey
+  int16_t livesIn = -1; Errand errand = Errand::None; Id host = None, lodging = None;  // for visitors
   int32_t birthDay = 0, deathDay = 0;
   Id mother = None, father = None;
   Id partner = None; Bond bond = Bond::None; int32_t bondDay = 0;
@@ -134,7 +147,7 @@ struct Person {
 };
 
 struct Household {
-  Id id = None, home = None;
+  Id id = None, home = None; bool guest = false;  // guest: a visitor's purse, not a real household
   std::vector<Id> members;
   float coin = 0;
   float pantry[kGoods] = {};
@@ -156,7 +169,7 @@ struct Gathering { GatherKind kind; Id place; Minute start, end; Id a, b; bool h
 struct Weather { float temperature = 12, rain = 0, wind = 0.2f, cloud = 0.3f; bool snow = false; float dryness = 0; };
 
 // ---------------------------------------------------------------- map
-enum class Tile : uint8_t { Grass, Road, Paving, Water, Bridge, Crop, Pasture, Tree, Building, Yard, Grave, Rock };
+enum class Tile : uint8_t { Grass, Road, Paving, Water, Bridge, Crop, Pasture, Tree, Building, Yard, Grave, Rock, Wall };
 constexpr float kTile = 2.0f;  // metres
 
 struct TownMap {

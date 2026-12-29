@@ -24,7 +24,7 @@ DeedResult Town::approach(Id target) {
   for (int i = 0; i < 6; ++i) {  // they may be on the move, so follow
     const Person& q = P(target);
     if (!q.alive) return {false, q.given + " is dead."};
-    if (!q.inTown) return {false, q.given + " no longer lives here."};
+    if (!q.inTown) return {false, q.given + (q.away ? " is away on a journey." : " is not in " + name_ + ".")};
     if (q.arriveT > now_) { advance(static_cast<int>(q.arriveT - now_)); continue; }
     if (P(player_).act.place == q.act.place) return {true, ""};
     goTo(q.act.place);
@@ -118,7 +118,9 @@ DeedResult Town::deed(Deed d, Id target, Id about, int amount) {
 TownStats Town::stats() const {
   TownStats s; std::vector<float> coin; float food = 0;
   for (const Person& p : people_) {
-    if (!p.alive || !p.inTown || p.player) continue;
+    if (p.alive && p.away) ++s.away;
+    if (p.alive && p.inTown && p.visitor) ++s.visitors;
+    if (!resident(p)) continue;
     int a = ageOn(p, today()); ++s.population; s.avgMood += p.mood; food += p.food;
     if (a < 14) ++s.children; else if (p.business >= 0) ++s.employed; else if (a >= 18 && a < 64) ++s.jobless;
     if (p.illness > 0.2f) ++s.sick;
@@ -126,7 +128,7 @@ TownStats Town::stats() const {
     if (p.household >= 0 && houseOf(p).home < 0) ++s.homeless;
   }
   float n = static_cast<float>(std::max(1, s.population)); s.avgMood /= n; s.avgFood = food / n;
-  float r = 0; for (const Household& h : households_) if (!h.members.empty()) { coin.push_back(h.coin); r += rations(h); s.coin += h.coin; }
+  float r = 0; for (const Household& h : households_) if (!h.members.empty() && !h.guest) { coin.push_back(h.coin); r += rations(h); s.coin += h.coin; }
   for (const Business& b : businesses_) for (Good g : {Good::Bread, Good::Vegetables, Good::Fish, Good::Meat}) r += b.stock[static_cast<int>(g)] * goodInfo(g).ration;
   s.foodDays = r / n; std::sort(coin.begin(), coin.end()); if (!coin.empty()) s.medianCoin = coin[coin.size() / 2];
   s.births = births_; s.deaths = deaths_; s.weddings = weddings_; s.arrivals = arrivals_; s.departures = departures_; s.thefts = thefts_;

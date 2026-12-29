@@ -1,11 +1,15 @@
 // One settlement and everyone in it. Fully deterministic for a given seed and
-// sequence of player commands. Towns share nothing, so many can run in parallel.
+// sequence of player commands. Towns share nothing; a Region carries people,
+// goods and news between them.
 #pragma once
 #include "horizon/types.h"
+#include <unordered_map>
 
 namespace hz {
 
 struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = 412;
+  SiteKind kind = SiteKind::Town; Living living = Living::Market; std::string name;  // an empty name is chosen from the seed
+  int index = 0; bool inRegion = false;
   bool aging = true;  // chosen when a world is created; when off, adults stay the age they are and children still grow up
 };
 
@@ -19,10 +23,15 @@ struct DeedResult { bool ok = false; std::string text; };
 struct TownStats {
   int population = 0, children = 0, employed = 0, jobless = 0, sick = 0, jailed = 0, homeless = 0;
   int births = 0, deaths = 0, weddings = 0, arrivals = 0, departures = 0, thefts = 0;
+  int visitors = 0, away = 0;
   float avgMood = 0, coin = 0, foodDays = 0, medianCoin = 0; float avgFood = 0;
 };
 
+class Region;
+constexpr Id kOutsider = -3;  // describe() for the ears of someone from elsewhere
+
 class Town {
+  friend class Region;
  public:
   explicit Town(const TownConfig& cfg);
   Town() = default;  // empty; only useful as a target for load()
@@ -34,6 +43,8 @@ class Town {
 
   // --- state, read-only
   const std::string& name() const { return name_; }
+  SiteKind kind() const { return kind_; }
+  Living living() const { return living_; }
   const TownMap& map() const { return map_; }
   const std::deque<Person>& people() const { return people_; }
   const std::deque<Place>& places() const { return places_; }
@@ -78,7 +89,7 @@ class Town {
 
   // --- outside forces
   void igniteBuilding(Id place);
-  void failHarvest();
+  void failHarvest(float left = 0.12f);  // how much of a normal harvest is left
   void startFever();
 
   // --- persistence
@@ -94,7 +105,7 @@ class Town {
   void buildInterior(Place& pl, Rng& rng);
   Id addPlace(PlaceKind k, int tx, int ty, int tw, int th, int facing, Rng& rng);
   void buildRoutes();
-  void routeFor(size_t place);
+  void routeFor(size_t place, const std::vector<uint8_t>& cost);
   // population.cpp
   void populate(int population);
   Person& newPerson(bool female, int birthDay, const std::string& family);
@@ -151,6 +162,8 @@ class Town {
   void dailyHouseholds();
   void closeBusiness(Business& b);
   Id findSeller(Good g, Id near) const;
+  bool makes(const Business& b, Good g) const;         // sells it as its own trade
+  bool uses(const Business& b, Good g) const;          // needs it for its work
   // life.cpp
   void midnight();
   void rollWeather();
@@ -167,6 +180,7 @@ class Town {
   void checkDream(Person& p);
   void rehome(Household& h);
   void pruneEvents();
+  void leaveTown(Id household, const std::string& to);
   void adoptOrphans(Household& h);
   void pickHeir(Business& b, const Person& late);
   // trouble.cpp
@@ -175,6 +189,12 @@ class Town {
   void watchDuty(Person& guard);
   void fireStep();
   void ignite(Id place, Id culprit);
+
+  // people from elsewhere
+  Id localOf(int32_t soul) const;                      // this settlement's record of a person, or None
+  bool resident(const Person& p) const { return p.alive && p.inTown && !p.visitor && !p.player; }
+  const std::string& placeCalled(PlaceKind k) const { return L(byKind_[static_cast<size_t>(k)][0]).name; }
+  const std::string& siteName(int i) const { return i >= 0 && i < static_cast<int>(siteNames_.size()) ? siteNames_[static_cast<size_t>(i)] : name_; }
 
   int ageOn(const Person& p, int day) const { return ((p.alive ? day : p.deathDay) - p.birthDay) / kDaysPerYear; }
   Household& houseOf(const Person& p) { return households_[static_cast<size_t>(p.household)]; }
@@ -190,7 +210,11 @@ class Town {
 
   std::string name_;
   uint64_t seed_ = 0;
-  bool aging_ = true;
+  bool aging_ = true, inRegion_ = false;
+  SiteKind kind_ = SiteKind::Town; Living living_ = Living::Market;
+  int16_t index_ = 0; float scale_ = 1;  // size against a town of 330
+  std::vector<std::string> siteNames_;    // every settlement in the region
+  std::vector<Id> leaving_;               // households that have decided to go
   Rng rng_{1};
   Minute now_ = 0;
   TownMap map_;
@@ -202,8 +226,8 @@ class Town {
   int32_t nextEvent_ = 1;
   std::vector<Gathering> gatherings_;
   Weather weather_;
-  float price_[kGoods] = {}, sold_[kGoods] = {}, demand_[kGoods] = {};
-  float treasury_ = 0, taxRate_ = 0.12f, harvest_ = 1.0f;
+  float price_[kGoods] = {}, sold_[kGoods] = {}, demand_[kGoods] = {}, missed_[kGoods] = {};
+  float treasury_ = 0, taxRate_ = 0.12f, harvest_ = 1.0f, crown_ = 0;
   Id mayor_ = None, player_ = None;
   int32_t feverUntil_ = 0;
   int fires_ = 0;
@@ -215,6 +239,8 @@ class Town {
   std::vector<uint16_t> travel_;            // minutes between doors
   std::vector<std::vector<Id>> byKind_;     // places of each kind
   std::vector<int32_t> eventAt_; int32_t eventBase_ = 0;  // event id to position
+  std::vector<int32_t> foreign_;            // ids of events that came from elsewhere
+  std::unordered_map<int32_t, Id> souls_;   // people born elsewhere; looked up, never iterated
   void indexEvents();
 };
 

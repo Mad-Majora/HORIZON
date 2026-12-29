@@ -39,6 +39,7 @@ std::string Town::jobTitle(const Person& p) const {
   if (p.player) return p.business >= 0 ? "working at " + B(p.business).name : "traveller";
   if (a < 6) return "small child";
   if (a < 14) return "schoolchild";
+  if (p.livesIn != index_) return p.visitor ? (p.errand == Errand::Trade ? "carter from " : "visitor from ") + siteName(p.livesIn) : "of " + siteName(p.livesIn);
   if (p.business < 0) return a >= 64 ? "retired" : p.children.empty() ? "out of work" : "keeps house";
   const Business& b = B(p.business); bool boss = b.owner == p.id;
   static const char* own[] = {"farmer","herder","miller","baker","butcher","master fisher","innkeeper","head woodcutter","blacksmith","mine captain","master weaver","tailor","master carpenter","apothecary","shopkeeper","master builder","high priest","captain of the watch","mayor","schoolmaster"};
@@ -54,7 +55,7 @@ std::string Town::activityLine(const Activity& a, const Person& p) const {
   const Place* pl = a.place >= 0 ? &L(a.place) : nullptr;
   bool home = pl && p.household >= 0 && houseOf(p).home == pl->id;
   std::string at = !pl ? "" : home ? "at home" : pl->kind == PlaceKind::House ? (pl->household >= 0 && !households_[static_cast<size_t>(pl->household)].members.empty() ? "at the " + P(households_[static_cast<size_t>(pl->household)].members[0]).family + " house" : "at a neighbour's house")
-    : pl->kind == PlaceKind::Square ? "in Market Square" : pl->kind == PlaceKind::Woods ? "in " + pl->name : pl->kind == PlaceKind::Field || pl->kind == PlaceKind::Meadow ? "in " + pl->name : "at " + (pl->name.rfind("The ", 0) == 0 ? lower(pl->name) : pl->name.find("'s ") != std::string::npos || pl->name.rfind("the ", 0) == 0 || pl->name == "Stillgarden" ? pl->name : "the " + pl->name);
+    : pl->kind == PlaceKind::Square ? (kind_ == SiteKind::Village ? "on the green" : "in Market Square") : pl->kind == PlaceKind::Woods ? "in " + pl->name : pl->kind == PlaceKind::Field || pl->kind == PlaceKind::Meadow ? "in " + pl->name : "at " + (pl->name.rfind("The ", 0) == 0 ? lower(pl->name) : pl->name.find("'s ") != std::string::npos || pl->name.rfind("the ", 0) == 0 || pl->kind == PlaceKind::Graveyard ? pl->name : "the " + pl->name);
   std::string with = a.who >= 0 ? P(a.who).given : "";
   switch (a.kind) {
     case Act::Sleep: return "Asleep " + at;
@@ -80,6 +81,7 @@ std::string Town::activityLine(const Activity& a, const Person& p) const {
     case Act::FightFire: return "Fighting the fire " + at;
     case Act::Steal: return "Somewhere they should not be, " + at;
     case Act::Work: {
+      if (p.visitor) return s.pick({"Unloading the cart", "Haggling over a load", "Checking the harness", "Talking prices"}) + " " + at;
       if (p.business < 0) return "Working " + at;
       switch (B(p.business).kind) {
         case BizKind::Farm: { Season sn = dateOf(now_).season; return sn == Season::Spring ? s.pick({"Sowing", "Hoeing the rows", "Clearing stones"}) + " " + at : sn == Season::Summer ? s.pick({"Weeding", "Watering the rows", "Cutting hay"}) + " " + at : sn == Season::Autumn ? s.pick({"Bringing in the harvest", "Threshing", "Digging roots"}) + " " + at : s.pick({"Mending fences", "Spreading manure", "Repairing tools"}) + " " + at; }
@@ -110,8 +112,9 @@ std::string Town::activityLine(const Activity& a, const Person& p) const {
 }
 
 std::string Town::activityText(const Person& p) const {
-  if (!p.alive) return "Buried in Stillgarden";
-  if (!p.inTown) return "Left " + name_;
+  if (!p.alive) return p.livesIn == index_ ? "Buried in " + placeCalled(PlaceKind::Graveyard) : "Dead";
+  if (p.away) return "Away on a journey";
+  if (!p.inTown) return p.livesIn != index_ && p.livesIn >= 0 ? "Lives in " + siteName(p.livesIn) : "Left " + name_;
   std::string t = activityLine(p.act, p);
   if (p.arriveT > now_) return "Walking. Next: " + lower(t);
   return t;
@@ -150,7 +153,9 @@ std::string Town::reasonText(const Person& p) const {
     case Why::HouseWork: return "Things need doing at home.";
     case Why::Lessons: return "School runs until early afternoon.";
     case Why::Troubled: return "Has something weighing on them.";
-    case Why::Market: return "It is Marketday.";
+    case Why::Market: return p.visitor ? "Came from " + siteName(p.livesIn) + " for Marketday." : "It is Marketday.";
+    case Why::Cart: return "Drove a cart here from " + siteName(p.livesIn) + ".";
+    case Why::Kin: return "Came from " + siteName(p.livesIn) + " to see family.";
     default: return "";
   }
 }
@@ -191,10 +196,11 @@ std::string Town::relationText(Id a, Id b) const {
 
 // reader None: a chronicler. Otherwise the event as that person would tell it to the player.
 std::string Town::describe(const Event& e, Id blamed, Id reader) const {
+  if (!e.tale.empty()) return e.tale;
   if (blamed == -2) blamed = e.a;
   auto nm = [&](Id i, bool subject) -> std::string {
     if (i < 0) return "someone";
-    if (reader < 0) return fullName(i);
+    if (reader == None || (reader < 0 && i != player_)) return fullName(i);
     if (i == reader) return subject ? "I" : "me";
     if (i == player_) return "you";
     std::string r = relationText(reader, i);
@@ -204,7 +210,7 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     return rr && rr->familiarity > 45 ? P(i).given : fullName(i);
   };
   auto pair = [&]() { return blamed == reader && reader >= 0 ? nm(e.b, true) + " and I" : nm(blamed, true) + " and " + nm(e.b, true); };
-  auto was = [&](Id i) { return std::string(reader >= 0 && i == player_ && i >= 0 ? " were " : " was "); };
+  auto was = [&](Id i) { return std::string(reader != None && i == player_ && i >= 0 ? " were " : " was "); };
   if (reader < 0 && e.b >= 0 && e.a >= 0 && (e.kind == Ev::Wedding || e.kind == Ev::Betrothal || e.kind == Ev::Courting)) return birthName(e.a) + " and " + birthName(e.b) + (e.kind == Ev::Wedding ? " were married at the temple" : e.kind == Ev::Betrothal ? " are to be married" : " started courting");
   std::string A = nm(blamed, true), B1 = nm(e.b, false), Bs = nm(e.b, true);
   std::string pl = e.place >= 0 ? L(e.place).name : "";
@@ -236,19 +242,19 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::Fire: t = upperFirst(pl) + " caught fire" + (blamed >= 0 ? ", and they say " + A + " started it" : ""); break;
     case Ev::FireOut: t = "The fire at " + pl + (e.amount >= 1 ? " burned it to the ground" : e.amount > 0.5f ? " was put out, but the place is badly burned" : " was put out in time"); break;
     case Ev::Rescue: t = A + " pulled " + B1 + " out of the fire at " + pl; break;
-    case Ev::Festival: { static const char* f[] = {"the Blossom Fair", "the Midsummer Feast", "the Harvest Home", "Longnight"}; t = std::string("The town celebrated ") + f[static_cast<int>(dateOf(e.t).season)]; break; }
+    case Ev::Festival: { static const char* f[] = {"the Blossom Fair", "the Midsummer Feast", "the Harvest Home", "Longnight"}; t = std::string(kind_ == SiteKind::Village ? "The village celebrated " : kind_ == SiteKind::City ? "The city celebrated " : "The town celebrated ") + f[static_cast<int>(dateOf(e.t).season)]; break; }
     case Ev::Mastery: t = A + was(blamed) + "named a master of the craft at " + pl; break;
     case Ev::CameOfAge: t = A + " came of age"; break;
     case Ev::Reconciled: t = pair() + " made peace"; break;
     case Ev::HarvestFailed: t = "The harvest failed"; break;
     case Ev::HarvestGood: t = "The best harvest in years came in"; break;
     case Ev::HouseBuilt: t = "The builders finished a new house"; break;
-    case Ev::Elected: t = A + was(blamed) + "chosen as mayor"; break;
+    case Ev::Elected: t = A + was(blamed) + (kind_ == SiteKind::Village ? "chosen as village elder" : "chosen as mayor"); break;
     case Ev::Inherited: t = A + (e.b >= 0 ? " took over " + pl + " from " + B1 : " took charge of " + pl); break;
     case Ev::Helped: t = A + " helped " + B1 + " with the work"; break;
     case Ev::Threat: t = A + " threatened " + B1; break;
     case Ev::DreamCameTrue: { static const char* d[] = {"run a business of their own", "find love", "raise a family", "master a craft", "become wealthy", "see the world", "earn the town's respect", "live quietly and well"}; t = A + " got what they had always wanted: to " + d[clampi(static_cast<int>(e.amount), 0, 7)]; if (reader == e.a && reader >= 0) t = std::string("I finally did what I had always wanted: to ") + d[clampi(static_cast<int>(e.amount), 0, 7)]; break; }
-    case Ev::Fever: t = "A fever began spreading through town"; break;
+    case Ev::Fever: t = "A fever began spreading"; break;
     case Ev::Repaid: t = A + " paid back what was owed to " + B1; break;
     case Ev::Freed: t = A + was(blamed) + "let out of the cells"; break;
     case Ev::Caravan: t = "The weekly caravan came through"; break;
@@ -267,6 +273,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
   const bool cold = r.affection < -20 || r.fear > 45;
   std::string you = player_ >= 0 && r.familiarity > 18 ? P(player_).given : "stranger";
   auto end = [&](std::string t) { return t; };
+  auto hiAt = [&]() { int m = static_cast<int>(now_ % kDay); return std::string(m < hm(12) && m > hm(4) ? "Morning" : m < hm(18) && m > hm(4) ? "Good day" : "Evening"); };
   auto worstMemory = [&]() -> const Memory* { const Memory* b = nullptr; float v = 0.22f; for (const Memory& k : p.memories) if (std::fabs(k.feeling) * k.strength > v && findEvent(k.event)) { v = std::fabs(k.feeling) * k.strength; b = &k; } return b; };
   if (a < 3) return s.pick({"(stares at you with enormous eyes)", "(says something that is almost a word)", "(holds out a very damp wooden horse)"});
   if (cold && topic != Topic::Greeting && topic != Topic::Farewell) {
@@ -278,6 +285,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     case Topic::Greeting: {
       if (p.act.kind == Act::Jail) return s.pick({"Come to stare? Go on, then.", "Unless you've a key, there's not much you can do for me."});
       if (cold) return s.pick({"You. What do you want?", "Hm. Say it and go.", "I was hoping you'd walk past."});
+      if (p.visitor) return hiAt() + (r.familiarity > 18 ? ", " + you + ". " : ". ") + s.pick({"I'm not from here either.", "Don't ask me the way, I'm only visiting.", "Long road, but a fine day for it."});
       if (a < 14) return s.pick({"Hello! Are you an adventurer?", "I'm not supposed to talk to strangers. What's your name?", "Want to see a beetle?", "Did you come on the caravan?"});
       if (p.illness > 0.35f) return "Forgive me if I don't get up. I've been poorly.";
       int m = static_cast<int>(now_ % kDay); std::string hi = m < hm(12) && m > hm(4) ? "Morning" : m < hm(18) && m > hm(4) ? "Good day" : "Evening";
@@ -289,6 +297,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     case Topic::Self: {
       std::string t = "I'm " + p.given + " " + p.family + (r.familiarity < 18 ? ". " : ", as you know. ");
       if (a < 14) return t + "I'm " + std::to_string(a) + ". " + (p.trait[Openness] > 0 ? "I'm going to see the whole world when I'm big." : "I like it here.") + " I like " + hobbyName(p.hobby) + " best.";
+      if (p.visitor) return t + "I live in " + siteName(p.livesIn) + ". " + (p.errand == Errand::Trade ? "I drive the cart between here and there, so if there's news, I've usually heard it." : p.errand == Errand::Kin && p.host >= 0 ? "I'm staying with " + P(p.host).given + " for a few days." : "I came in for the market.");
       std::string job = jobTitle(p);
       t += p.business >= 0 ? "I'm " + (job.rfind("mayor", 0) == 0 || job.rfind("captain", 0) == 0 ? "the " + job : an(job)) + ". " : a >= 64 ? "My working days are done, thank the Star. " : p.children.empty() ? "I'm between jobs just now. " : "I look after the house. ";
       bool born = true; for (const LifeNote& l : p.life) { const Event* e = findEvent(l.event); if (e && e->kind == Ev::Arrived) born = false; }
@@ -298,6 +307,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     }
     case Topic::Work: {
       if (a < 14) return "I have to go to school. " + s.pick({"We did sums. I hate sums.", "The teacher knows about dragons.", "I'm quite good at letters."});
+      if (p.visitor) return p.errand == Errand::Trade ? s.pick({"I haul whatever they're short of. The road pays better than the counter.", "Load, drive, unload, drink, drive home. That's the work.", "Prices decide where I go. I only hold the reins."}) : "That's all back in " + siteName(p.livesIn) + ". I'm here to forget it for a day.";
       if (p.business < 0) return a >= 64 ? "I've done my share. Others can lift the heavy things now." : p.joblessDays > 40 ? "There's no work for me here. " + std::to_string(p.joblessDays / 7) + " weeks I've been asking." : "Nothing steady at present. Something will turn up.";
       const Business& b = B(p.business); float sk = p.skill[static_cast<int>(b.kind)]; bool boss = b.owner == p.id;
       std::string t = "I " + std::string(boss ? "run " : "work at ") + (b.name.find("'s ") != std::string::npos ? (boss && b.name.rfind(p.family, 0) == 0 ? "my own " + lower(placeKindName(b.kind)) : b.name) : (b.name.rfind("The ", 0) == 0 ? b.name : "the " + b.name)) + ". ";
@@ -315,7 +325,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
       int kids = 0; std::string names; for (Id c : p.children) if (P(c).alive) { if (kids) names += ", "; names += P(c).given; ++kids; }
       if (kids) t += kids == 1 ? "One child, " + names + ". " : std::to_string(kids) + " children: " + names + ". ";
       for (Id c : p.children) if (!P(c).alive) { t += "We lost " + P(c).given + ". "; break; }
-      if (p.mother >= 0 || p.father >= 0) { bool ma = p.mother >= 0 && P(p.mother).alive, pa = p.father >= 0 && P(p.father).alive; t += ma && pa ? "My parents are both still with us." : ma ? "My mother " + P(p.mother).given + " is still going strong." : pa ? "My father " + P(p.father).given + " is still going strong." : "My parents are in Stillgarden now."; }
+      if (p.mother >= 0 || p.father >= 0) { bool ma = p.mother >= 0 && P(p.mother).alive, pa = p.father >= 0 && P(p.father).alive; t += ma && pa ? "My parents are both still with us." : ma ? "My mother " + P(p.mother).given + " is still going strong." : pa ? "My father " + P(p.father).given + " is still going strong." : (kind_ == SiteKind::City || p.visitor ? "My parents are both gone now." : "My parents are in " + placeCalled(PlaceKind::Graveyard) + " now."); }
       return t.empty() ? (terse ? "Just me." : "It's just me. I've got used to the quiet.") : t;
     }
     case Topic::Feelings: {
@@ -333,7 +343,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
       const Memory& k = p.memories[static_cast<size_t>(pickd)]; const Event& e = *findEvent(k.event);
       std::string t = k.firsthand ? (e.a == speaker || e.b == speaker ? "" : s.pick({"I saw it myself. ", "I was there. "})) : (k.from >= 0 && P(k.from).alive ? P(k.from).given + s.pick({" told me this. ", " says so, anyway. ", " was telling me. "}) : "People are saying it. ");
       t += describe(e, k.blamed, speaker) + ".";
-      if (e.kind == Ev::Theft && k.blamed < 0) t += " Nobody knows who.";
+      if (e.kind == Ev::Theft && k.blamed < 0 && e.tale.empty()) t += " Nobody knows who.";
       if (e.kind == Ev::Theft && k.blamed >= 0 && !k.firsthand) t += k.retellings > 1 ? " That's the story going round, at least." : "";
       if (e.kind == Ev::Death && k.feeling < -0.3f) t += " I still can't believe it.";
       if (k.blamed >= 0 && k.blamed != speaker && k.blamed != player_ && impactOf(e.kind).moral < -0.3f) { const Rel* q = findRel(speaker, k.blamed); t += q && q->affection > 25 ? " I can't square it with the " + P(k.blamed).given + " I know." : " I'd keep my distance."; }
@@ -367,8 +377,9 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
       return t;
     }
     case Topic::Town: {
-      std::string t = name_ + (p.trait[Openness] > 0.3f ? "? It's small. But it's ours. " : " suits me. ");
-      if (mayor_ == speaker) t += "And I'm its mayor, so be kind."; else if (mayor_ >= 0) { const Rel* m = findRel(speaker, mayor_); t += "The mayor's " + fullName(mayor_) + (m && m->respect > 15 ? ", and does it well. " : m && m->respect < -15 ? ", more's the pity. " : ". "); }
+      if (p.visitor) return name_ + "? " + (kind_ == SiteKind::City ? s.pick({"Too many people, all of them in a hurry.", "I get lost every time. I'd never say so at home."}) : kind_ == SiteKind::Village ? s.pick({"Quiet. You can hear yourself think.", "Small, but they feed you well."}) : s.pick({"It's a decent place. They keep the road mended.", "I like it well enough."})) + " I'll be glad to see " + siteName(p.livesIn) + " again, though.";
+      std::string t = name_ + (p.trait[Openness] > 0.3f ? (kind_ == SiteKind::City ? "? You'll never see all of it. I haven't. " : "? It's small. But it's ours. ") : " suits me. ");
+      if (mayor_ == speaker) t += kind_ == SiteKind::Village ? "They call me elder here, so be kind." : "And I'm its mayor, so be kind."; else if (mayor_ >= 0) { const Rel* m = findRel(speaker, mayor_); t += (kind_ == SiteKind::Village ? "The elder's " : "The mayor's ") + fullName(mayor_) + (m && m->respect > 15 ? ", and does it well. " : m && m->respect < -15 ? ", more's the pity. " : ". "); }
       if (price_[static_cast<int>(Good::Bread)] > goodInfo(Good::Bread).base * 1.3f) t += "Bread costs too much, everyone will tell you that.";
       else if (weather_.rain > 0.3f) t += "It isn't always this wet.";
       return t;

@@ -31,7 +31,8 @@ inline uint64_t mix64(uint64_t z) {
 }
 
 // Every random choice in a town comes from one of these, so a seed fully
-// determines a town's history on every platform.
+// determines a town's history on every platform. Never draw twice inside one call or
+// expression, such as f(r.unit(), r.unit()): compilers differ on which goes first.
 struct Rng {
   uint64_t s = 1;
   explicit Rng(uint64_t seed = 1) : s(mix64(seed)) {}
@@ -41,7 +42,7 @@ struct Rng {
   int below(int n) { return n <= 0 ? 0 : static_cast<int>((next() >> 33) % static_cast<uint64_t>(n)); }
   int between(int lo, int hi) { return lo + below(hi - lo + 1); }  // inclusive
   bool chance(float p) { return unit() < p; }
-  float bell() { return (unit() + unit() + unit()) * 2.0f - 3.0f; }  // about N(0,1), bounded to +-3
+  float bell() { float a = unit(); a += unit(); a += unit(); return a * 2.0f - 3.0f; }  // about N(0,1), bounded to +-3
 };
 
 struct Vec2 { float x = 0, y = 0; };
