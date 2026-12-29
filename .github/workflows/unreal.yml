@@ -51,7 +51,9 @@ jobs:
           df -h / "$ROOT"
       - name: Compile
         if: steps.token.outputs.ready
-        run: sudo Unreal/Tools/in-engine.sh "$ROOT" build
+        run: |
+          sudo Unreal/Tools/in-engine.sh "$ROOT" build
+          df -h / "$ROOT"
       - name: Run the tests
         if: steps.token.outputs.ready
         run: sudo Unreal/Tools/in-engine.sh "$ROOT" test
