@@ -1,0 +1,15 @@
+name: Unreal
+on:
+  push:
+    branches: ["claude/project-thread-uafhfs"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: nproc; free -g; df -h / /mnt; sudo du -xsh /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache /usr/local/.ghcup /usr/share/swift 2>/dev/null
+      - run: time sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache /usr/local/.ghcup /usr/share/swift /opt/az /opt/google /opt/microsoft; df -h / /mnt
+      - run: time sudo -E Unreal/Tools/fetch-engine.sh actions/actions-runner latest /opt/ue; sudo ls -la /opt/ue /opt/ue/home/runner; sudo chroot --userspec=1001 /opt/ue /bin/bash -c 'id; cat /etc/os-release | head -2'
