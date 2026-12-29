@@ -180,10 +180,10 @@ void Town::rehome(Household& h) {
 void Town::holdGatherings() {
   for (size_t i = 0; i < gatherings_.size(); ++i) {
     Gathering g = gatherings_[i];
-    if (now_ == g.start - 30) for (Person& p : people_) if (p.alive && p.inTown && !p.player && p.act.kind != Act::Sleep && (g.kind == GatherKind::Festival || p.id == g.a || p.id == g.b)) interrupt(p, 1 + p.id % 15);
+    if (now_ == g.start - 30) for (Person& p : people_) if (p.alive && p.inTown && !p.player && p.act.kind != Act::Sleep && (g.kind == GatherKind::Festival || p.id == g.a || p.id == g.b || (g.kind == GatherKind::Meeting && p.faction == g.power))) interrupt(p, 1 + p.id % 15);
     if (!g.held && now_ >= g.start + 15) {
       gatherings_[i].held = true;
-      if (g.kind == GatherKind::Wedding && P(g.a).alive && P(g.b).alive && P(g.a).partner == g.b) wed(P(g.a), P(g.b));
+      if (g.kind == GatherKind::Wedding && g.a >= 0 && g.b >= 0 && P(g.a).alive && P(g.b).alive && P(g.a).partner == g.b) wed(P(g.a), P(g.b));
       if (g.kind == GatherKind::Festival) { int32_t e = happen(Ev::Festival, None, None, g.place, 0, 2); witness(e, g.place); }
     }
   }
@@ -296,6 +296,7 @@ void Town::election() {
   for (const Person& p : people_) {
     int a = ageOn(p, today()); if (!resident(p) || a < 30 || a > 74) continue;
     float s = votes[static_cast<size_t>(p.id)] * (1 + 0.3f * p.trait[Ambition]) + (p.id == mayor_ ? 250.0f : 0.0f) + (p.dream == Dream::BeRespected ? 200.0f : 0.0f);
+    if (powers_ && p.faction >= 0) s += powers_->list[static_cast<size_t>(p.faction)].hold[static_cast<size_t>(index_)] * 4 * scale_ + opinion(p.faction) * 1.5f * scale_;  // and they turn out the vote
     if (s > bs) { bs = s; best = p.id; }
   }
   if (best < 0) return;

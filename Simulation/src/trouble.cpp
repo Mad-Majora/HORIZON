@@ -31,9 +31,9 @@ void Town::arrest(Person& c, int32_t event) {
   witness(e, c.act.place);
   c.wantedFor = None;
   if (c.player) { Household& h = houseOf(c); float fine = std::min(h.coin, 60.0f); h.coin -= fine; treasury_ += fine; return; }
-  Household& h = houseOf(c); float back = std::min(h.coin * 0.5f, ev.amount); h.coin -= back;
+  Household& h = houseOf(c); float back = std::min(h.coin * 0.5f, ev.kind == Ev::Theft || ev.kind == Ev::Extorted ? ev.amount : 0.0f); h.coin -= back;
   if (ev.b >= 0 && P(ev.b).household >= 0) houseOf(P(ev.b)).coin += back; else treasury_ += back;
-  c.jailUntilDay = today() + (ev.kind == Ev::Theft ? 6 : 3) + rng_.below(5);
+  c.jailUntilDay = today() + (ev.kind == Ev::Murdered ? 250 : ev.kind == Ev::Theft ? 6 : 3) + rng_.below(5);
   scheduleWake(c, std::max(now_ + 3, c.arriveT));
 }
 
@@ -43,9 +43,10 @@ void Town::watchDuty(Person& g) {
     const Memory k = g.memories[i];
     const Event* e = findEvent(k.event);
     if (!e || e->closed || e->origin >= 0 || k.blamed < 0 || k.blamed == g.id || today() - k.day > 40) continue;
-    if (e->kind != Ev::Theft && e->kind != Ev::Fire && e->kind != Ev::Fight && e->kind != Ev::Threat) continue;
+    if (e->kind != Ev::Theft && e->kind != Ev::Fire && e->kind != Ev::Fight && e->kind != Ev::Threat && e->kind != Ev::Murdered && e->kind != Ev::Extorted) continue;
     Person& c = P(k.blamed);
     if (!c.alive || !c.inTown || c.jailUntilDay > today() || ageOn(c, today()) < 14) continue;
+    if (powers_ && c.faction >= 0 && powers_->pocket[static_cast<size_t>(index_)] == c.faction && rng_.chance(0.8f)) continue;  // told to look the other way
     float certain = k.firsthand ? 0.9f : k.blamed == e->a ? 0.30f / static_cast<float>(k.retellings) : 0.06f;
     if (e->kind == Ev::Fight) certain = k.firsthand ? 0.2f : 0;
     if (!rng_.chance(certain)) continue;

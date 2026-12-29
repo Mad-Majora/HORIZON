@@ -161,6 +161,7 @@ void Town::decide(Person& p) {
     if (now_ < g.start - 40 || now_ > g.end - 15 || p.illness > 0.35f || a < 6) continue;
     float s = 0; Why w = Why::Festival;
     if (g.kind == GatherKind::Festival) s = 74 + p.trait[Sociability] * 14;
+    else if (g.kind == GatherKind::Meeting) { w = Why::Meeting; s = p.faction == g.power && !p.visitor ? (p.id == g.a ? 95.0f : 76.0f) : 0; }
     else {
       w = g.kind == GatherKind::Wedding ? Why::Wedding : g.kind == GatherKind::Funeral ? Why::Funeral : Why::Naming;
       bool self = p.id == g.a || p.id == g.b;

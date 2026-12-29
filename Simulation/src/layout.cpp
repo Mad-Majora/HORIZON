@@ -212,6 +212,24 @@ void Town::buildInterior(Place& pl, Rng& rng) {
       default: break;
     }
   }
+  // Nothing stands in a doorway. Whatever would is moved along its wall, or left out.
+  auto blocked = [&](const Furn& f, size_t self) {
+    const int8_t fl = pl.rooms[static_cast<size_t>(f.room)].floor; const float a = ns ? 0.4f : 0.9f, b = ns ? 0.9f : 0.4f;
+    for (const Door& d : pl.doors) if (d.floor == fl && f.x < d.x + a && f.x + f.w > d.x - a && f.y < d.y + b && f.y + f.h > d.y - b) return true;
+    for (size_t o = 0; o < pl.furniture.size(); ++o) { const Furn& q = pl.furniture[o]; if (o != self && q.room == f.room && f.x < q.x + q.w && f.x + f.w > q.x && f.y < q.y + q.h && f.y + f.h > q.y) return true; }
+    return false;
+  };
+  auto inDoor = [&](const Furn& f) { const size_t none = static_cast<size_t>(-1); std::vector<Furn> keep; keep.swap(pl.furniture); const bool hit = blocked(f, none); keep.swap(pl.furniture); return hit; };
+  for (size_t i = 0; i < pl.furniture.size();) {
+    if (!inDoor(pl.furniture[i])) { ++i; continue; }
+    const Furn was = pl.furniture[i]; const Room& r = pl.rooms[static_cast<size_t>(was.room)]; bool fits = false;
+    for (int k = 2; k < 80 && !fits; ++k) for (int across = 0; across < 2 && !fits; ++across) {
+      Furn f = was; const float step = static_cast<float>(k / 2) * (k % 2 ? 0.15f : -0.15f); ((across == 0) == ns ? f.x : f.y) += step;
+      if (f.x < r.x + 0.1f || f.y < r.y + 0.1f || f.x + f.w > r.x + r.w - 0.1f || f.y + f.h > r.y + r.h - 0.1f || blocked(f, i)) continue;
+      pl.furniture[i] = f; fits = true;
+    }
+    if (fits) ++i; else pl.furniture.erase(pl.furniture.begin() + static_cast<std::ptrdiff_t>(i));
+  }
 }
 
 void Town::buildMap(int population) {
