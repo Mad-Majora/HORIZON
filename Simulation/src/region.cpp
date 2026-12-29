@@ -192,14 +192,15 @@ Vec2 Region::where(const Journey& j, double t) const {
 Region::Region(const RegionConfig& cfg) {
   rng_ = Rng(cfg.seed ^ 0x524547494fULL); Rng land(cfg.seed ^ 0x4c414e44ULL);
   shapeLand(land); settle(land, cfg.towns, cfg.villages); layRoads();
+  history_ = std::make_unique<History>(); history_->make(cfg.seed, map_, sites_, roads_, name_, cfg.startYear);
   std::vector<std::string> names; for (const Site& s : sites_) names.push_back(s.name);
   for (size_t i = 0; i < sites_.size(); ++i) {
-    TownConfig c; c.seed = mix64(cfg.seed * 1000003u + i); c.startYear = cfg.startYear; c.aging = cfg.aging; c.kind = sites_[i].kind; c.living = sites_[i].living; c.name = sites_[i].name; c.index = static_cast<int>(i); c.inRegion = true;
+    TownConfig c; c.seed = mix64(cfg.seed * 1000003u + i); c.startYear = cfg.startYear; c.aging = cfg.aging; c.kind = sites_[i].kind; c.living = sites_[i].living; c.name = sites_[i].name; c.index = static_cast<int>(i); c.inRegion = true; c.past = history_.get();
     c.population = c.kind == SiteKind::City ? 900 : c.kind == SiteKind::Town ? 300 : 90; c.population += land.between(-c.population / 12, c.population / 12);
     towns_.push_back(std::make_unique<Town>(c)); towns_.back()->siteNames_ = names;
   }
   now_ = towns_[0]->now(); flow_.assign(sites_.size() * sites_.size() * static_cast<size_t>(kGoods), 0);
-  bindFamilies();
+  bindFamilies(); tracePeople(); commemorate(); raisePowers();
 }
 
 void Region::advance(int minutes) {
@@ -222,6 +223,7 @@ void Region::sync() {
     now_ = stop;
     if (now_ % 60 == 0) hourly();
   }
+  watchPlayer();
 }
 
 void Region::hourly() {
@@ -233,6 +235,8 @@ void Region::hourly() {
   journeys_.erase(std::remove_if(journeys_.begin(), journeys_.end(), [](const Journey& j) { return j.stage == Stage::Done; }), journeys_.end());
   const int hour = static_cast<int>(now_ % kDay) / 60; const Date d = dateOf(now_);
   if (hour == 0) for (float& f : flow_) f *= 6.0f / 7.0f;
+  if (hour == 3) intrigue();
+  if (hour == 2) keepChronicle();
   if (hour == 6) sendCarts();
   if (hour == 7) { visits(); if (d.weekday == kMarketDay) marketDay(); }
   if (hour == 8) movers();

@@ -5,7 +5,7 @@
 
 namespace hz {
 
-void Town::renamePlayer(const std::string& given, const std::string& family) { if (player_ >= 0) { P(player_).given = given; P(player_).family = P(player_).born = family; } }
+void Town::renamePlayer(const std::string& given, const std::string& family) { if (player_ >= 0) { P(player_).given = given; P(player_).family = P(player_).born = family; P(player_).house = static_cast<int16_t>(familyIndex(family)); } }  // take an old name and you take its quarrels
 
 DeedResult Town::goTo(Id place) {
   if (player_ < 0 || place < 0 || place >= static_cast<Id>(places_.size())) return {false, "There is nowhere to go."};

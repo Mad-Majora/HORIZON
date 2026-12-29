@@ -19,6 +19,7 @@ struct RegionMap {
 struct Site { std::string name; SiteKind kind = SiteKind::Village; Living living = Living::Market; int x = 0, y = 0; };
 struct Road { int16_t a = 0, b = 0; std::vector<int32_t> cells; float km = 0, effort = 0; int32_t closedUntil = 0; };
 
+struct Order { Plot plot = Plot::None; int town = 0, foe = -1; };
 struct Lot { int16_t town = 0; Id business = None; Good good = Good::Grain; float qty = 0; };  // goods on a cart still belong to whoever made them
 
 enum class Stage : uint8_t { Out, There, Back, Done };
@@ -29,13 +30,14 @@ struct Journey {
   int32_t host = 0;                                     // soul of whoever they are visiting
   Minute departT = 0, arriveT = 0, leaveT = 0;
   std::vector<Lot> cargo;
+  int16_t robbed = -1;                                  // the power that stopped the cart
 };
 
 struct Tie { int32_t a = 0, b = 0; };                   // family or close friends who live apart
 
 // What one person would tell someone from another settlement.
 struct Tale {
-  int16_t town = 0; int32_t id = 0; Ev kind = Ev::Birth; Minute t = 0; float amount = 0; std::string text;
+  int16_t town = 0, power = -1; int32_t id = 0; Ev kind = Ev::Birth; Minute t = 0; float amount = 0; std::string text;
   int32_t soulA = -1, soulB = -1, blamed = -1; int32_t day = 0; float strength = 0, feeling = 0; uint8_t retellings = 0; bool firsthand = false;
 };
 
@@ -43,6 +45,7 @@ struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villa
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
+  friend struct Intrigue;
  public:
   explicit Region(const RegionConfig& cfg);
   Region() = default;
@@ -63,6 +66,8 @@ class Region {
   Vec2 where(const Journey& j, double t) const;         // in cells
   float traded(int from, int to, Good g) const { return flow_[static_cast<size_t>((from * size() + to) * kGoods + static_cast<int>(g))]; }  // units a week, lately
   std::vector<RegionNews> news(int max) const;
+  const History& history() const { return *history_; }
+  const Powers& powers() const { return *powers_; }
   uint64_t hash() const;
 
   // --- the player
@@ -70,6 +75,17 @@ class Region {
   int playerTown() const { return player_; }
   DeedResult travel(int town);
   void renamePlayer(const std::string& given, const std::string& family);
+
+  // Joining a power, working for it, rising in it, leading it, or selling it out. power.cpp
+  DeedResult askToJoin(Id member);
+  DeedResult leavePower();
+  DeedResult askTask(Id member);
+  std::string taskText() const;
+  DeedResult challenge();                               // for the lead
+  DeedResult order(const Order& o);                     // leaders only
+  float cost(const Order& o) const;
+  std::string chance(const Order& o) const;             // why not, or empty when it can be done
+  DeedResult betray(int32_t scheme);                    // warn whoever it is aimed at
 
   // --- outside forces
   void closeRoad(int road, int days);
@@ -82,6 +98,18 @@ class Region {
   void settle(Rng& rng, int towns, int villages);
   void layRoads();
   void bindFamilies();
+  // lore.cpp
+  void tracePeople();
+  void commemorate();
+  void keepChronicle();
+  // power.cpp
+  void raisePowers();
+  void intrigue();
+  void finishTask();
+  void setPlayerFaction();
+  void watchPlayer();                                   // whose side the player's doings help or hurt
+  bool powersSound() const;
+  bool historySound() const;                            // every number in a loaded history points at something
   void hourly();
   // people
   int homeOf(int32_t soul) const;
@@ -90,6 +118,7 @@ class Region {
   bool canGo(int t, const Person& p) const;
   bool send(Errand why, int from, int to, const std::vector<Id>& party, int32_t host, std::vector<Lot> cargo);
   bool setPath(Journey& j, int from, int to);
+  void robbedOnRoad(int power, int town, Id carter);     // the news arrives with the carter
   void arrive(Journey& j);
   void turnBack(Journey& j);
   void comeHome(Journey& j);
@@ -124,6 +153,9 @@ class Region {
   struct Moved { int32_t soul; int16_t town; };
   std::vector<Moved> moved_;                            // sorted by soul
   std::vector<float> flow_;
+  std::unique_ptr<History> history_;                    // on the heap, so the towns' pointers survive a move
+  std::unique_ptr<Powers> powers_;
+  std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
 };
 

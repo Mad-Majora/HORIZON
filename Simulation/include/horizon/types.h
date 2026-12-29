@@ -60,7 +60,7 @@ enum class Act : uint8_t { Idle, Sleep, Eat, Work, School, Shop, Drink, Visit, S
 
 enum class Why : uint8_t { None, Night, Exhausted, Hungry, FamilySupper, Shift, PantryLow, NeedGoods, Lonely, Friend,
   Bored, Faith, Grief, Romance, Baby, Ill, Injured, Wedding, Funeral, Festival, Jobless, Desperate, Greedy, Sentence,
-  Alarm, Restless, HouseWork, Lessons, Troubled, Market, Player, Naming, Cart, Kin, Count };
+  Alarm, Restless, HouseWork, Lessons, Troubled, Market, Player, Naming, Cart, Kin, Meeting, Count };
 
 enum class Hobby : uint8_t { Fishing, Reading, Gardening, Fiddle, Carving, Stargazing, Dice, Sketching, Foraging, Singing, Count };
 enum class Dream : uint8_t { OwnBusiness, FindLove, RaiseFamily, MasterCraft, Wealth, SeeWorld, BeRespected, QuietLife, Count };
@@ -77,7 +77,8 @@ struct Rel {
 enum class Ev : uint8_t { Birth, Death, Wedding, Betrothal, Courting, Breakup, Quarrel, Fight, Theft, Arrest, Gift,
   Insult, Hired, LaidOff, Quit, Opened, Closed, Arrived, Left, FellIll, Recovered, Fire, FireOut, Rescue, Festival,
   Mastery, CameOfAge, Reconciled, HarvestFailed, HouseBuilt, Elected, Inherited, Helped, Threat, DreamCameTrue, Fever,
-  Repaid, HarvestGood, Freed, Caravan, Rumour, Count };
+  Repaid, HarvestGood, Freed, Caravan, Rumour,
+  Joined, Defected, Alms, Feast, Bribed, Extorted, Raided, Bought, Strike, Murdered, Pact, Seized, Toppled, Count };
 
 // Something that really happened (or, for Rumour, something someone made up).
 struct Event {
@@ -87,6 +88,7 @@ struct Event {
   uint8_t weight = 0;  // 0 private .. 3 the whole town talks about it
   // News from another settlement: where it happened, its number there, and the story as it was told.
   int16_t origin = -1; int32_t originId = 0; std::string tale;
+  int16_t power = -1;  // on whose behalf, as far as anyone knows
 };
 
 // What one person believes about an event. May be wrong about who did it.
@@ -112,6 +114,8 @@ struct Person {
   bool visitor = false;                  // here as a guest; they live in another settlement
   bool away = false;                     // lives here, but is on a journey
   int16_t livesIn = -1; Errand errand = Errand::None; Id host = None, lodging = None;  // for visitors
+  int16_t house = -1; int32_t forebear = -1;  // family as the chronicle numbers them, and the parent only the chronicle remembers
+  int16_t faction = -1; uint8_t rank = 0;    // the power they are sworn to, and how high they stand in it
   int32_t birthDay = 0, deathDay = 0;
   Id mother = None, father = None;
   Id partner = None; Bond bond = Bond::None; int32_t bondDay = 0;
@@ -163,8 +167,8 @@ struct Business {
   bool open = true, civic = false; int32_t closedDay = 0, troubledWeeks = 0;
 };
 
-enum class GatherKind : uint8_t { Wedding, Funeral, Festival, Naming };
-struct Gathering { GatherKind kind; Id place; Minute start, end; Id a, b; bool held; };
+enum class GatherKind : uint8_t { Wedding, Funeral, Festival, Naming, Meeting };
+struct Gathering { GatherKind kind; Id place; Minute start, end; Id a, b; bool held; int16_t power = -1; };
 
 struct Weather { float temperature = 12, rain = 0, wind = 0.2f, cloud = 0.3f; bool snow = false; float dryness = 0; };
 

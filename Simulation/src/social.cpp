@@ -27,7 +27,8 @@ float Town::compat(const Person& a, const Person& b) const {
   float d = 0;
   const Trait like[] = {Openness, Honesty, Sociability, Diligence, Ambition};
   for (Trait t : like) d += std::fabs(a.trait[t] - b.trait[t]);
-  float warm = (a.trait[Kindness] + b.trait[Kindness]) * 0.32f;
+  float warm = (a.trait[Kindness] + b.trait[Kindness]) * 0.32f; if (past_) warm -= past_->grudge(a.house, b.house) * 0.008f;  // whose grandchildren they are
+  if (powers_ && a.faction >= 0 && b.faction >= 0) warm += a.faction == b.faction ? 0.12f : powers_->stance(a.faction, b.faction) * 0.0022f;
   float spark = static_cast<float>(mix64(static_cast<uint64_t>(std::min(a.id, b.id)) * 100003u + static_cast<uint64_t>(std::max(a.id, b.id)) + seed_) >> 40) / 16777216.0f - 0.5f;
   return clampf(0.62f - d * 0.24f + warm + spark * 0.9f + (a.hobby == b.hobby ? 0.2f : 0.0f), -1, 1);
 }
@@ -35,6 +36,10 @@ float Town::compat(const Person& a, const Person& b) const {
 bool Town::related(const Person& a, const Person& b) const {
   auto par = [](const Person& x, Id y) { return x.mother == y || x.father == y; };
   if (par(a, b.id) || par(b, a.id)) return true;
+  if (past_) {
+    auto up = [&](const Person& x, int32_t f) { for (Id y : {x.mother, x.father}) if (y >= 0 && P(y).forebear >= 0 && past_->siblings(P(y).forebear, f)) return true; return x.forebear >= 0 && past_->siblings(x.forebear, f); };
+    if ((a.forebear >= 0 && up(b, a.forebear)) || (b.forebear >= 0 && up(a, b.forebear))) return true;
+  }
   if ((a.mother >= 0 && a.mother == b.mother) || (a.father >= 0 && a.father == b.father)) return true;
   for (Id x : {a.mother, a.father}) if (x >= 0) { const Person& q = P(x); if (par(q, b.id)) return true;
     for (Id y : {b.mother, b.father}) if (y >= 0) { const Person& s = P(y); if ((q.mother >= 0 && q.mother == s.mother) || (q.father >= 0 && q.father == s.father)) return true; } }
@@ -73,7 +78,7 @@ int32_t Town::happen(Ev k, Id a, Id b, Id place, float amount, int weight) {
   eventAt_.push_back(static_cast<int32_t>(events_.size()));
   events_.push_back(e);
   if (a >= 0) learn(P(a), e.id, a, None, 0, 1);
-  if (b >= 0 && b != a && k != Ev::Theft && k != Ev::Rumour) learn(P(b), e.id, a, None, 0, 1);
+  if (b >= 0 && b != a && k != Ev::Theft && k != Ev::Rumour && k != Ev::Fire) learn(P(b), e.id, a, None, 0, 1);
   return e.id;
 }
 
@@ -102,6 +107,13 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::FellIll: return {0, 0, 0.35f};       case Ev::Reconciled: return {0.1f, -0.2f, 0.25f};
     case Ev::Repaid: return {0.2f, -0.2f, 0.15f}; case Ev::Arrived: return {0, 0, 0.35f};
     case Ev::Left: return {0, 0, 0.35f};
+    case Ev::Joined: return {0, 0, 0.12f};        case Ev::Defected: return {-0.2f, 0, 0.35f};
+    case Ev::Alms: return {0.5f, -0.4f, 0.4f};    case Ev::Feast: return {0.35f, 0, 0.45f};
+    case Ev::Bribed: return {-0.5f, 0.2f, 0.6f};  case Ev::Extorted: return {-0.6f, 0.7f, 0.6f};
+    case Ev::Raided: return {-0.7f, 0.8f, 0.7f};  case Ev::Bought: return {-0.05f, 0, 0.35f};
+    case Ev::Strike: return {0.1f, 0.4f, 0.5f};   case Ev::Murdered: return {-1.0f, 1.0f, 1.0f};
+    case Ev::Pact: return {0.05f, 0, 0.35f};      case Ev::Seized: return {-0.3f, 0, 0.95f};
+    case Ev::Toppled: return {0.3f, 0, 0.95f};
     default: return {0, 0, 0.2f};
   }
 }
@@ -173,6 +185,8 @@ void Town::learn(Person& p, int32_t event, Id blamed, Id from, int retellings, f
     p.memories.erase(p.memories.begin() + static_cast<std::ptrdiff_t>(w));
   }
   p.memories.push_back(k);
+  // A power's name is made or ruined one listener at a time.
+  if (ev.power >= 0 && static_cast<size_t>(ev.power) < view_.size() && !p.player) { float& v = view_[static_cast<size_t>(ev.power)]; v = clampf(v + impactOf(ev.kind).moral * k.strength * (k.firsthand ? 1.0f : 0.6f) * 130 / static_cast<float>(people_.size() + 200), -100, 100); }
 }
 
 void Town::noteLife(Id person, int32_t event) { if (person >= 0) P(person).life.push_back({event}); }
