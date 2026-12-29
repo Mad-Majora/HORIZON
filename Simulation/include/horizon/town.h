@@ -3,6 +3,7 @@
 // goods and news between them.
 #pragma once
 #include "horizon/history.h"
+#include "horizon/power.h"
 #include "horizon/types.h"
 #include <unordered_map>
 
@@ -17,7 +18,7 @@ struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = 412
 
 struct PersonView { Vec2 pos; int8_t floor; bool walking, indoors; };  // metres
 
-enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past };  // for Past, `about` counts how many old stories they have already told
+enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power };  // for Past, `about` counts how many old stories they have already told
 enum class Deed : uint8_t { Chat, Compliment, Joke, Insult, Gift, Flirt, HelpWork, Threaten, Fight, Rumour, Steal, AskWork, Apologise };
 
 struct DeedResult { bool ok = false; std::string text; };
@@ -33,7 +34,7 @@ class Region;
 constexpr Id kOutsider = -3;  // describe() for the ears of someone from elsewhere
 
 class Town {
-  friend class Region;
+  friend class Region; friend struct Intrigue;
  public:
   explicit Town(const TownConfig& cfg);
   Town() = default;  // empty; only useful as a target for load()
@@ -58,6 +59,7 @@ class Town {
   const Event* findEvent(int32_t id) const;
   float price(Good g) const { return price_[static_cast<int>(g)]; }
   float treasury() const { return treasury_; }
+  float opinion(int power) const { return power >= 0 && power < static_cast<int>(view_.size()) ? view_[static_cast<size_t>(power)] : 0; }  // what people here think of a power, -100..100
   Id mayor() const { return mayor_; }
   int age(const Person& p) const { return ageOn(p, today()); }
   const Rel* findRel(Id a, Id b) const;
@@ -199,6 +201,10 @@ class Town {
   std::string oldStory(const Person& p, int n) const;
   const Past* grudgeStory(const Person& a, const Person& b) const;  // why their families do not speak, or null
 
+  // power.cpp
+  std::string powerTalk(const Person& p, bool trusted) const;
+  bool secretive(const Person& p) const { return powers_ && p.faction >= 0 && powers_->list[static_cast<size_t>(p.faction)].kind == PowerKind::Outlaw; }
+
   // people from elsewhere
   Id localOf(int32_t soul) const;                      // this settlement's record of a person, or None
   bool resident(const Person& p) const { return p.alive && p.inTown && !p.visitor && !p.player; }
@@ -218,6 +224,8 @@ class Town {
   template <class A> void serialize(A& ar);
 
   const History* past_ = nullptr;         // belongs to the region; null in a town on its own
+  const Powers* powers_ = nullptr;        // likewise
+  std::vector<float> view_;               // the town's opinion of each power; it moves as people see and hear things
   std::string name_;
   uint64_t seed_ = 0;
   bool aging_ = true, inRegion_ = false;

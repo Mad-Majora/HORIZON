@@ -75,7 +75,7 @@ std::string Town::activityLine(const Activity& a, const Person& p) const {
     case Act::SeeHealer: return "Being treated at the apothecary";
     case Act::Court: return "Spending time with " + with + " " + at;
     case Act::Mourn: return a.who >= 0 ? "At " + with + "'s grave" : "At the graveyard";
-    case Act::Attend: return a.why == Why::Wedding ? "At a wedding" : a.why == Why::Funeral ? "At " + with + "'s funeral" : "At the festival " + at;
+    case Act::Attend: return a.why == Why::Meeting ? "At a meeting " + at : a.why == Why::Wedding ? "At a wedding" : a.why == Why::Funeral ? "At " + with + "'s funeral" : "At the festival " + at;
     case Act::SeekWork: return "Asking for work " + at;
     case Act::Jail: return "Locked in a cell at the Watch House";
     case Act::FightFire: return "Fighting the fire " + at;
@@ -156,6 +156,7 @@ std::string Town::reasonText(const Person& p) const {
     case Why::Troubled: return "Has something weighing on them.";
     case Why::Market: return p.visitor ? "Came from " + siteName(p.livesIn) + " for Marketday." : "It is Marketday.";
     case Why::Cart: return "Drove a cart here from " + siteName(p.livesIn) + ".";
+    case Why::Meeting: return secretive(p) ? "Would rather not say." : "Everyone sworn to " + powers_->list[static_cast<size_t>(std::max<int>(0, p.faction))].name + " is expected.";
     case Why::Kin: return "Came from " + siteName(p.livesIn) + " to see family.";
     default: return "";
   }
@@ -217,6 +218,7 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
   std::string pl = e.place >= 0 ? L(e.place).name : "";
   if (e.place >= 0 && L(e.place).kind == PlaceKind::House) pl = "a house";
   if (pl.rfind("Watch", 0) == 0 || pl.rfind("Town", 0) == 0 || pl.rfind("Temple", 0) == 0 || pl.rfind("School", 0) == 0 || pl.rfind("Deepvein", 0) == 0) pl = "the " + pl;
+  const std::string side = powers_ && e.power >= 0 ? powers_->list[static_cast<size_t>(e.power)].name : "somebody";
   std::string t;
   switch (e.kind) {
     case Ev::Birth: { const Person& c = P(e.a); Id dad = c.father; if (reader >= 0 && reader == dad && e.b >= 0) t = "my daughter " + c.given + " was born", t = c.female ? t : "my son " + c.given + " was born"; else if (reader == e.b && reader >= 0) t = std::string("I had a baby ") + (c.female ? "girl" : "boy") + ", " + c.given; else t = Bs + (dad >= 0 && reader < 0 ? " and " + fullName(dad) : "") + " had a baby " + (c.female ? "girl" : "boy") + ", " + c.given; break; }
@@ -260,6 +262,19 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::Freed: t = A + was(blamed) + "let out of the cells"; break;
     case Ev::Caravan: t = "The weekly caravan came through"; break;
     case Ev::Rumour: { static const char* r[] = {"has been cheating people at dice", "waters down what they sell", "speaks ill of everyone behind their backs"}; t = nm(e.b, true) + " " + r[e.id % 3]; break; }
+    case Ev::Joined: t = A + " swore to " + side; break;
+    case Ev::Defected: t = A + " turned their back on " + side; break;
+    case Ev::Alms: t = A + " gave out coin to the poor in the name of " + side; break;
+    case Ev::Feast: t = upperFirst(side) + " paid for everyone's supper at " + pl; break;
+    case Ev::Bribed: t = e.amount > 0 ? A + " bought " + B1 + " for " + side : A + " tried to buy " + B1 + " for " + side + " and was shown the door"; break;
+    case Ev::Extorted: t = A + " told " + B1 + (reader == e.b && reader >= 0 ? " to start paying " : " to start paying ") + side; break;
+    case Ev::Raided: t = upperFirst(side) + " stopped " + (reader == e.b && reader >= 0 ? "my" : Bs + "'s") + " cart on the road and took what they liked"; break;
+    case Ev::Bought: t = A + " bought " + pl + " from " + B1 + (e.power >= 0 ? " with money from " + side : ""); break;
+    case Ev::Strike: t = "The workers at " + pl + " put down their tools until " + Bs + " paid them more"; break;
+    case Ev::Murdered: t = blamed < 0 ? Bs + was(e.b) + "found murdered" : A + " murdered " + B1; break;
+    case Ev::Pact: t = upperFirst(side) + (e.amount > 0 ? " made peace with their rivals" : " made a pact"); break;
+    case Ev::Seized: t = A + " took the High Hall for " + side; break;
+    case Ev::Toppled: t = A + " threw the lord out of the High Hall"; break;
     default: t = "Something happened"; break;
   }
   return upperFirst(t);
@@ -284,6 +299,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
   }
   switch (topic) {
     case Topic::Past: return oldStory(p, about);
+    case Topic::Power: return powerTalk(p, r.trust > 32 || (powers_ && p.faction >= 0 && powers_->mine == p.faction));
     case Topic::Greeting: {
       if (player_ >= 0 && a >= 14 && r.familiarity < 18) if (const Past* g = grudgeStory(p, P(player_))) { const Teller tl = teller(p); return "A " + P(player_).family + ". You've some nerve. " + past_->tell(*g, &tl) + "."; }
       if (p.act.kind == Act::Jail) return s.pick({"Come to stare? Go on, then.", "Unless you've a key, there's not much you can do for me."});
@@ -305,6 +321,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
       t += p.business >= 0 ? "I'm " + (job.rfind("mayor", 0) == 0 || job.rfind("captain", 0) == 0 ? "the " + job : an(job)) + ". " : a >= 64 ? "My working days are done, thank the Star. " : p.children.empty() ? "I'm between jobs just now. " : "I look after the house. ";
       bool born = true; for (const LifeNote& l : p.life) { const Event* e = findEvent(l.event); if (e && e->kind == Ev::Arrived) born = false; }
       t += born ? "Lived in " + name_ + " all my life. " : "I came here from elsewhere, and stayed. ";
+      if (powers_ && p.faction >= 0 && !secretive(p)) { const Power& w = powers_->list[static_cast<size_t>(p.faction)]; t += p.rank == Leader ? "I speak for " + w.name + ". " : p.rank == Captain ? "I look after things here for " + w.name + ". " : "I'm sworn to " + w.name + ". "; }
       if (!terse) t += std::string("When I have an hour to myself, it's ") + hobbyName(p.hobby) + ".";
       return end(t);
     }

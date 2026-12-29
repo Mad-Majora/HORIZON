@@ -200,7 +200,7 @@ Region::Region(const RegionConfig& cfg) {
     towns_.push_back(std::make_unique<Town>(c)); towns_.back()->siteNames_ = names;
   }
   now_ = towns_[0]->now(); flow_.assign(sites_.size() * sites_.size() * static_cast<size_t>(kGoods), 0);
-  bindFamilies(); tracePeople(); commemorate();
+  bindFamilies(); tracePeople(); commemorate(); raisePowers();
 }
 
 void Region::advance(int minutes) {
@@ -223,6 +223,7 @@ void Region::sync() {
     now_ = stop;
     if (now_ % 60 == 0) hourly();
   }
+  watchPlayer();
 }
 
 void Region::hourly() {
@@ -234,6 +235,7 @@ void Region::hourly() {
   journeys_.erase(std::remove_if(journeys_.begin(), journeys_.end(), [](const Journey& j) { return j.stage == Stage::Done; }), journeys_.end());
   const int hour = static_cast<int>(now_ % kDay) / 60; const Date d = dateOf(now_);
   if (hour == 0) for (float& f : flow_) f *= 6.0f / 7.0f;
+  if (hour == 3) intrigue();
   if (hour == 2) keepChronicle();
   if (hour == 6) sendCarts();
   if (hour == 7) { visits(); if (d.weekday == kMarketDay) marketDay(); }
