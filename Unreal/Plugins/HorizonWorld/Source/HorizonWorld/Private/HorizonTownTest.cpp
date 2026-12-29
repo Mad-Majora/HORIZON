@@ -4,25 +4,31 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
 
-// Runs the preview town in a real Unreal world with no window, the way pressing Play would.
+// Starts the project's own game mode in an empty Unreal world with no window, the way pressing Play does.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHorizonTownRunsTest, "Horizon.Town.Runs",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
 bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 {
-	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("HorizonTest"));
-	FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
-	Context.SetCurrentWorld(World);
+	UGameInstance* Game = NewObject<UGameInstance>(GEngine);
+	Game->AddToRoot();
+	Game->InitializeStandalone();
+	UWorld* World = Game->GetWorld();
+	// Actors only begin play when the world has a game mode. An empty URL picks the project's default one.
+	TestTrue(TEXT("The game mode starts"), World->SetGameMode(FURL()));
 	World->InitializeActorsForPlay(FURL());
 	World->BeginPlay();
 
 	UHorizonTownSubsystem* Sim = World->GetSubsystem<UHorizonTownSubsystem>();
-	AHorizonTownPreview* Preview = World->SpawnActor<AHorizonTownPreview>();
-	if (TestNotNull(TEXT("The town subsystem exists"), Sim) && TestNotNull(TEXT("The preview spawns"), Preview)
+	TActorIterator<AHorizonTownPreview> Found(World);
+	AHorizonTownPreview* Preview = Found ? *Found : nullptr;
+	if (TestNotNull(TEXT("The town subsystem exists"), Sim) && TestNotNull(TEXT("The game mode adds the town"), Preview)
 		&& TestTrue(TEXT("The preview grew a town"), Sim->HasTown()))
 	{
 		const float Before = Sim->GetHour();
@@ -60,8 +66,10 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Loading brings back the same town"), Saved == Again);
 	}
 
+	Game->Shutdown();
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);
+	Game->RemoveFromRoot();
 	return !HasAnyErrors();
 }
 
