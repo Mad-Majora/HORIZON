@@ -32,6 +32,12 @@ With [Emscripten](https://emscripten.org) on your PATH, run `sh Simulation/web/b
 
 1. Install Unreal Engine 5 and Visual Studio with the C++ game development workload.
 2. Open `Unreal/HORIZON.uproject` and let it build the missing modules.
-3. Place a `HorizonTownPreview` actor in an empty level and press Play.
+3. Press Play. The project starts in the air above the town. Look with the mouse and fly with W, A, S, D, E and Q.
 
 Keep the `Simulation` and `Unreal` folders side by side. The plugin compiles the simulation's source from there.
+
+## Build Unreal without a PC
+
+`.github/workflows/unreal.yml` compiles the Unreal project with Epic's own engine image on GitHub and runs the tests named `Horizon.*` with no window. It cannot judge looks or speed, because it has no graphics card, and it builds for Linux, so Windows still needs its own check.
+
+It needs a repository secret named `UNREAL_TOKEN`: a GitHub classic token with only `read:packages`, from an account that has joined the EpicGames organization. Until it is set, the workflow shows a "NOT TESTED" warning and compiles nothing. The engine may not be shared publicly, so never upload it from the workflow.
