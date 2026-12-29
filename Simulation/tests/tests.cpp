@@ -1,8 +1,9 @@
 // hztests <name>: each group is independent, so ctest can run them side by side.
-#include "horizon/town.h"
+#include "horizon/region.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <set>
 using namespace hz;
 
@@ -18,7 +19,7 @@ static void invariants(const Town& t) {
   for (const Person& p : t.people()) {
     bool here = p.alive && p.inTown;
     CHECK(seen[(size_t)p.id] == (here ? 1 : 0), "person %d counted %d times", p.id, seen[(size_t)p.id]);
-    if (!here) { CHECK(p.business < 0); continue; }
+    if (!here) { CHECK(p.business < 0 || p.away || p.player); continue; }
     CHECK(p.household >= 0);
     const Household& h = t.households()[(size_t)p.household];
     CHECK(std::count(h.members.begin(), h.members.end(), p.id) == 1);
@@ -143,8 +144,71 @@ static void fuzz() {
   for (auto& e : t.events()) CHECK(!t.describe(e).empty()); invariants(t);
 }
 
+// Everyone is in exactly one place in the world, whoever else remembers them.
+static void wholeRegion(const Region& r) {
+  std::map<int32_t, int> lives, stands;
+  for (int i = 0; i < r.size(); ++i) {
+    const Town& t = r.town(i); invariants(t); CHECK(t.now() == r.now(), "clocks apart");
+    for (const Person& p : t.people()) { if (p.player) { stands[p.soul] += p.inTown; continue; } if (!p.alive) continue; CHECK(!(p.visitor && p.away)); if (p.inTown) ++stands[p.soul]; if ((p.inTown && !p.visitor) || p.away) { ++lives[p.soul]; CHECK(p.livesIn == i, "%s in %d says %d", p.given.c_str(), i, p.livesIn); } }
+  }
+  for (auto& [s, n] : stands) { CHECK(n <= 1, "someone is in %d places", n); if (s != kPlayerSoul) CHECK(lives[s] == 1, "a visitor from nowhere"); }
+  for (auto& [s, n] : lives) CHECK(n == 1, "someone lives in %d places", n);
+  std::set<int32_t> gone; for (const Journey& j : r.journeys()) { CHECK(j.stage != Stage::Done); for (const Lot& l : j.cargo) CHECK(std::isfinite(l.qty) && l.qty >= 0); for (Id p : j.party) { const Person& q = r.town(j.from).people()[(size_t)p]; CHECK(q.away); CHECK(gone.insert(q.soul).second, "on two journeys at once"); } }
+  int away = 0; for (int i = 0; i < r.size(); ++i) for (const Person& p : r.town(i).people()) away += p.alive && p.away && !p.player; CHECK(away == (int)gone.size(), "%d away, %zu travelling", away, gone.size());
+}
+static Region region(uint64_t seed) { RegionConfig c; c.seed = seed; return Region(c); }
+
+static void land() {
+  for (uint64_t seed = 1; seed <= 8; ++seed) {
+    Region r = region(seed); int wall = 0; std::set<std::string> names;
+    for (int a = 0; a < r.size(); ++a) { names.insert(r.town(a).name()); for (int b = 0; b < r.size(); ++b) if (a != b) CHECK(r.minutesBetween(a, b) > 20 && r.minutesBetween(a, b) < 1300, "seed %d: %d minutes from %d to %d", (int)seed, r.minutesBetween(a, b), a, b); }
+    CHECK(names.size() == (size_t)r.size(), "two places share a name");
+    for (const Road& o : r.roads()) for (int32_t c : o.cells) CHECK(r.map().land[(size_t)c] != Land::Sea, "a road under the sea");
+    for (int i = 0; i < r.size(); ++i) {
+      const Town& t = r.town(i); invariants(t); int homes = 0; bool grave = false, square = false, gate = false, temple = false, tavern = false, store = false, farm = false;
+      for (const Place& p : t.places()) { homes += p.kind == PlaceKind::House; grave |= p.kind == PlaceKind::Graveyard; square |= p.kind == PlaceKind::Square; gate |= p.kind == PlaceKind::Gate; temple |= p.kind == PlaceKind::Temple; tavern |= p.kind == PlaceKind::Tavern; store |= p.kind == PlaceKind::Store; farm |= p.kind == PlaceKind::Farm; if (p.id) CHECK(t.route(p.id, 0).back().x == (t.places()[0].doorX + 0.5f) * kTile && t.route(p.id, 0).back().y == (t.places()[0].doorY + 0.5f) * kTile, "seed %d %s: %s cannot reach the square", (int)seed, t.name().c_str(), p.name.c_str()); }
+      CHECK(grave && square && gate && temple && tavern && store && farm, "seed %d %s lacks something", (int)seed, t.name().c_str()); CHECK(homes * 3 > (int)t.people().size() * 9 / 10, "%s: %d homes", t.name().c_str(), homes); CHECK(t.stats().homeless <= std::max(12, t.stats().population / 24), "seed %d %s: %d homeless of %d", (int)seed, t.name().c_str(), t.stats().homeless, t.stats().population); CHECK(t.mayor() >= 0);
+      for (Tile x : t.map().tiles) wall += x == Tile::Wall;
+    }
+    CHECK(wall > 300, "the city has no walls");
+  }
+}
+
+static void roadwise() {  // the same history however time is sliced, and after a save
+  Region a = region(2), b = region(2), c = region(3); a.advance(12 * kDay); for (int i = 0; i < 12 * 24 * 60 / 45; ++i) b.advance(45); c.advance(12 * kDay);
+  CHECK(a.hash() == b.hash()); CHECK(a.hash() != c.hash()); wholeRegion(a);
+  a.advance(9 * kDay + 700); std::vector<uint8_t> s = a.save(); Region d; CHECK(d.load(s)); CHECK(d.hash() == a.hash()); a.advance(20 * kDay); d.advance(20 * kDay); CHECK(a.hash() == d.hash(), "a loaded region drifted"); wholeRegion(a);
+  Region bad; for (size_t cut = 0; cut < s.size(); cut += s.size() / 11) { std::vector<uint8_t> x(s.begin(), s.begin() + (long)cut); CHECK(!bad.load(x)); }
+  printf("region 2: %016llx, save %.1f MB\n", (unsigned long long)a.hash(), s.size() / 1048576.0);
+}
+
+static void carried() {  // word of what the player did reaches places they have never been
+  Region r = region(4); r.addPlayer(3, "Ryn", "Ashford"); r.advance(3 * kDay + hm(12)); int done = 0;
+  for (Id i = 0; i < 200 && done < 6; ++i) { const Person& p = r.town(3).people()[(size_t)i]; if (!p.alive || !p.inTown || p.visitor || r.town(3).age(p) < 20 || !r.at(3).deed(Deed::Threaten, i).ok) continue; ++done; r.sync(); }
+  CHECK(done >= 4); wholeRegion(r); int first = -1, places = 0, people = 0;
+  for (int d = 1; d <= 25; ++d) { r.advance(kDay); places = people = 0; for (int t = 0; t < r.size(); ++t) { if (t == 3) continue; int n = 0; const Id me = r.town(t).player(); if (me >= 0) for (const Person& p : r.town(t).people()) if (p.alive && p.inTown && !p.visitor) { bool k = false; for (const Memory& m : p.memories) { const Event* e = r.town(t).findEvent(m.event); k |= m.blamed == me && e && e->origin == 3; } n += k; } places += n > 0; people += n; } if (first < 0 && places) first = d; }
+  CHECK(places >= 2, "only %d places heard", places); printf("threats in one town: heard elsewhere after %d days, by %d people in %d other places after 25\n", first, people, places);
+  const int to = r.roads()[0].a == 3 ? r.roads()[0].b : r.roads()[0].a; const Minute before = r.now(); DeedResult go = r.travel(to); CHECK(go.ok, "%s", go.text.c_str()); CHECK(r.playerTown() == to && r.now() > before); wholeRegion(r); CHECK(!r.travel(to).ok);
+  const Id me = r.town(to).player(); CHECK(r.town(to).people()[(size_t)me].inTown); CHECK(r.travel(3).ok); wholeRegion(r); CHECK(r.town(3).households()[(size_t)r.town(3).people()[(size_t)r.town(3).player()].household].coin > 0);
+}
+
+static void roads() {  // cutting a village off stops its trade and its visitors
+  Region a = region(5); a.advance(25 * kDay); std::vector<uint8_t> s = a.save(); Region b; CHECK(b.load(s)); const int v = 6; for (size_t i = 0; i < b.roads().size(); ++i) if (b.roads()[i].a == v || b.roads()[i].b == v) b.closeRoad((int)i, 80);
+  a.advance(40 * kDay); b.advance(40 * kDay); wholeRegion(b); auto into = [&](const Region& r) { float q = 0; for (int f = 0; f < r.size(); ++f) for (int g = 0; g < kGoods; ++g) q += r.traded(f, v, (Good)g); return q; };
+  CHECK(into(a) > 5, "%f", into(a)); CHECK(into(b) < into(a) * 0.05f, "%f against %f", into(b), into(a)); CHECK(b.minutesBetween(0, v) < 0); printf("goods into %s in a week: %.0f with roads, %.1f cut off\n", a.town(v).name().c_str(), into(a), into(b));
+  b.advance(45 * kDay); CHECK(b.minutesBetween(0, v) > 0); wholeRegion(b);
+}
+
+static void yearOf(uint64_t seed) {
+  Region r = region(seed); int start = 0; for (int i = 0; i < r.size(); ++i) start += r.town(i).stats().population; int moved = 0;
+  for (int q = 0; q < 4; ++q) { for (int d = 0; d < 84; ++d) r.advance(kDay); wholeRegion(r); for (int i = 0; i < r.size(); ++i) { TownStats s = r.town(i).stats(); CHECK(s.avgFood > 45, "season %d: %s goes hungry, %f", q, r.town(i).name().c_str(), s.avgFood); CHECK(s.population > (i ? 45 : 600), "%s has %d people", r.town(i).name().c_str(), s.population); CHECK(s.avgMood > -40 && s.avgMood < 45, "%f", s.avgMood); } }
+  int now = 0; for (int i = 0; i < r.size(); ++i) { now += r.town(i).stats().population; for (const Person& p : r.town(i).people()) moved += p.alive && p.inTown && !p.visitor && (p.soul >> 20) != i; } CHECK(now > start * 85 / 100 && now < start * 115 / 100, "%d people became %d", start, now); CHECK(moved > 10); printf("region %d after a year: %d people, was %d; %d of them moved between places\n", (int)seed, now, start, moved);
+}
+static void year_a() { yearOf(6); }
+static void year_b() { yearOf(11); }
+
 int main(int c, char** v) {
-  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}};
+  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"year_a", year_a}, {"year_b", year_b}};
   for (auto& t : all) if (c < 2 || !strcmp(v[1], t.n)) t.f();
   printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }

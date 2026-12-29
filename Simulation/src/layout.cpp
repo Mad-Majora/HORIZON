@@ -216,27 +216,29 @@ void Town::buildInterior(Place& pl, Rng& rng) {
 
 void Town::buildMap(int population) {
   Rng rng(seed_ ^ 0x4c41594fULL);
-  const int S = population > 420 ? 184 : 166;
+  const bool village = kind_ == SiteKind::Village, city = kind_ == SiteKind::City, shore = living_ == Living::Fishing && !city;
+  const int S = village ? 116 : city ? 268 : population > 420 ? 184 : 166;
   map_.w = S; map_.h = S;
   map_.tiles.assign(static_cast<size_t>(S * S), Tile::Grass);
   const int cx = S * 46 / 100, cy = S / 2;
 
   // River down the eastern side.
-  float phase = rng.range(0, 6.0f), rx = static_cast<float>(S) * 0.80f;
+  float phase = rng.range(0, 6.0f), rx = static_cast<float>(S) * (shore ? 0.93f : city ? 0.88f : village ? 0.87f : 0.80f);
   for (int y = 0; y < S; ++y) {
     // A cheap smooth meander built from parabolas, identical on every platform.
     float k = (static_cast<float>(y) / 38.0f + phase); k -= std::floor(k);
     float a = k < 0.5f ? 16 * k * (0.5f - k) : -16 * (k - 0.5f) * (1 - k);
     int x = static_cast<int>(rx + a * 4.0f);
-    for (int i = -3; i <= 3; ++i) map_.set(x + i, y, Tile::Water);
+    for (int i = shore ? -9 : -3; i <= (shore ? 30 : 3); ++i) map_.set(x + i, y, Tile::Water);  // a shore, or a river
   }
   // Woods: thick in the north-west and past the river, scattered elsewhere.
   std::vector<float> blob;
-  for (int i = 0; i < 46; ++i) {
+  const int woods = city ? 70 : living_ == Living::Logging ? 74 : living_ == Living::Farming ? 34 : 46;
+  for (int i = 0; i < woods; ++i) {
     float bx = i < 20 ? rng.range(0, static_cast<float>(S) * 0.34f) : rng.range(0, static_cast<float>(S));
     float by = i < 20 ? rng.range(0, static_cast<float>(S) * 0.24f) : rng.range(0, static_cast<float>(S));
     float dx = bx - static_cast<float>(cx), dy = by - static_cast<float>(cy);
-    if (i >= 20 && dx * dx + dy * dy < 3000) continue;
+    if (i >= 20 && dx * dx + dy * dy < (city ? 13000.0f : village ? 1100.0f : 3000.0f)) continue;
     blob.push_back(bx); blob.push_back(by); blob.push_back(rng.range(4, 9));
   }
   for (int y = 0; y < S; ++y) for (int x = 0; x < S; ++x) {
@@ -250,13 +252,27 @@ void Town::buildMap(int population) {
   }
   // Streets: a high street through the square and over the bridge, crossed by lanes.
   const int n1 = cy - S / 5, s1 = cy + S / 5, w1 = cx - S / 4, e1 = cx + S / 5;
-  street(map_, rng, 0, cy + 2, cx, cy, 3); street(map_, rng, cx, cy, S - 1, cy - 3, 3);
+  street(map_, rng, 0, cy + 2, cx, cy, 3); street(map_, rng, cx, cy, shore ? static_cast<int>(rx) - 4 : S - 1, cy - 3, 3);  // on a shore it ends as a pier
   street(map_, rng, cx, 6, cx, cy, 2); street(map_, rng, cx, cy, cx, S - 7, 2);
+  if (city) {
+    for (int k = -3; k <= 3; ++k) { if (k) street(map_, rng, cx + k * 25, cy - 72, cx + k * 25, cy + 72, 2); }
+    for (int k = -3; k <= 3; ++k) { if (k) street(map_, rng, cx - 82, cy + k * 22, cx + 82, cy + k * 22, 2); }
+  }
+  if (!city) {
   street(map_, rng, w1, n1, e1, n1, 2); street(map_, rng, w1, s1, e1, s1, 2);
   street(map_, rng, w1, n1, w1, s1, 2); street(map_, rng, e1, n1, e1, s1, 2);
+  }
+  if (kind_ == SiteKind::Town) {
   street(map_, rng, w1 - 14, cy - S / 9, cx, cy - S / 9, 2); street(map_, rng, cx, cy + S / 10, e1, cy + S / 10, 2);
   street(map_, rng, cx, S * 5 / 6, e1 - 4, S * 5 / 6, 2); street(map_, rng, w1 + 6, S / 6, cx, S / 6, 2);
-  for (int y = cy - 6; y < cy + 6; ++y) for (int x = cx - 8; x < cx + 8; ++x) map_.set(x, y, Tile::Paving);
+  }
+  const int sqW = village ? 6 : city ? 12 : 8, sqH = village ? 5 : city ? 9 : 6;  // half the size of the square
+  for (int y = cy - sqH; y < cy + sqH; ++y) for (int x = cx - sqW; x < cx + sqW; ++x) map_.set(x, y, Tile::Paving);
+  if (city) for (int k = 0; k < 2; ++k) {  // the walls, open where the roads go through
+    auto wall = [&](int x, int y) { Tile t = map_.at(x, y); if (t == Tile::Grass || t == Tile::Tree) map_.set(x, y, Tile::Wall); };
+    for (int x = cx - 91; x <= cx + 91; ++x) { wall(x, cy - 81 - k); wall(x, cy + 81 + k); }
+    for (int y = cy - 82; y <= cy + 82; ++y) { wall(cx - 90 - k, y); wall(cx + 90 + k, y); }
+  }
 
   auto field = [&](PlaceKind k, Tile t, int x, int y, int w, int h, const char* nm) {
     int bestX = x, bestY = y; float best = 1e9f;
@@ -274,14 +290,28 @@ void Town::buildMap(int population) {
     Id id = addPlace(k, bestX, bestY, w, h, 0, rng); L(id).name = nm; return id;
   };
 
-  Id sq = addPlace(PlaceKind::Square, cx - 8, cy - 6, 16, 12, 0, rng); L(sq).name = "Market Square";
-  field(PlaceKind::Graveyard, Tile::Grave, cx + 14, cy - 24, 12, 9, "Stillgarden");
+  static const char* const graves[] = {"Stillgarden", "Restfield", "the Long Acre", "Quietstone", "Lanternrest", "the Yew Garth", "Softearth", "Starfall Yard"};
+  static const char* const woodsNames[] = {"Thornwood", "Hartwood", "the Tanglewood", "Birchhallow", "Owlwood", "the Greenholt", "Foxcover", "the Old Holt"};
+  const size_t nameAt = static_cast<size_t>(inRegion_ ? index_ % 8 : 0);
+  Id sq = addPlace(PlaceKind::Square, cx - sqW, cy - sqH, sqW * 2, sqH * 2, 0, rng); L(sq).name = village ? "the green" : "Market Square";
+  field(PlaceKind::Graveyard, Tile::Grave, cx + (village ? 12 : 14), cy - (village ? 20 : 24), village ? 8 : 12, village ? 7 : 9, graves[nameAt]);
+  if (city) {
+    field(PlaceKind::Field, Tile::Crop, cx - 60, 12, 26, 15, "North Field"); field(PlaceKind::Field, Tile::Crop, cx + 12, 14, 26, 15, "Upper Field");
+    field(PlaceKind::Field, Tile::Crop, cx - 50, S - 34, 26, 15, "South Field"); field(PlaceKind::Meadow, Tile::Pasture, cx + 22, S - 34, 26, 17, "Far Meadow");
+  } else if (village) {
+    const bool farms = living_ == Living::Farming, herds = living_ == Living::Herding;
+    field(PlaceKind::Field, Tile::Crop, 5, cy + 10, 22, 14, "West Field");
+    if (farms) { field(PlaceKind::Field, Tile::Crop, 10, S - 20, 24, 14, "South Field"); field(PlaceKind::Field, Tile::Crop, cx + 8, S - 20, 24, 14, "Low Acre"); field(PlaceKind::Field, Tile::Crop, cx + 8, 6, 22, 12, "High Acre"); }
+    if (farms || herds) field(PlaceKind::Meadow, Tile::Pasture, 5, cy - 18, 16, 13, "Upper Meadow");
+    if (herds) { field(PlaceKind::Meadow, Tile::Pasture, 10, S - 22, 26, 16, "Far Meadow"); field(PlaceKind::Meadow, Tile::Pasture, cx + 8, S - 22, 24, 16, "Low Meadow"); }
+  } else {
   field(PlaceKind::Field, Tile::Crop, 5, cy + 12, 22, 15, "West Field");
   field(PlaceKind::Field, Tile::Crop, 12, S - 24, 24, 15, "South Field");
   field(PlaceKind::Field, Tile::Crop, cx + 14, S - 20, 22, 13, "Low Acre");
   field(PlaceKind::Field, Tile::Crop, 4, cy - 14, 18, 11, "Hollow Field");
   field(PlaceKind::Meadow, Tile::Pasture, S - 22, cy + 16, 17, 22, "Far Meadow");
   field(PlaceKind::Meadow, Tile::Pasture, S - 22, cy - 32, 17, 18, "Upper Meadow");
+  }
   Id gate = addPlace(PlaceKind::Gate, 1, cy, 4, 4, 0, rng); L(gate).name = "West Gate";
   for (int side = 0; side < 2; ++side) {
     int y = side ? cy + 22 : cy - 18, x = static_cast<int>(rx) - 8;
@@ -289,13 +319,34 @@ void Town::buildMap(int population) {
     for (int j = 0; j < 9; ++j) for (int i = -4; i < 0; ++i) if (map_.at(x + i, y + j) == Tile::Tree) map_.set(x + i, y + j, Tile::Grass);
     Id b = addPlace(PlaceKind::Riverbank, x - 3, y, 3, 9, 0, rng); L(b).name = side ? "the lower landing" : "the willow bank";
   }
-  Id wd = addPlace(PlaceKind::Woods, 16, 10, 16, 14, 0, rng); L(wd).name = "Thornwood";
+  Id wd = addPlace(PlaceKind::Woods, 16, 10, 16, 14, 0, rng); L(wd).name = woodsNames[nameAt];
   for (int j = 0; j < 4; ++j) for (int i = 0; i < 5; ++i) if (map_.at(22 + i, 15 + j) == Tile::Tree) map_.set(22 + i, 15 + j, Tile::Grass);
 
   // Buildings, most important first, each on the best free frontage near where it wants to be.
   std::vector<Spec> want;
   using K = PlaceKind;
   const int rxi = static_cast<int>(rx);
+  using V = Living;
+  if (village) {
+    want = {{K::Temple, 6, 9, cx + 9, cy - 7, 2}, {K::Tavern, 7, 6, cx - 9, cy + 5, 2}, {K::Store, 6, 5, cx + 7, cy + 7, 2}, {K::Bakery, 5, 5, cx - 9, cy - 6, 3},
+      {K::Mill, 6, 6, shore ? cx + 14 : rxi - 8, cy + 3, 5}, {K::Smithy, 5, 5, cx + 14, cy + 4, 4}, {K::Builder, 6, 5, cx - 16, cy - 8, 6}, {K::Farm, 7, 6, 14, cy + 4, 8}};
+    if (living_ == V::Farming) { want.push_back({K::Farm, 7, 6, 18, S - 26, 8}); want.push_back({K::Farm, 7, 6, cx + 8, S - 26, 8}); want.push_back({K::Pasture, 7, 6, 14, cy - 8, 8}); }
+    if (living_ == V::Fishing) for (int k = 0; k < 3; ++k) want.push_back({K::Fishery, 5, 5, static_cast<int>(rx) - 14, cy - 14 + k * 14, 4});
+    if (living_ == V::Mining) { want.push_back({K::Mine, 6, 6, S - 6, cy - 4, 8}); want.push_back({K::Mine, 6, 6, cx + 6, 10, 8}); }
+    if (living_ == V::Logging) { want.push_back({K::Woodcutter, 6, 5, 28, 26, 6}); want.push_back({K::Woodcutter, 6, 5, cx, 12, 6}); want.push_back({K::Carpenter, 6, 6, cx - 14, cy + 14, 6}); }
+    if (living_ == V::Herding) { want.push_back({K::Pasture, 7, 6, 14, cy - 8, 8}); want.push_back({K::Pasture, 7, 6, 18, S - 26, 8}); want.push_back({K::Pasture, 7, 6, cx + 8, S - 26, 8}); want.push_back({K::Weaver, 6, 5, cx + 12, cy + 12, 6}); }
+  } else if (city) {
+    struct Q { K k; int w, d, n; float reach; }; const Q list[] = {{K::Hall, 9, 8, 1, 8}, {K::Temple, 9, 13, 3, 55}, {K::Watch, 7, 6, 2, 50}, {K::Tavern, 8, 7, 5, 66}, {K::Store, 6, 5, 3, 50}, {K::Bakery, 5, 5, 4, 60}, {K::Butcher, 5, 5, 3, 55},
+      {K::Apothecary, 6, 5, 2, 50}, {K::School, 7, 6, 2, 50}, {K::Smithy, 6, 5, 3, 66}, {K::Tailor, 5, 4, 3, 50}, {K::Weaver, 6, 5, 2, 60}, {K::Carpenter, 6, 6, 3, 66}, {K::Builder, 6, 6, 3, 74}};
+    for (const Q& e : list) for (int k = 0; k < e.n; ++k) {  // spread each trade through the districts
+      const float spin = (static_cast<float>(k) + rng.unit() * 0.5f) / static_cast<float>(e.n) * 4; const int side = static_cast<int>(spin); const float f = spin - static_cast<float>(side);
+      const float r = e.n == 1 ? 0.2f : k == 0 ? 0.3f : 1.0f, px = side == 0 ? 1 - 2 * f : side == 1 ? -1.0f : side == 2 ? 2 * f - 1 : 1.0f, py = side == 0 ? 1.0f : side == 1 ? 1 - 2 * f : side == 2 ? -1.0f : 2 * f - 1;
+      want.push_back({e.k, e.w, e.d, cx + static_cast<int>(px * e.reach * r), cy + static_cast<int>(py * e.reach * r), 8});
+    }
+    for (int k = 0; k < 2; ++k) want.push_back({K::Mill, 6, 6, rxi - 10, cy - 8 + k * 14, 6});
+    for (int k = 0; k < 5; ++k) want.push_back({K::Fishery, 5, 5, rxi - 12, cy - 30 + k * 20, 6});
+    want.push_back({K::Farm, 7, 6, cx - 30, 30, 10}); want.push_back({K::Farm, 7, 6, cx + 10, 30, 10}); want.push_back({K::Farm, 7, 6, cx - 20, S - 38, 10}); want.push_back({K::Pasture, 7, 6, cx + 14, S - 38, 10}); want.push_back({K::Woodcutter, 6, 5, 36, 30, 10});
+  } else {
   want.push_back({K::Temple, 8, 12, cx + 12, cy - 10, 2}); want.push_back({K::Hall, 8, 7, cx, cy - 10, 1});
   want.push_back({K::Watch, 6, 6, cx - 12, cy, 2}); want.push_back({K::Tavern, 8, 7, cx + 10, cy + 6, 1});
   want.push_back({K::Store, 6, 5, cx - 6, cy + 9, 2}); want.push_back({K::Bakery, 5, 5, cx + 4, cy + 10, 2});
@@ -310,17 +361,28 @@ void Town::buildMap(int population) {
   want.push_back({K::Farm, 7, 6, 14, cy + 4, 8}); want.push_back({K::Farm, 7, 6, w1, s1 + 4, 8});
   want.push_back({K::Farm, 7, 6, cx + 8, S * 5 / 6, 8}); want.push_back({K::Farm, 6, 6, 12, cy - 4, 8});
   want.push_back({K::Pasture, 7, 6, S - 14, cy + 6, 8}); want.push_back({K::Pasture, 7, 6, S - 14, cy - 10, 8});
-  const int houses = population * 41 / 100 + 14;  // homes for everyone, some empty, some plots still unbuilt
+  }
+  if (kind_ == SiteKind::Town && living_ != V::Market) {  // a town known for one thing does without others
+    auto drop = [&](K k, int n) { for (size_t i = want.size(); i-- > 0 && n > 0;) if (want[i].kind == k) { want.erase(want.begin() + static_cast<std::ptrdiff_t>(i)); --n; } };
+    auto more = [&](K k, int w, int d, int x, int y) { want.push_back({k, w, d, x, y, 7}); };
+    if (living_ != V::Mining) drop(K::Mine, 1);
+    if (living_ == V::Farming) { drop(K::Smithy, 1); drop(K::Fishery, 1); more(K::Farm, 7, 6, cx - 10, S * 5 / 6); more(K::Mill, 6, 6, rxi - 8, cy + 8); more(K::Bakery, 5, 5, cx + 14, cy - 18); }
+    if (living_ == V::Fishing) { drop(K::Pasture, 2); drop(K::Farm, 1); more(K::Fishery, 5, 5, rxi - 12, cy + 4); more(K::Fishery, 5, 5, rxi - 12, cy + 34); more(K::Tavern, 7, 6, rxi - 14, cy - 8); }
+    if (living_ == V::Mining) { drop(K::Farm, 2); drop(K::Fishery, 1); drop(K::Pasture, 1); more(K::Mine, 6, 6, S - 6, cy + 10); more(K::Smithy, 6, 5, cx + 20, cy + 14); more(K::Smithy, 6, 5, cx - 26, cy + 14); }
+    if (living_ == V::Logging) { drop(K::Farm, 2); drop(K::Pasture, 1); more(K::Woodcutter, 6, 5, cx, S / 6); more(K::Carpenter, 6, 6, cx - 20, cy - 24); more(K::Builder, 6, 6, cx + 10, cy - 30); }
+    if (living_ == V::Herding) { drop(K::Farm, 2); drop(K::Fishery, 1); more(K::Pasture, 7, 6, 14, cy + 12); more(K::Weaver, 6, 5, cx + 20, cy + 20); more(K::Tailor, 5, 4, cx - 6, cy + 16); }
+  }
+  const int houses = population * 41 / 100 + (village ? 8 : 14);  // homes for everyone, some empty, some plots still unbuilt
   for (int i = 0; i < houses; ++i) {
     bool big = i % 5 < 2;
-    want.push_back({K::House, big ? 5 : (i % 5 == 2 ? 4 : 4), big ? 4 : (i % 5 == 4 ? 3 : 4), cx, cy, static_cast<float>(S) * 0.5f});
+    want.push_back({K::House, big ? 5 : (i % 5 == 2 ? 4 : 4), big ? 4 : (i % 5 == 4 ? 3 : 4), cx, cy, static_cast<float>(S) * (village ? 0.22f : city ? 0.30f : 0.5f)});
   }
   std::vector<std::pair<int, int>> roads;
   for (int y = 2; y < S - 2; ++y) for (int x = 2; x < S - 2; ++x) { Tile t = map_.at(x, y); if (t == Tile::Road || t == Tile::Paving) roads.push_back({x, y}); }
   int unbuiltFrom = houses * 87 / 100, houseNo = 0;
   for (const Spec& s : want) {
     float best = 1e9f; int bx = 0, by = 0, bw = 0, bh = 0, bf = 0;
-    for (int c = 0; c < 2600; ++c) {
+    for (int c = 0; c < (city ? 5200 : 2600); ++c) {
       auto [x, y] = roads[static_cast<size_t>(rng.below(static_cast<int>(roads.size())))];
       int f = rng.below(4), w = (f == 0 || f == 2) ? s.w : s.d, h = (f == 0 || f == 2) ? s.d : s.w, tx, ty;
       if (f == 0) { tx = x - w / 2; ty = y - h; } else if (f == 2) { tx = x - w / 2; ty = y + 1; }
@@ -362,38 +424,42 @@ void Town::buildMap(int population) {
   buildRoutes();
 }
 
-void Town::routeFor(size_t place) {
-  const int w = map_.w, h = map_.h; const size_t n = static_cast<size_t>(w * h);
+// The way to one place from everywhere, spreading outward from its door.
+void Town::routeFor(size_t place, const std::vector<uint8_t>& cost) {
+  const int w = map_.w; const size_t n = cost.size();  // the outermost tiles are blocked, so no edge checks are needed
   std::vector<uint8_t>& dir = flow_[place];
   dir.assign(n, 255);
+  static constexpr int kWay = 64;
   std::vector<uint16_t> dist(n, 65535);
-  std::vector<std::vector<int>> ring(64);
+  std::vector<int> ring[kWay];
   const Place& pl = places_[place];
-  int start = pl.doorY * w + pl.doorX, open = 1;
+  const int start = pl.doorY * w + pl.doorX; int open = 1;
+  int step[8]; uint8_t back[8]; for (int k = 0; k < 8; ++k) { step[k] = kDy[k] * w + kDx[k]; back[k] = static_cast<uint8_t>(k < 4 ? (k + 2) % 4 : 4 + (k - 4 + 2) % 4); }
   dist[static_cast<size_t>(start)] = 0; dir[static_cast<size_t>(start)] = 8; ring[0].push_back(start);
   for (int d = 0; open > 0; ++d) {
-    std::vector<int>& bucket = ring[static_cast<size_t>(d % 64)];
+    std::vector<int>& bucket = ring[d % kWay];
     for (size_t i = 0; i < bucket.size(); ++i) {
-      int c = bucket[i]; --open;
+      const int c = bucket[i]; --open;
       if (dist[static_cast<size_t>(c)] != d) continue;
-      int x = c % w, y = c / w;
       for (int k = 0; k < 8; ++k) {
-        int nx = x + kDx[k], ny = y + kDy[k];
-        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-        int cost = stepCost(map_.at(nx, ny));
-        if (!cost) continue;
-        if (k >= 4) {
-          if (!stepCost(map_.at(nx, y)) || !stepCost(map_.at(x, ny))) continue;
-          cost = cost * 7 / 5;
-        }
-        int nd = d + cost; size_t ni = static_cast<size_t>(ny * w + nx);
-        if (nd < dist[ni]) {
-          dist[ni] = static_cast<uint16_t>(nd); dir[ni] = static_cast<uint8_t>(k < 4 ? (k + 2) % 4 : 4 + (k - 4 + 2) % 4);
-          ring[static_cast<size_t>(nd % 64)].push_back(ny * w + nx); ++open;
-        }
+        const size_t ni = static_cast<size_t>(c + step[k]);
+        int t = cost[ni]; if (!t) continue;
+        if (k >= 4) { if (!cost[static_cast<size_t>(c + kDx[k])] || !cost[static_cast<size_t>(c + kDy[k] * w)]) continue; t = t * 7 / 5; }
+        const int nd = d + t;
+        if (nd < dist[ni]) { dist[ni] = static_cast<uint16_t>(nd); dir[ni] = back[k]; ring[nd % kWay].push_back(static_cast<int>(ni)); ++open; }
       }
     }
     bucket.clear();
+  }
+  // Follow the arrows from every other door, remembering lengths already worked out.
+  std::vector<float> metres(n, -1); metres[static_cast<size_t>(start)] = 0; std::vector<int> path;
+  for (size_t from = 0; from < places_.size(); ++from) {
+    if (from == place) continue;
+    int c = places_[from].doorY * w + places_[from].doorX; path.clear();
+    while (metres[static_cast<size_t>(c)] < 0 && dir[static_cast<size_t>(c)] < 8) { path.push_back(c); c += step[dir[static_cast<size_t>(c)]]; }
+    float m = std::max(0.0f, metres[static_cast<size_t>(c)]);
+    for (size_t i = path.size(); i-- > 0;) { m += dir[static_cast<size_t>(path[i])] < 4 ? 2.0f : 2.83f; metres[static_cast<size_t>(path[i])] = m; }
+    travel_[from * places_.size() + place] = static_cast<uint16_t>(clampi(static_cast<int>(m / 75.0f + 0.5f), 1, 60));
   }
 }
 
@@ -417,14 +483,9 @@ void Town::buildRoutes() {
   byKind_.assign(static_cast<size_t>(kPlaceKinds), {});
   for (const Place& pl : places_) byKind_[static_cast<size_t>(pl.kind)].push_back(pl.id);
   flow_.assign(n, {}); travel_.assign(n * n, 0);
-  for (size_t i = 0; i < n; ++i) routeFor(i);
-  for (size_t a = 0; a < n; ++a) for (size_t b = 0; b < n; ++b) {
-    if (a == b) continue;
-    std::vector<Vec2> r = route(static_cast<Id>(a), static_cast<Id>(b));
-    float metres = 0;
-    for (size_t i = 1; i < r.size(); ++i) metres += (r[i].x != r[i - 1].x && r[i].y != r[i - 1].y) ? 2.83f : 2.0f;
-    travel_[a * n + b] = static_cast<uint16_t>(clampi(static_cast<int>(metres / 75.0f + 0.5f), 1, 60));
-  }
+  std::vector<uint8_t> cost(static_cast<size_t>(map_.w * map_.h), 0);
+  for (int y = 1; y < map_.h - 1; ++y) for (int x = 1; x < map_.w - 1; ++x) cost[static_cast<size_t>(y * map_.w + x)] = static_cast<uint8_t>(stepCost(map_.at(x, y)));
+  for (size_t i = 0; i < n; ++i) routeFor(i, cost);
 }
 
 int Town::travelMinutes(Id a, Id b) const {

@@ -62,7 +62,7 @@ float Town::computeMood(const Person& p) const {
   m += past > 0 ? past * 34 / (past + 34) : past * 60 / (60 - past);  // no single life event decides everything
   if (p.household >= 0) {
     const Household& h = houseOf(p);
-    if (h.home < 0 && !p.player) m -= 18;
+    if (h.home < 0 && !p.player && !p.visitor) m -= 18;
     if (h.coin < 10) m -= 8;
   }
   if (weather_.rain > 0.5f) m -= 3;
@@ -106,7 +106,8 @@ void Town::decide(Person& p) {
   const Date date = dateOf(now_);
   Household& hh = houseOf(p);
   Id home = hh.home >= 0 && L(hh.home).usable() ? hh.home : None;
-  const Id shelter = home >= 0 ? home : findPlace(p.id % 3 ? PlaceKind::Temple : PlaceKind::Tavern, p.act.place);
+  const bool guest = p.visitor && p.lodging >= 0 && L(p.lodging).usable();
+  const Id shelter = home >= 0 ? home : guest ? p.lodging : findPlace(p.id % 3 && !p.visitor ? PlaceKind::Temple : PlaceKind::Tavern, p.act.place);
   const bool wet = weather_.rain > 0.35f, evening = m >= hm(17) && m < hm(22, 30), dayTime = m >= hm(8) && m < hm(20);
   Choice best;
   auto add = [&](Act k, Why w, Id place, int dur, float score, Id who = None, Good g = Good::Bread, int item = 0) {
@@ -116,7 +117,7 @@ void Town::decide(Person& p) {
   };
 
   // --- no choice at all
-  if (p.jailUntilDay > day) { begin(p, {Act::Jail, Why::Sentence, findPlace(PlaceKind::Watch, None), None, Good::Bread, 0}, 600); return; }
+  if (p.jailUntilDay > day && findPlace(PlaceKind::Watch, None) >= 0) { begin(p, {Act::Jail, Why::Sentence, findPlace(PlaceKind::Watch, None), None, Good::Bread, 0}, 600); return; }
 
   int bed, up; bedtime(p, bed, up);
   const bool night = inWindow(m, bed, up);
@@ -145,13 +146,13 @@ void Town::decide(Person& p) {
     if (!supper && p.business >= 0 && p.act.kind == Act::Work && travelMinutes(p.act.place, shelter) > 2) where = p.act.place;
     if (where < 0) where = shelter;
     float s = 90 + (p.food < 32 ? 32 - p.food : 0);
-    if (a >= 16 && hh.coin > 60 && (home < 0 || (supper && rng_.chance(0.10f + 0.08f * p.trait[Sociability])))) where = findPlace(PlaceKind::Tavern, p.act.place);
+    if (a >= 16 && hh.coin > (p.visitor ? 8.0f : 60.0f) && !(guest && L(p.lodging).kind == PlaceKind::House && supper) && (home < 0 || (supper && rng_.chance(0.10f + 0.08f * p.trait[Sociability])))) where = findPlace(PlaceKind::Tavern, p.act.place);
     add(Act::Eat, supper && where == home && hh.members.size() > 1 ? Why::FamilySupper : Why::Hungry, where, supper ? 45 : 25, s);
   }
   // --- young children
   if (a < 6) {
     if (!night) add(Act::Play, Why::Bored, shelter, 90, 60);
-    if (!night && a >= 3 && !wet && dayTime) add(Act::Play, Why::Bored, findPlace(PlaceKind::Square, None), 60, 58);
+    if (!night && a >= 3 && !wet && dayTime) add(Act::Play, Why::Bored, findPlace(PlaceKind::Square, p.act.place), 60, 58);
     if (night || best.score < 0) add(Act::Sleep, Why::Night, shelter, 90, 60);
     begin(p, best.act, best.minutes); return;
   }
@@ -169,10 +170,16 @@ void Town::decide(Person& p) {
     }
     if (s > 0) add(Act::Attend, w, g.place, static_cast<int>(std::max<Minute>(15, g.end - now_ - 5)), s, g.a);
   }
+  // --- business in someone else's town
+  if (p.visitor && !night) {
+    if (p.errand == Errand::Trade && m >= hm(6) && m < hm(18)) add(Act::Work, Why::Cart, findPlace(rng_.chance(0.6f) ? PlaceKind::Store : PlaceKind::Square, p.act.place), 70, 66);
+    if (p.errand == Errand::Market && m >= hm(6) && m < hm(18)) add(Act::Chat, Why::Market, findPlace(rng_.chance(0.6f) ? PlaceKind::Square : PlaceKind::Store, p.act.place), 45, 66);
+    if (p.errand == Errand::Kin && p.host >= 0 && present(P(p.host), p.lodging)) add(Act::Visit, Why::Kin, p.lodging, 75, 62, p.host);
+  }
   // --- duty
   bool working = false;
   if (a >= 6 && a < 14 && date.weekday != kRestDay && inWindow(m, hm(8, 15), hm(13, 45))) {
-    Id sc = findPlace(PlaceKind::School, None);
+    Id sc = p.visitor ? None : findPlace(PlaceKind::School, p.act.place);
     if (sc >= 0) add(Act::School, Why::Lessons, sc, std::min(100, hm(14) - m), 76 + p.trait[Diligence] * 8);
   }
   if (p.business >= 0) {
@@ -195,7 +202,7 @@ void Town::decide(Person& p) {
     }
   }
   // --- household
-  if (a >= 14 && !night) {
+  if (a >= 14 && !night && !p.visitor) {
     float days = rations(hh) / std::max(1.0f, static_cast<float>(hh.members.size()) * 0.9f);
     bool shopsOpen = m >= hm(8) && m < hm(18, 30);
     bool someoneShopping = false;
@@ -232,7 +239,7 @@ void Town::decide(Person& p) {
   }
   // --- company, faith, love and pleasure
   if (!night) {
-    const Id square = findPlace(PlaceKind::Square, None), tavern = a >= 16 ? findPlace(PlaceKind::Tavern, p.act.place) : None;
+    const Id square = findPlace(PlaceKind::Square, p.act.place), tavern = a >= 16 ? findPlace(PlaceKind::Tavern, p.act.place) : None;
     float lonely = (100 - p.social) * 0.42f + p.trait[Sociability] * 14, bored = (100 - p.joy) * 0.42f;
     if (tavern >= 0 && evening && hh.coin > 12 && L(tavern).usable())
       add(Act::Drink, p.mood < -25 ? Why::Troubled : lonely > bored ? Why::Lonely : Why::Bored, tavern, rng_.between(50, 110), 26 + lonely + bored * 0.4f + (p.mood < -25 ? 8.0f : 0.0f) - (p.lastTavernDay == day ? 25.0f : 0.0f) - (hh.coin < 40 ? 15.0f : 0.0f));
@@ -248,7 +255,7 @@ void Town::decide(Person& p) {
       }
       if (friendId >= 0) add(Act::Visit, Why::Friend, houseOf(P(friendId)).home, rng_.between(40, 90), 24 + lonely + fs * 0.16f, friendId);
     }
-    Id temple = findPlace(PlaceKind::Temple, None);
+    Id temple = findPlace(PlaceKind::Temple, p.act.place);
     float griefPull = 0; Id mourned = None;
     for (const Memory& e : p.memories) if (e.feeling < -0.5f && e.strength > 0.35f) { const Event* ev = findEvent(e.event); if (ev && ev->kind == Ev::Death) { float g = -e.feeling * e.strength; if (g > griefPull) { griefPull = g; mourned = ev->a; } } }
     if (griefPull > 0 && dayTime && rng_.chance(0.3f)) add(Act::Mourn, Why::Grief, findPlace(PlaceKind::Graveyard, None), 35, 44 + griefPull * 34, mourned);
@@ -306,7 +313,7 @@ void Town::finishActivity(Person& p, int minutes) {
       float got = 0;
       if (pl.kind == PlaceKind::Tavern && hh.coin >= 7) {
         Business& t = B(pl.business); float cost = 6.5f; hh.coin -= cost; t.coin += cost * (1 - taxRate_); treasury_ += cost * taxRate_; t.soldToday += cost; got = need; p.joy += 6;
-      } else got = consumeFood(hh, need);
+      } else got = consumeFood(p.visitor && pl.household >= 0 ? households_[static_cast<size_t>(pl.household)] : hh, need);  // a guest eats at the host's table
       if (got < need * 0.5f && treasury_ > 20) {  // temple alms for those with nothing
         treasury_ -= 2; got = need * 0.8f;
       }

@@ -17,6 +17,7 @@ Person& Town::newPerson(bool female, int birthDay, const std::string& family) {
   people_.emplace_back();
   Person& p = people_.back();
   p.id = static_cast<Id>(people_.size()) - 1;
+  p.soul = (static_cast<int32_t>(index_) << 20) | p.id; p.livesIn = index_;
   p.female = female; p.birthDay = birthDay; p.family = p.born = family;
   for (int tries = 0; tries < 12; ++tries) {  // avoid two living people with one name
     p.given = female ? any(kWomen, rng_) : any(kMen, rng_);
@@ -204,23 +205,30 @@ void Town::populate(int population) {
         if (ageOn(P(boss), day) >= 18) { b.owner = boss; if (!b.civic) houseOf(P(boss)).coin += r.range(150, 500); }
       }
     }
+  int temples = 0, mines = 0;
   for (Business& b : businesses_) {
     if (b.kind == BizKind::Hall) mayor_ = b.owner;
     Place& pl = L(b.place);
     if (!pl.name.empty()) { b.name = pl.name; continue; }
     std::string who = b.owner >= 0 ? P(b.owner).family + "'s " : "The ";
     switch (b.kind) {
-      case BizKind::Temple: b.name = "Temple of the Kindled Star"; break;
+      case BizKind::Temple: { static const char* const t[] = {"Temple of the Kindled Star", "Temple of the Quiet Mother", "Temple of the Open Road"}; b.name = t[temples++ % 3]; break; }
       case BizKind::Watch: b.name = "Watch House"; break;
-      case BizKind::Hall: b.name = "Town Hall"; break;
+      case BizKind::Hall: b.name = kind_ == SiteKind::City ? "High Hall" : "Town Hall"; break;
       case BizKind::School: b.name = "Schoolhouse"; break;
-      case BizKind::Mine: b.name = "Deepvein Mine"; break;
+      case BizKind::Mine: { static const char* const m[] = {"Deepvein Mine", "Old Tom Mine", "Emberdelve Mine"}; b.name = m[mines++ % 3]; } break;
       default: b.name = who + placeKindName(b.kind); break;
     }
     pl.name = b.name;
   }
   for (Person& p : people_) chooseDream(p);
+  if (inRegion_) {  // what the place gets through in a day, so that trade starts from something true
+    const float n = static_cast<float>(people_.size()), h = static_cast<float>(households_.size());
+    const std::pair<Good, float> daily[] = {{Good::Bread, n * 0.5f}, {Good::Vegetables, n * 0.3f}, {Good::Fish, n * 0.12f}, {Good::Meat, n * 0.08f}, {Good::Wood, h * 0.8f}, {Good::Clothes, n * 0.0045f}, {Good::Tools, h * 0.0056f}, {Good::Furniture, h * 0.0033f}, {Good::Medicine, n * 0.004f}, {Good::Luxury, h * 0.01f}};
+    for (const auto& [g, q] : daily) demand_[static_cast<int>(g)] = std::max(demand_[static_cast<int>(g)] * 0.2f, q);
+  }
   seedRelationships();
+  if (mayor_ < 0) election();  // a village has no hall, only an elder
 }
 
 void Town::seedRelationships() {
@@ -253,7 +261,7 @@ void Town::seedRelationships() {
 Id Town::addPlayer(const std::string& given, const std::string& family) {
   if (player_ >= 0) return player_;
   Person& p = newPerson(false, today() - 25 * kDaysPerYear, family);
-  p.given = given; p.player = true;
+  p.given = given; p.player = true; p.soul = kPlayerSoul;
   for (float& t : p.trait) t = 0;
   player_ = p.id;
   joinHousehold(p.id, newHousehold(None, 120));
@@ -265,13 +273,14 @@ Id Town::addPlayer(const std::string& given, const std::string& family) {
 }
 
 Town::Town(const TownConfig& cfg) {
-  seed_ = cfg.seed; aging_ = cfg.aging; rng_ = Rng(cfg.seed);
+  seed_ = cfg.seed; aging_ = cfg.aging; kind_ = cfg.kind; living_ = cfg.living; index_ = static_cast<int16_t>(cfg.index); inRegion_ = cfg.inRegion;
+  scale_ = clampf(static_cast<float>(cfg.population) / 330.0f, 0.25f, 4); if (!inRegion_) scale_ = 1; rng_ = Rng(cfg.seed);
   now_ = static_cast<Minute>(cfg.startYear) * kDaysPerYear * kDay + 20 * static_cast<Minute>(kDay);
   Rng nr(cfg.seed ^ 0x4e414d45ULL);
-  name_ = std::string(any(kTownA, nr)) + any(kTownB, nr);
+  name_ = std::string(any(kTownA, nr)) + any(kTownB, nr); if (!cfg.name.empty()) name_ = cfg.name;
   wakeRing_.assign(kDay, {});
   for (int g = 0; g < kGoods; ++g) price_[g] = goodInfo(static_cast<Good>(g)).base;
-  treasury_ = 4000;
+  treasury_ = 4000 * scale_;
   buildMap(cfg.population);
   populate(cfg.population);
   rollWeather();

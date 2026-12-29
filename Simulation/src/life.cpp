@@ -21,14 +21,18 @@ void Town::rollWeather() {
 void Town::midnight() {
   const Date d = dateOf(now_);
   rollWeather();
-  for (size_t i = 0; i < people_.size(); ++i) if (people_[i].alive && people_[i].inTown) dailyPerson(people_[i]);
+  for (size_t i = 0; i < people_.size(); ++i) {
+    Person& p = people_[i];
+    if (p.alive && p.inTown) dailyPerson(p);
+    else if (p.alive && p.away && !aging_ && ageOn(p, today()) >= 24) ++p.birthDay;
+  }
   dailyHouseholds(); restock(); updatePrices();
   if (d.weekday == 0) { manageBusinesses(); weeklyLife(); }
   if (d.weekday == kMarketDay) caravan();
   if (d.dayOfYear == 9) election();
   if (d.season == Season::Autumn && d.dayOfSeason == 0) {
     harvest_ = clampf(1.0f + rng_.bell() * 0.13f - (weather_.dryness > 0.8f ? 0.15f : 0.0f), 0.45f, 1.4f);
-    if (harvest_ < 0.74f) failHarvest();
+    if (harvest_ < 0.74f) failHarvest(inRegion_ ? 0.4f : 0.12f);
     else if (harvest_ > 1.2f) { int32_t e = happen(Ev::HarvestGood, None, None, findPlace(PlaceKind::Field, None), harvest_, 2); for (const Person& p : people_) if (p.business >= 0 && B(p.business).kind == BizKind::Farm) learn(P(p.id), e, None, None, 0, 0.8f); }
   }
   if (d.season == Season::Summer && d.dayOfSeason == 0 && harvest_ < 1) harvest_ = 1;
@@ -40,6 +44,7 @@ void Town::midnight() {
 void Town::dailyPerson(Person& p) {
   const int day = today();
   if (!aging_ && ageOn(p, day) >= 24) ++p.birthDay;
+  if (p.visitor) { p.earnedToday = 0; p.injury = std::max(0.0f, p.injury - 0.045f); return; }  // health, age and family are looked after at home
   const int a = ageOn(p, day);
   const Date d = dateOf(now_);
   // Memories fade: small things in days, great ones over years.
@@ -133,7 +138,7 @@ void Town::adoptOrphans(Household& h) {
   for (Id m : h.members) if (ageOn(P(m), day) >= 18) return;
   std::vector<Id> kids = h.members; Id family = None; float bs = -1e9f;
   for (const Person& q : people_) {
-    if (!q.alive || !q.inTown || q.player || q.household < 0 || q.household == h.id || ageOn(q, day) < 21 || ageOn(q, day) > 68) continue;
+    if (!resident(q) || q.household < 0 || q.household == h.id || ageOn(q, day) < 21 || ageOn(q, day) > 68) continue;
     float s = q.trait[Kindness] * 30 - static_cast<float>(houseOf(q).members.size()) * 8 + std::min(houseOf(q).coin, 400.0f) * 0.05f + (q.bond == Bond::Married ? 12.0f : 0.0f);
     for (Id k : kids) { if (related(q, P(k))) s += 60; const Rel* r = findRel(q.id, k); if (r) s += r->affection * 0.3f; }
     if (s > bs) { bs = s; family = q.household; }
@@ -193,7 +198,7 @@ void Town::weeklyLife() {
   const size_t n = people_.size();
   for (size_t i = 0; i < n; ++i) {
     Person& p = people_[i];
-    if (!p.alive || !p.inTown || p.player) continue;
+    if (!resident(p)) continue;
     const int a = ageOn(p, day);
     if (a >= 18 && a < 60 && p.business < 0) ++idle;
     // Courtship ripens into betrothal, then a wedding on a rest day.
@@ -220,16 +225,16 @@ void Town::weeklyLife() {
   }
   // Households with nothing left here move on.
   for (size_t i = 0; i < households_.size(); ++i) {
-    Household& h = households_[i]; if (h.members.empty()) continue;
+    Household& h = households_[i]; if (h.members.empty() || h.guest) continue;
     int adults = 0, jobless = 0, sad = 0; bool pl = false;
-    for (Id m : h.members) { const Person& p = P(m); pl |= p.player; if (ageOn(p, day) < 18) continue; ++adults; if (p.joblessDays > 150) ++jobless; if (p.unhappyDays > 70 || p.homelessDays > 60) ++sad; }
+    for (Id m : h.members) { const Person& p = P(m); pl |= p.player || p.away; if (ageOn(p, day) < 18) continue; ++adults; if (p.joblessDays > 150) ++jobless; if (p.unhappyDays > 70 || p.homelessDays > 60) ++sad; }
     if (!pl && adults > 0 && ((jobless == adults && h.coin < 60) || sad == adults) && rng_.chance(0.12f)) emigrate(h.id);
   }
-  if (homesFree > 2 && open > 4 && idle < 25 && rng_.chance(0.5f)) immigrate(1);
+  if (homesFree > 2 && open > (kind_ == SiteKind::Village ? 2 : 4) && static_cast<float>(idle) < 25 * scale_ && rng_.chance(inRegion_ ? 0.2f : 0.5f)) immigrate(1);  // within a region most newcomers come from the other settlements
   // Builders: repairs first, then new homes on empty plots.
   int crew = 0; for (const Business& b : businesses_) if (b.kind == BizKind::Builder && b.open) crew += static_cast<int>(b.staff.size());
   for (Place& pl : places_) if (pl.built && pl.damage > 0 && pl.fire <= 0 && crew > 0 && treasury_ > 200) { float fix = std::min(pl.damage, 0.05f * static_cast<float>(crew)); pl.damage -= fix; treasury_ -= fix * 400; --crew; }
-  if (homesFree <= 3 && crew > 1 && treasury_ > 1500 && rng_.chance(0.12f))
+  if (homesFree <= 3 && crew > 1 && treasury_ > 1500 * scale_ && rng_.chance(0.12f))
     for (Place& pl : places_) if (!pl.built) { pl.built = true; treasury_ -= 500; int32_t e = happen(Ev::HouseBuilt, None, None, pl.id, 0, 1); (void)e; break; }
 }
 
@@ -257,10 +262,18 @@ void Town::immigrate(int count) {
   }
 }
 
+// Within a region, families that leave go somewhere, so the region decides where and when.
 void Town::emigrate(Id household) {
+  if (!inRegion_) { leaveTown(household, ""); return; }
+  for (Id i : leaving_) if (i == household) return;
+  leaving_.push_back(household);
+}
+
+void Town::leaveTown(Id household, const std::string& to) {
   Household& h = households_[static_cast<size_t>(household)];
   std::vector<Id> all = h.members;
   int32_t e = happen(Ev::Left, all[0], None, findPlace(PlaceKind::Gate, None), static_cast<float>(all.size()), 1);
+  if (!to.empty()) events_.back().tale = fullName(all[0]) + (all.size() > 1 ? " and family" : "") + " left " + name_ + " to live in " + to;
   for (Id i : all) {
     Person& p = P(i); noteLife(i, e);
     if (p.partner >= 0 && P(p.partner).household != household) endBond(p, false);
@@ -268,9 +281,10 @@ void Town::emigrate(Id household) {
     leaveJob(i, Ev::Count);
     for (Business& b : businesses_) if (b.owner == i) pickHeir(b, p);
     std::vector<Id>& occ = L(p.act.place).occupants; occ.erase(std::remove(occ.begin(), occ.end(), i), occ.end());
-    p.inTown = false; ++departures_;
+    p.inTown = p.away = false; ++departures_;
     if (mayor_ == i) mayor_ = None;
   }
+  for (Id i : all) { P(i).household = None; P(i).memories.clear(); }
   h.members.clear(); if (h.home >= 0 && L(h.home).household == h.id) L(h.home).household = None; h.home = None; h.coin = 0;
   if (mayor_ < 0) election();
 }
@@ -278,9 +292,9 @@ void Town::emigrate(Id household) {
 void Town::election() {
   Id best = None; float bs = -1e9f;
   std::vector<float> votes(people_.size(), 0);
-  for (const Person& p : people_) if (p.alive && p.inTown && ageOn(p, today()) >= 18) for (const Rel& r : p.rels) votes[static_cast<size_t>(r.other)] += r.respect + r.trust * 0.5f;
+  for (const Person& p : people_) if (p.alive && p.inTown && !p.visitor && ageOn(p, today()) >= 18) for (const Rel& r : p.rels) votes[static_cast<size_t>(r.other)] += r.respect + r.trust * 0.5f;
   for (const Person& p : people_) {
-    int a = ageOn(p, today()); if (!p.alive || !p.inTown || p.player || a < 30 || a > 74) continue;
+    int a = ageOn(p, today()); if (!resident(p) || a < 30 || a > 74) continue;
     float s = votes[static_cast<size_t>(p.id)] * (1 + 0.3f * p.trait[Ambition]) + (p.id == mayor_ ? 250.0f : 0.0f) + (p.dream == Dream::BeRespected ? 200.0f : 0.0f);
     if (s > bs) { bs = s; best = p.id; }
   }
@@ -317,7 +331,7 @@ void Town::checkDream(Person& p) {
 // Drop small events that nobody remembers any more.
 void Town::pruneEvents() {
   std::vector<int32_t> keep;
-  for (const Person& p : people_) { if (p.alive && p.inTown) for (const Memory& k : p.memories) keep.push_back(k.event); for (const LifeNote& l : p.life) keep.push_back(l.event); if (p.wantedFor >= 0) keep.push_back(p.wantedFor); }
+  for (const Person& p : people_) { if (p.alive) for (const Memory& k : p.memories) keep.push_back(k.event); for (const LifeNote& l : p.life) keep.push_back(l.event); if (p.wantedFor >= 0) keep.push_back(p.wantedFor); }
   std::sort(keep.begin(), keep.end());
   const Minute old = now_ - 90 * static_cast<Minute>(kDay);
   events_.erase(std::remove_if(events_.begin(), events_.end(), [&](const Event& e) { return e.weight == 0 && e.t < old && !std::binary_search(keep.begin(), keep.end(), e.id); }), events_.end());

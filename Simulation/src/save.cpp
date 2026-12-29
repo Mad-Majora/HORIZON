@@ -1,12 +1,12 @@
 // Saving and loading. One serialize() describes the whole state, so the save,
 // the load and the fingerprint can never disagree about what matters.
-#include "horizon/town.h"
+#include "horizon/region.h"
 #include <cstring>
 #include <type_traits>
 
 namespace hz {
 namespace {
-constexpr uint32_t kMagic = 0x315a4f48, kVersion = 1;
+constexpr uint32_t kMagic = 0x315a4f48, kVersion = 2;
 
 struct Writer { std::vector<uint8_t>& out; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); out.insert(out.end(), b, b + n); } };
 struct Hasher { uint64_t h = 1469598103934665603ULL; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ULL; } };
@@ -17,7 +17,7 @@ template <class A, class T> void io(A& ar, T& v);
 template <class A, class... T> void all(A& ar, T&... v) { (io(ar, v), ...); }
 
 template <class A> void fields(A& ar, Rel& r) { all(ar, r.other, r.affection, r.trust, r.respect, r.fear, r.attraction, r.familiarity, r.debt, r.lastMetDay); }
-template <class A> void fields(A& ar, Event& e) { all(ar, e.id, e.kind, e.t, e.a, e.b, e.place, e.amount, e.closed, e.weight); }
+template <class A> void fields(A& ar, Event& e) { all(ar, e.id, e.kind, e.t, e.a, e.b, e.place, e.amount, e.closed, e.weight, e.origin, e.originId, e.tale); }
 template <class A> void fields(A& ar, Memory& m) { all(ar, m.event, m.blamed, m.from, m.day, m.strength, m.feeling, m.retellings, m.firsthand, m.toldPlayer); }
 template <class A> void fields(A& ar, Activity& a) { all(ar, a.kind, a.why, a.place, a.who, a.good, a.item); }
 template <class A> void fields(A& ar, DiaryEntry& d) { all(ar, d.t, d.act); }
@@ -29,14 +29,21 @@ template <class A> void fields(A& ar, Furn& f) { all(ar, f.kind, f.room, f.x, f.
 template <class A> void fields(A& ar, Gathering& g) { all(ar, g.kind, g.place, g.start, g.end, g.a, g.b, g.held); }
 template <class A> void fields(A& ar, Weather& w) { all(ar, w.temperature, w.rain, w.wind, w.cloud, w.snow, w.dryness); }
 template <class A> void fields(A& ar, Place& p) { all(ar, p.id, p.kind, p.name, p.tx, p.ty, p.tw, p.th, p.doorX, p.doorY, p.facing, p.floors, p.cellar, p.outdoor, p.built, p.damage, p.fire, p.business, p.household, p.rooms, p.doors, p.stairs, p.furniture, p.occupants); }
-template <class A> void fields(A& ar, Household& h) { all(ar, h.id, h.home, h.members, h.coin, h.pantry, h.clothesWear, h.toolWear, h.furnitureWear); }
+template <class A> void fields(A& ar, Household& h) { all(ar, h.id, h.home, h.guest, h.members, h.coin, h.pantry, h.clothesWear, h.toolWear, h.furnitureWear); }
 template <class A> void fields(A& ar, Business& b) { all(ar, b.id, b.kind, b.place, b.workplace, b.name, b.owner, b.staff, b.slots, b.coin, b.wage, b.stock, b.soldToday, b.incomeAvg, b.hoursToday, b.open, b.civic, b.closedDay, b.troubledWeeks); }
 template <class A> void fields(A& ar, Person& p) {
-  all(ar, p.id, p.given, p.family, p.born, p.female, p.alive, p.inTown, p.player, p.birthDay, p.deathDay, p.mother, p.father, p.partner, p.bond, p.bondDay, p.children, p.household, p.trait, p.likesWomen, p.likesMen, p.hair, p.build, p.hobby, p.dream, p.dreamDay, p.skill);
+  all(ar, p.id, p.given, p.family, p.born, p.female, p.alive, p.inTown, p.player, p.soul, p.visitor, p.away, p.livesIn, p.errand, p.host, p.lodging, p.birthDay, p.deathDay, p.mother, p.father, p.partner, p.bond, p.bondDay, p.children, p.household, p.trait, p.likesWomen, p.likesMen, p.hair, p.build, p.hobby, p.dream, p.dreamDay, p.skill);
   all(ar, p.food, p.rest, p.social, p.joy, p.faith, p.mood, p.health, p.illness, p.injury, p.pregnantUntil, p.unbornFather, p.business, p.shiftStart, p.shiftEnd, p.jobDay, p.joblessDays, p.unhappyDays, p.homelessDays, p.earnedToday, p.jailUntilDay, p.wantedFor);
   all(ar, p.act, p.from, p.departT, p.arriveT, p.endT, p.settledT, p.lastWorshipDay, p.lastShopDay, p.lastTavernDay, p.rels, p.memories, p.diary, p.life);
 }
 template <class A> void fields(A& ar, TownMap& m) { all(ar, m.w, m.h, m.tiles); }
+
+template <class A> void fields(A& ar, RegionMap& m) { all(ar, m.n, m.land, m.height, m.flow); }
+template <class A> void fields(A& ar, Site& s) { all(ar, s.name, s.kind, s.living, s.x, s.y); }
+template <class A> void fields(A& ar, Road& r) { all(ar, r.a, r.b, r.cells, r.km, r.effort, r.closedUntil); }
+template <class A> void fields(A& ar, Lot& l) { all(ar, l.town, l.business, l.good, l.qty); }
+template <class A> void fields(A& ar, Journey& j) { all(ar, j.id, j.errand, j.stage, j.from, j.to, j.via, j.party, j.there, j.host, j.departT, j.arriveT, j.leaveT, j.cargo); }
+template <class A> void fields(A& ar, Tie& t) { all(ar, t.a, t.b); }
 
 template <class T> struct IsList : std::false_type {};
 template <class T> struct IsList<std::vector<T>> : std::true_type {};
@@ -55,7 +62,7 @@ template <class A, class T> void io(A& ar, T& v) {
 }  // namespace
 
 template <class A> void Town::serialize(A& ar) {
-  all(ar, name_, seed_, aging_, rng_.s, now_, map_, people_, places_, households_, businesses_, events_, nextEvent_, gatherings_, weather_);
+  all(ar, name_, seed_, aging_, inRegion_, kind_, living_, index_, scale_, siteNames_, leaving_, crown_, missed_, rng_.s, now_, map_, people_, places_, households_, businesses_, events_, nextEvent_, gatherings_, weather_);
   all(ar, price_, sold_, demand_, treasury_, taxRate_, harvest_, mayor_, player_, feverUntil_, fires_, births_, deaths_, weddings_, arrivals_, departures_, thefts_, wakeRing_);
 }
 
@@ -73,8 +80,35 @@ bool Town::load(const std::vector<uint8_t>& bytes) {
   Town t; t.serialize(r);
   if (!r.ok || r.at != bytes.size() || t.wakeRing_.size() != static_cast<size_t>(kDay)) return false;
   t.buildRoutes(); t.indexEvents();
+  for (const Person& p : t.people_) if (p.soul >> 20 != t.index_) t.souls_[p.soul] = p.id;
   *this = std::move(t);
   return true;
+}
+
+// A region is its own state followed by a complete save of every town.
+template <class A> void Region::serialize(A& ar) {
+  all(ar, name_, rng_.s, now_, map_, sites_, roads_, journeys_, nextJourney_, ties_, flow_, player_);
+  uint32_t n = static_cast<uint32_t>(moved_.size()); io(ar, n);
+  if constexpr (A::reading) { if (!ar.ok || n > ar.in.size() - ar.at) { ar.ok = false; return; } moved_.resize(n); }
+  for (Moved& m : moved_) all(ar, m.soul, m.town);
+}
+
+std::vector<uint8_t> Region::save() const {
+  std::vector<uint8_t> out; Writer w{out}; uint32_t m = kMagic + 1, v = kVersion, n = static_cast<uint32_t>(towns_.size()); io(w, m); io(w, v); io(w, n);
+  const_cast<Region*>(this)->serialize(w);
+  for (const auto& t : towns_) { std::vector<uint8_t> b = t->save(); io(w, b); }
+  return out;
+}
+
+uint64_t Region::hash() const { Hasher h; const_cast<Region*>(this)->serialize(h); for (const auto& t : towns_) { uint64_t x = t->hash(); io(h, x); } return h.h; }
+
+bool Region::load(const std::vector<uint8_t>& bytes) {
+  Reader r{bytes}; uint32_t m = 0, v = 0, n = 0; io(r, m); io(r, v); io(r, n);
+  if (!r.ok || m != kMagic + 1 || v != kVersion || n == 0 || n > 200) return false;
+  Region t; t.serialize(r); if (!r.ok || t.sites_.size() != n || t.flow_.size() != static_cast<size_t>(n) * n * static_cast<size_t>(kGoods) || t.map_.land.size() != static_cast<size_t>(t.map_.n) * static_cast<size_t>(t.map_.n) || t.player_ >= static_cast<int>(n)) return false;
+  for (uint32_t i = 0; i < n; ++i) { std::vector<uint8_t> b; io(r, b); t.towns_.push_back(std::make_unique<Town>()); if (!r.ok || !t.towns_.back()->load(b)) return false; }
+  if (r.at != bytes.size()) return false;
+  *this = std::move(t); return true;
 }
 
 }  // namespace hz

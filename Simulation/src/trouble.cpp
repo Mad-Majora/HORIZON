@@ -8,7 +8,7 @@ void Town::commitTheft(Person& p, Id place) {
   Id bid = L(place).business;
   if (bid < 0) return;
   Business& b = B(bid);
-  float loot = clampf(b.coin * 0.25f, 0, 90);
+  float loot = std::floor(clampf(b.coin * 0.25f, 0, 25 + static_cast<float>(mix64(static_cast<uint64_t>(p.id) * 131u + static_cast<uint64_t>(now_)) % 70)));  // whatever was to hand
   if (loot < 3) return;
   b.coin -= loot; houseOf(p).coin += loot; ++thefts_;
   int32_t e = happen(Ev::Theft, p.id, b.owner, place, loot, 2);
@@ -42,7 +42,7 @@ void Town::watchDuty(Person& g) {
   for (size_t i = 0; i < g.memories.size(); ++i) {
     const Memory k = g.memories[i];
     const Event* e = findEvent(k.event);
-    if (!e || e->closed || k.blamed < 0 || k.blamed == g.id || today() - k.day > 40) continue;
+    if (!e || e->closed || e->origin >= 0 || k.blamed < 0 || k.blamed == g.id || today() - k.day > 40) continue;
     if (e->kind != Ev::Theft && e->kind != Ev::Fire && e->kind != Ev::Fight && e->kind != Ev::Threat) continue;
     Person& c = P(k.blamed);
     if (!c.alive || !c.inTown || c.jailUntilDay > today() || ageOn(c, today()) < 14) continue;
@@ -102,17 +102,17 @@ void Town::fireStep() {
 
 void Town::igniteBuilding(Id place) { if (place >= 0 && place < static_cast<Id>(places_.size())) ignite(place, None); }
 
-void Town::failHarvest() {
-  harvest_ = std::min(harvest_, 0.12f);
+void Town::failHarvest(float left) {
+  harvest_ = std::min(harvest_, left);
   Id f = findPlace(PlaceKind::Field, None);
   int32_t e = happen(Ev::HarvestFailed, None, None, f, 0, 3);
-  for (Business& b : businesses_) if (b.kind == BizKind::Farm) { b.stock[static_cast<int>(Good::Grain)] *= 0.15f; b.stock[static_cast<int>(Good::Vegetables)] *= 0.15f; for (Id s : b.staff) learn(P(s), e, None, None, 0, 1); }
+  for (Business& b : businesses_) if (b.kind == BizKind::Farm) { b.stock[static_cast<int>(Good::Grain)] *= left * 1.25f; b.stock[static_cast<int>(Good::Vegetables)] *= left * 1.25f; for (Id s : b.staff) learn(P(s), e, None, None, 0, 1); }
 }
 
 void Town::startFever() {
   feverUntil_ = today() + 35;
   int32_t e = happen(Ev::Fever, None, None, findPlace(PlaceKind::Square, None), 0, 3);
-  int n = 0; for (int k = 0; k < 200 && n < 6; ++k) { Person& p = P(static_cast<Id>(rng_.below(static_cast<int>(people_.size())))); if (p.alive && p.inTown && !p.player && p.illness <= 0) { p.illness = 0.5f; ++n; learn(p, e, None, None, 0, 1); for (Id q : houseOf(p).members) learn(P(q), e, None, None, 0, 0.9f); } }
+  int n = 0; for (int k = 0; k < 200 && n < 6; ++k) { Person& p = P(static_cast<Id>(rng_.below(static_cast<int>(people_.size())))); if (resident(p) && p.illness <= 0) { p.illness = 0.5f; ++n; learn(p, e, None, None, 0, 1); for (Id q : houseOf(p).members) learn(P(q), e, None, None, 0, 0.9f); } }
 }
 
 }  // namespace hz
