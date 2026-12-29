@@ -3,6 +3,9 @@
 #include "Stats/Stats.h"
 #include "horizon/town.h"
 
+// The generated code destroys the TUniquePtr<hz::Town>, so it has to be compiled here, where Town is a complete type.
+#include UE_INLINE_GENERATED_CPP_BY_NAME(HorizonTownSubsystem)
+
 namespace
 {
 FString ToF(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); }

@@ -1,0 +1,67 @@
+name: Unreal
+# Compiles the project with the real engine and runs its tests without a window.
+# Needs a repository secret named UNREAL_TOKEN: a GitHub "classic" token with
+# only read:packages, from an account that has joined the EpicGames organization.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["Unreal/**", "Simulation/include/**", "Simulation/src/**", ".github/workflows/unreal.yml"]
+  pull_request:
+    paths: ["Unreal/**", "Simulation/include/**", "Simulation/src/**", ".github/workflows/unreal.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: unreal-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  UE_TAG: dev-slim-5.8
+  ROOT: /ue
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check for the engine token
+        id: token
+        env:
+          UNREAL_TOKEN: ${{ secrets.UNREAL_TOKEN }}
+        run: |
+          if [ -n "$UNREAL_TOKEN" ]; then echo "ready=yes" >> "$GITHUB_OUTPUT"
+          else echo "::warning::NOT TESTED. The UNREAL_TOKEN secret is not set, so nothing was compiled."; fi
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.ready
+      - name: Make room
+        if: steps.token.outputs.ready
+        run: |
+          for d in /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache /usr/local/.ghcup /usr/share/swift /opt/az /opt/google /opt/microsoft; do sudo rm -rf "$d" & done; wait
+          # The unpacked engine is bigger than the space left, so keep it on a compressed disk image.
+          sudo truncate -s 120G /engine.img
+          sudo mkfs.btrfs -q /engine.img
+          sudo mkdir -p "$ROOT"
+          sudo mount -o loop,compress=zstd:1,noatime /engine.img "$ROOT"
+          df -h / "$ROOT"
+      - name: Fetch the engine
+        if: steps.token.outputs.ready
+        env:
+          GHCR_USER: ${{ github.repository_owner }}
+          GHCR_TOKEN: ${{ secrets.UNREAL_TOKEN }}
+        run: |
+          sudo --preserve-env=GHCR_USER,GHCR_TOKEN Unreal/Tools/fetch-engine.sh epicgames/unreal-engine "$UE_TAG" "$ROOT"
+          df -h / "$ROOT"
+      - name: Compile
+        if: steps.token.outputs.ready
+        run: |
+          sudo Unreal/Tools/in-engine.sh "$ROOT" build
+          df -h / "$ROOT"
+      - name: Run the tests
+        if: steps.token.outputs.ready
+        run: sudo Unreal/Tools/in-engine.sh "$ROOT" test
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.token.outputs.ready
+        with:
+          name: unreal-logs
+          path: |
+            Unreal/Saved/Logs
+            Unreal/Saved/TestReport
+          if-no-files-found: ignore

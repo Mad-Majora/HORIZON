@@ -37,17 +37,24 @@ float keepHours(Good g) { return fresh(g) ? 18.0f : 60.0f; }
 const Recipe& recipe(BizKind k) { return kRecipe[static_cast<int>(k)]; }
 }  // namespace
 
+bool Town::makes(const Business& b, Good g) const { return recipe(b.kind).out == g || recipe(b.kind).out2 == g || (g == Good::Luxury && b.kind == BizKind::Store && kind_ == SiteKind::City); }
+bool Town::uses(const Business& b, Good g) const { return recipe(b.kind).in == g; }
+
 void Town::setupBusiness(Id place) {
   businesses_.emplace_back();
   Business& b = businesses_.back();
   b.id = static_cast<Id>(businesses_.size()) - 1; b.kind = L(place).kind; b.place = b.workplace = place;
   L(place).business = b.id;
   const Recipe& r = recipe(b.kind);
-  b.slots = static_cast<int16_t>(r.slots); b.coin = 500;
+  const bool primary = b.kind == BizKind::Farm || b.kind == BizKind::Pasture || b.kind == BizKind::Fishery || b.kind == BizKind::Woodcutter || b.kind == BizKind::Mine;
+  const float size = kind_ == SiteKind::Village ? (primary ? 0.75f : 0.5f) : kind_ == SiteKind::City ? (b.kind == BizKind::Store || b.kind == BizKind::Bakery ? 1.0f : b.kind == BizKind::Tavern ? 1.2f : 1.4f) : 1.0f;  // a village smithy is one smith and a helper
+  b.slots = static_cast<int16_t>(std::max(2.0f, static_cast<float>(r.slots) * size + 0.5f)); b.coin = inRegion_ ? 200 + 75 * static_cast<float>(b.slots) : 500;
+  const float known = inRegion_ ? 1.0f : 5.0f;
   b.civic = b.kind == BizKind::Temple || b.kind == BizKind::Watch || b.kind == BizKind::Hall || b.kind == BizKind::School || b.kind == BizKind::Builder;
-  if (r.out != N) { b.stock[static_cast<int>(r.out)] = r.perHour * static_cast<float>(r.slots) * 24; demand_[static_cast<int>(r.out)] += r.perHour * static_cast<float>(r.slots) * 5; }
-  if (r.out2 != N) { b.stock[static_cast<int>(r.out2)] = r.perHour2 * static_cast<float>(r.slots) * 24; demand_[static_cast<int>(r.out2)] += r.perHour2 * static_cast<float>(r.slots) * 5; }
-  if (r.in != N) b.stock[static_cast<int>(r.in)] = r.perHour * r.inPer * static_cast<float>(r.slots) * 16;
+  if (r.out != N) { b.stock[static_cast<int>(r.out)] = r.perHour * static_cast<float>(b.slots) * 24; demand_[static_cast<int>(r.out)] += r.perHour * static_cast<float>(b.slots) * known; }
+  if (r.out2 != N) { b.stock[static_cast<int>(r.out2)] = r.perHour2 * static_cast<float>(b.slots) * 24; demand_[static_cast<int>(r.out2)] += r.perHour2 * static_cast<float>(b.slots) * known; }
+  if (r.in != N) b.stock[static_cast<int>(r.in)] = r.perHour * r.inPer * static_cast<float>(b.slots) * 16;
+  if (r.in != N && inRegion_) demand_[static_cast<int>(r.in)] += r.perHour * r.inPer * static_cast<float>(b.slots) * 5;  // so carts know from the first day what the workshops need
   if (b.kind == BizKind::Store) b.stock[static_cast<int>(Good::Luxury)] = 20;
   auto outdoors = [&](PlaceKind k) {  // each farm takes its own field where it can
     Id best = None; int bd = 1 << 20;
@@ -110,7 +117,7 @@ void Town::pickHeir(Business& b, const Person& late) {
   Id best = None; float bs = -1e9f;
   auto consider = [&](Id i, float bonus) {
     const Person& q = P(i);
-    if (!q.alive || !q.inTown || q.id == late.id || ageOn(q, today()) < 18 || ageOn(q, today()) > 72) return;
+    if (!q.alive || !q.inTown || q.visitor || q.id == late.id || ageOn(q, today()) < 18 || ageOn(q, today()) > 72) return;
     for (const Business& o : businesses_) if (o.id != b.id && o.owner == i) return;
     float s = bonus + q.skill[static_cast<int>(b.kind)] + q.trait[Ambition] * 12;
     if (s > bs) { bs = s; best = i; }
@@ -141,7 +148,7 @@ void Town::workHours(Person& p, float hours) {
     if (r.out2 != N && b.stock[static_cast<int>(r.out2)] < r.perHour2 * static_cast<float>(b.slots) * 60) b.stock[static_cast<int>(r.out2)] += extra * hours * eff;
   }
   float pay = hours * 3.0f * (0.7f + sk * 0.006f) * (ageOn(p, today()) < 18 ? 0.5f : 1.0f);
-  if (b.civic) { pay *= clampf(treasury_ / 1500, 0.4f, 1.1f); treasury_ -= pay; } else { pay *= b.wage; b.coin -= pay; }
+  if (b.civic) { pay *= clampf(treasury_ / (1500 * scale_), 0.4f, 1.1f); treasury_ -= pay; } else { pay *= b.wage; b.coin -= pay; }
   houseOf(p).coin += pay; p.earnedToday += pay;
 }
 
@@ -187,8 +194,18 @@ float Town::consumeFood(Household& h, float need) {
 
 void Town::dailyHouseholds() {
   const Date d = dateOf(now_);
+  bool sold[kGoods] = {};  // things nobody here sells are still wanted, and traders notice
+  if (inRegion_) for (int g = 0; g < kGoods; ++g) sold[g] = findSeller(static_cast<Good>(g), None) >= 0;
   for (Household& h : households_) {
-    if (h.members.empty()) continue;
+    if (h.members.empty() || h.guest) continue;
+    if (inRegion_) {
+      if (h.clothesWear > 70 && !sold[static_cast<int>(Good::Clothes)]) missed_[static_cast<int>(Good::Clothes)] += 0.06f;
+      if (h.toolWear > 70 && !sold[static_cast<int>(Good::Tools)]) missed_[static_cast<int>(Good::Tools)] += 0.06f;
+      if (h.furnitureWear > 70 && !sold[static_cast<int>(Good::Furniture)]) missed_[static_cast<int>(Good::Furniture)] += 0.05f;
+      if (h.coin > 700 && !sold[static_cast<int>(Good::Luxury)]) missed_[static_cast<int>(Good::Luxury)] += 0.05f;
+      if (h.pantry[static_cast<int>(Good::Wood)] < 8 && !sold[static_cast<int>(Good::Wood)]) missed_[static_cast<int>(Good::Wood)] += 2;
+      for (Good f : {Good::Bread, Good::Vegetables, Good::Fish, Good::Meat}) if (!sold[static_cast<int>(f)]) missed_[static_cast<int>(f)] += static_cast<float>(h.members.size()) * (rations(h) < static_cast<float>(h.members.size()) * 2 ? 0.5f : 0.12f);
+    }
     float n = static_cast<float>(h.members.size());
     h.clothesWear = clampf(h.clothesWear + n * 0.36f, -60, 200); h.toolWear = clampf(h.toolWear + 0.45f, -60, 200); h.furnitureWear = clampf(h.furnitureWear + 0.3f, -60, 200);
     float burn = d.season == Season::Winter ? 1.6f : d.season == Season::Summer ? 0.35f : 0.8f;
@@ -219,12 +236,13 @@ void Town::restock() {
       if (qty < 0.05f) break;
       b.coin -= qty * unit; q.coin += qty * unit * (1 - taxRate_ * 0.4f); treasury_ += qty * unit * taxRate_ * 0.4f; q.soldToday += qty * unit; q.stock[in] -= qty; b.stock[in] += qty; sold_[in] += qty;
     }
+    if (inRegion_ && b.stock[in] < want * 0.5f) missed_[in] += want * 0.3f;
   }
 }
 
 void Town::updatePrices() {
   for (int g = 0; g < kGoods; ++g) {
-    demand_[g] = demand_[g] * 0.95f + sold_[g] * 0.05f; sold_[g] = 0;
+    demand_[g] = demand_[g] * 0.95f + (sold_[g] + missed_[g]) * 0.05f; sold_[g] = missed_[g] = 0;
     float stock = 0;
     for (const Business& b : businesses_) if (b.open && recipe(b.kind).in != static_cast<Good>(g)) stock += b.stock[g];
     float base = goodInfo(static_cast<Good>(g)).base, ideal = demand_[g] * (fresh(static_cast<Good>(g)) ? 2.0f : 6.0f) + 1;  // fresh food is not hoarded
@@ -232,12 +250,16 @@ void Town::updatePrices() {
     float push = clampf(1 - stock / ideal, -0.8f, 1);
     price_[g] = clampf(price_[g] * (1 + 0.035f * push) + (base - price_[g]) * 0.02f, base * (g <= static_cast<int>(Good::Bread) ? 0.85f : 0.7f), base * (g == static_cast<int>(Good::Luxury) ? 1.2f : 3.5f));
   }
-  float target = 3500;  // the council nudges taxes toward a sound treasury
+  float target = 3500 * scale_;  // the council nudges taxes toward a sound treasury
   taxRate_ = clampf(taxRate_ + (treasury_ < target ? 0.002f : -0.002f), 0.04f, 0.30f);
 }
 
 // Traders carry surplus out and scarce things in, once a week.
 void Town::caravan() {
+  const float port = kind_ == SiteKind::City && inRegion_ ? 0.78f : 0.62f;  // ships pay better than pack mules
+  // Inside a region most trade goes by cart between settlements; distant merchants charge more.
+  const float scarce = inRegion_ ? 1.6f : 1.25f, dear = inRegion_ ? 1.5f : 1.2f;
+  const bool brings = !inRegion_ || kind_ == SiteKind::City;  // only the city is on their road
   Id store = None; for (const Business& b : businesses_) if (b.kind == BizKind::Store && b.open) store = b.id;
   float traded = 0;
   for (Business& b : businesses_) {
@@ -247,22 +269,23 @@ void Town::caravan() {
       if (o == N || o == Good::Ale) continue;
       const int g = static_cast<int>(o); float base = goodInfo(o).base, week = r.perHour * static_cast<float>(b.slots) * 30;
       if (o == r.out2) week = r.perHour2 * static_cast<float>(b.slots) * 30;
-      if (b.stock[g] > week * 0.6f) {
-        float q = (b.stock[g] - week * 0.6f) * 0.7f, v = q * base * 0.62f;
+      const float keep = inRegion_ && fresh(o) ? 0.3f : 0.6f;  // salted or smoked for the journey
+      if (b.stock[g] > week * keep) {
+        float q = (b.stock[g] - week * keep) * 0.7f, v = q * base * port;
         b.stock[g] -= q; b.coin += v * 0.9f; traded += v; b.soldToday += v;
-      } else if (b.stock[g] < demand_[g] * 1.0f && price_[g] > base * 1.25f && b.coin > 40) {
-        float unit = base * 1.2f, q = std::min(demand_[g] * 5, b.coin * 0.5f / unit);
+      } else if (brings && b.stock[g] < demand_[g] * 1.0f && price_[g] > base * scarce && b.coin > 40) {
+        float unit = base * dear, q = std::min(demand_[g] * 5, b.coin * 0.5f / unit);
         b.stock[g] += q; b.coin -= q * unit; traded += q * unit;
       }
     }
     if (r.in != N && b.stock[static_cast<int>(r.in)] < r.perHour * r.inPer * 8 && b.coin > 60) {
-      const int g = static_cast<int>(r.in); float unit = goodInfo(r.in).base * 1.25f, q = std::min(r.perHour * r.inPer * 60, b.coin * 0.4f / unit);
+      const int g = static_cast<int>(r.in); float unit = goodInfo(r.in).base * (inRegion_ && kind_ != SiteKind::City ? dear : 1.25f), q = std::min(r.perHour * r.inPer * (inRegion_ ? 22 * static_cast<float>(std::max<size_t>(3, b.staff.size())) : 60.0f), b.coin * 0.4f / unit);
       b.stock[g] += q; b.coin -= q * unit; traded += q * unit;
     }
   }
-  if (store >= 0) {
+  if (store >= 0 && brings) {
     Business& s = B(store); s.coin += traded * 0.03f;
-    float& lux = s.stock[static_cast<int>(Good::Luxury)]; float q = std::min(std::max(0.0f, 30 - lux), std::max(0.0f, s.coin - 100) / 38); lux += q; s.coin -= q * 38;
+    float& lux = s.stock[static_cast<int>(Good::Luxury)]; float q = std::min(std::max(0.0f, 30 * scale_ - lux), std::max(0.0f, s.coin - 100) / 38); lux += q; s.coin -= q * 38;
   }
   Id e = happen(Ev::Caravan, None, None, findPlace(PlaceKind::Square, None), traded, 0); (void)e;
 }
@@ -281,14 +304,15 @@ void Town::closeBusiness(Business& b) {
 
 void Town::manageBusinesses() {
   const int day = today();
-  if (treasury_ > 5000) treasury_ -= (treasury_ - 5000) * 0.25f;  // the crown takes its share
+  if (treasury_ > 5000 * scale_) { const float share = (treasury_ - 5000 * scale_) * 0.25f; treasury_ -= share; crown_ += share; }  // the crown takes its share
   for (Business& b : businesses_) {
     b.incomeAvg = b.incomeAvg * 0.7f + b.soldToday / 7 * 0.3f; b.soldToday = 0; b.hoursToday = 0;
     if (!b.open) {  // an empty shop is somebody's chance
-      Id best = None; float bs = 30;
+      const bool backed = inRegion_ && treasury_ > 900 * scale_;  // the council would rather lend than see it stand empty
+      Id best = None; float bs = backed ? 5 : 30;
       for (const Person& p : people_) {
         int a = ageOn(p, day);
-        if (!p.alive || !p.inTown || p.player || a < 21 || a > 60 || houseOf(p).coin < 260) continue;
+        if (!p.alive || !p.inTown || p.player || p.visitor || a < 21 || a > 60 || (!backed && houseOf(p).coin < 260)) continue;
         bool owns = false; for (const Business& o : businesses_) if (o.owner == p.id) owns = true;
         if (owns) continue;
         float s = p.skill[static_cast<int>(b.kind)] + p.trait[Ambition] * 25 + (p.dream == Dream::OwnBusiness ? 35.0f : 0.0f) + rng_.range(0, 10) - 20;
@@ -296,7 +320,8 @@ void Town::manageBusinesses() {
       }
       if (best >= 0 && day - b.closedDay > 14 && L(b.place).usable()) {
         float stake = std::min(400.0f, houseOf(P(best)).coin * 0.6f);
-        houseOf(P(best)).coin -= stake; b.coin = stake; b.open = true; b.owner = best; b.troubledWeeks = 0;
+        houseOf(P(best)).coin -= stake; if (backed && stake < 250) { treasury_ -= 250 - stake; stake = 250; }
+        b.coin = stake; b.open = true; b.owner = best; b.troubledWeeks = 0;
         hire(best, b.id);
         if (b.kind != BizKind::Tavern && b.kind != BizKind::Mine) { b.name = P(best).family + "'s " + placeKindName(b.kind); L(b.place).name = b.name; }
         int32_t e = happen(Ev::Opened, best, None, b.place, 0, 2); noteLife(best, e);
@@ -311,9 +336,9 @@ void Town::manageBusinesses() {
       if (b.coin > 700) { float d = (b.coin - 700) * 0.4f; b.coin -= d; oh.coin += d; }
       if (b.coin < 60 && oh.coin > 200) { float d = std::min(150.0f, oh.coin * 0.3f); b.coin += d; oh.coin -= d; }
     } else if (b.coin > 700) { float d = (b.coin - 700) * 0.4f; b.coin -= d; treasury_ += d; }
-    if (b.coin < 80 && treasury_ > 800 && (b.kind == BizKind::Mill || b.kind == BizKind::Bakery || b.kind == BizKind::Apothecary)) { b.coin += 150; treasury_ -= 150; }  // the council will not let the town go without
+    if (b.coin < 80 && treasury_ > 800 && (b.kind == BizKind::Mill || b.kind == BizKind::Bakery || b.kind == BizKind::Apothecary || (inRegion_ && b.kind == BizKind::Farm))) { const float help = kind_ == SiteKind::City ? 400.0f : 150.0f; b.coin += help; treasury_ -= help; }  // the council will not let the town go without
     b.troubledWeeks = b.coin < 0 ? b.troubledWeeks + 1 : 0;
-    if (b.coin < -80 && b.staff.size() > 1) {
+    for (size_t cut = inRegion_ ? 1 + b.staff.size() / 4 : 1; cut > 0 && b.coin < -80 && b.staff.size() > 1; --cut) {
       Id worst = None; float ws = 1e9f;
       for (Id s : b.staff) if (s != b.owner && !P(s).player) { const Rel* r = b.owner >= 0 ? findRel(b.owner, s) : nullptr; float v = P(s).skill[static_cast<int>(b.kind)] + (r ? r->affection * 0.5f : 0); if (v < ws) { ws = v; worst = s; } }
       if (worst >= 0) leaveJob(worst, Ev::LaidOff);
@@ -324,11 +349,11 @@ void Town::manageBusinesses() {
   for (Business& b : businesses_) {
     if (!b.open || static_cast<int>(b.staff.size()) >= b.slots) continue;
     if (!b.civic && b.coin < 220) continue;
-    if (b.civic && treasury_ < 600) continue;
+    if (b.civic && treasury_ < 600 * scale_) continue;
     Id best = None; float bs = 6;
     for (const Person& p : people_) {
       int a = ageOn(p, day);
-      if (!p.alive || !p.inTown || p.player || a < 14 || a > 63 || p.jailUntilDay > day || p.illness > 0.5f) continue;
+      if (!p.alive || !p.inTown || p.player || p.visitor || a < 14 || a > 63 || p.jailUntilDay > day || p.illness > 0.5f) continue;
       if (p.business >= 0 && (p.unhappyDays < 40 || p.business == b.id || B(p.business).owner == p.id)) continue;
       float s = p.skill[static_cast<int>(b.kind)] + 10 + p.trait[Diligence] * 10 + rng_.range(0, 14);
       if (b.owner >= 0) { const Rel* r = findRel(b.owner, p.id); if (r) s += r->affection * 0.35f + r->trust * 0.25f; if (related(P(b.owner), p)) s += 18; if (r && r->affection < -45) s = 0; }

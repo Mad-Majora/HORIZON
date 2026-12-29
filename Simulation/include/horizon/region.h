@@ -1,0 +1,130 @@
+// A stretch of country: land, roads, and the settlements along them. Each Town
+// still runs on its own; the Region moves carts, travellers and news between
+// them. Nothing jumps from one town to another without somebody carrying it.
+#pragma once
+#include "horizon/town.h"
+#include <memory>
+
+namespace hz {
+
+enum class Land : uint8_t { Sea, River, Plain, Meadow, Forest, Hill, Mountain };
+constexpr float kCellKm = 0.3f;
+
+struct RegionMap {
+  int n = 0;                          // cells along each side
+  std::vector<Land> land; std::vector<uint8_t> height, flow;  // flow: how much river runs through a cell
+  Land at(int x, int y) const { return x < 0 || y < 0 || x >= n || y >= n ? Land::Sea : land[static_cast<size_t>(y * n + x)]; }
+};
+
+struct Site { std::string name; SiteKind kind = SiteKind::Village; Living living = Living::Market; int x = 0, y = 0; };
+struct Road { int16_t a = 0, b = 0; std::vector<int32_t> cells; float km = 0, effort = 0; int32_t closedUntil = 0; };
+
+struct Lot { int16_t town = 0; Id business = None; Good good = Good::Grain; float qty = 0; };  // goods on a cart still belong to whoever made them
+
+enum class Stage : uint8_t { Out, There, Back, Done };
+struct Journey {
+  int32_t id = 0; Errand errand = Errand::None; Stage stage = Stage::Out;
+  int16_t from = 0, to = 0; std::vector<int16_t> via;   // settlements passed, first to last
+  std::vector<Id> party, there;                         // the same people, by their numbers at home and at the far end
+  int32_t host = 0;                                     // soul of whoever they are visiting
+  Minute departT = 0, arriveT = 0, leaveT = 0;
+  std::vector<Lot> cargo;
+};
+
+struct Tie { int32_t a = 0, b = 0; };                   // family or close friends who live apart
+
+// What one person would tell someone from another settlement.
+struct Tale {
+  int16_t town = 0; int32_t id = 0; Ev kind = Ev::Birth; Minute t = 0; float amount = 0; std::string text;
+  int32_t soulA = -1, soulB = -1, blamed = -1; int32_t day = 0; float strength = 0, feeling = 0; uint8_t retellings = 0; bool firsthand = false;
+};
+
+struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villages = 6; int startYear = 412; };
+struct RegionNews { Minute t; int town; int32_t event; };
+
+class Region {
+ public:
+  explicit Region(const RegionConfig& cfg);
+  Region() = default;
+
+  void advance(int minutes);
+  void sync();                                          // let the rest of the region catch up with the player
+  Minute now() const { return now_; }
+  int size() const { return static_cast<int>(towns_.size()); }
+  const Town& town(int i) const { return *towns_[static_cast<size_t>(i)]; }
+  Town& at(int i) { return *towns_[static_cast<size_t>(i)]; }  // for talking and deeds; call sync() afterwards
+  const std::string& name() const { return name_; }
+  const RegionMap& map() const { return map_; }
+  const std::vector<Site>& sites() const { return sites_; }
+  const std::vector<Road>& roads() const { return roads_; }
+  const std::vector<Journey>& journeys() const { return journeys_; }
+  std::vector<int16_t> route(int a, int b) const;       // settlements on the best open road, or empty
+  int minutesBetween(int a, int b) const;               // on foot; -1 when there is no way through
+  Vec2 where(const Journey& j, double t) const;         // in cells
+  float traded(int from, int to, Good g) const { return flow_[static_cast<size_t>((from * size() + to) * kGoods + static_cast<int>(g))]; }  // units a week, lately
+  std::vector<RegionNews> news(int max) const;
+  uint64_t hash() const;
+
+  // --- the player
+  void addPlayer(int town, const std::string& given, const std::string& family);
+  int playerTown() const { return player_; }
+  DeedResult travel(int town);
+  void renamePlayer(const std::string& given, const std::string& family);
+
+  // --- outside forces
+  void closeRoad(int road, int days);
+
+  std::vector<uint8_t> save() const;
+  bool load(const std::vector<uint8_t>& bytes);
+
+ private:
+  void shapeLand(Rng& rng);
+  void settle(Rng& rng, int towns, int villages);
+  void layRoads();
+  void bindFamilies();
+  void hourly();
+  // people
+  int homeOf(int32_t soul) const;
+  Id mirror(int src, Id who, int dst, int depth);
+  Id meetPlayer(int t);
+  bool canGo(int t, const Person& p) const;
+  bool send(Errand why, int from, int to, const std::vector<Id>& party, int32_t host, std::vector<Lot> cargo);
+  bool setPath(Journey& j, int from, int to);
+  void arrive(Journey& j);
+  void turnBack(Journey& j);
+  void comeHome(Journey& j);
+  void migrate(int src, Id household, int dst);
+  void visits();
+  void marketDay();
+  void movers();
+  int bestMove(int from, Id household);
+  // news
+  bool tell(int src, const Memory& m, Tale& out, bool everything) const;
+  int32_t record(int dst, const Tale& t);
+  void remember(int dst, Id who, const Tale& t);
+  // trade
+  void sendCarts();
+  float loadCart(int from, int to, float room, std::vector<Lot>& lots) const;
+  void take(std::vector<Lot>& lots);
+  void sell(int at, int carter, std::vector<Lot>& lots);
+  float spare(int t, Good g) const;
+  float wanted(int t, Good g) const;
+  template <class A> void serialize(A& ar);
+
+  std::string name_;
+  Rng rng_{1};
+  Minute now_ = 0;
+  RegionMap map_;
+  std::vector<Site> sites_;
+  std::vector<Road> roads_;
+  std::vector<std::unique_ptr<Town>> towns_;
+  std::vector<Journey> journeys_;
+  int32_t nextJourney_ = 1;
+  std::vector<Tie> ties_;
+  struct Moved { int32_t soul; int16_t town; };
+  std::vector<Moved> moved_;                            // sorted by soul
+  std::vector<float> flow_;
+  int player_ = -1;
+};
+
+}  // namespace hz

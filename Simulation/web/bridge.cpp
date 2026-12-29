@@ -1,5 +1,5 @@
-// A thin JSON layer over Town, for the browser viewer. The simulation itself is untouched.
-#include "horizon/town.h"
+// A thin JSON layer over Region and Town, for the browser viewer. The simulation itself is untouched.
+#include "horizon/region.h"
 #include <algorithm>
 #include <memory>
 #ifdef __EMSCRIPTEN__
@@ -9,7 +9,7 @@
 #endif
 using namespace hz;
 namespace {
-std::unique_ptr<Town> T; std::string out; std::vector<float> pos; std::vector<uint8_t> blob;
+std::unique_ptr<Region> R; Town* T = nullptr; int view = 0; /* the settlement on screen */ std::string out; std::vector<float> pos; std::vector<uint8_t> blob;
 std::string q(const std::string& s) { std::string r = "\""; for (char c : s) { if (c == '"' || c == '\\') { r += '\\'; r += c; } else if (static_cast<unsigned char>(c) < 32) r += ' '; else r += c; } return r + "\""; }
 std::string n(float v) { if (!std::isfinite(v)) v = 0; int64_t x = static_cast<int64_t>(v * 100 + (v < 0 ? -0.5f : 0.5f)); std::string s = x < 0 ? "-" : ""; if (x < 0) x = -x; return s + std::to_string(x / 100) + "." + (x % 100 < 10 ? "0" : "") + std::to_string(x % 100); }
 std::string n(int v) { return std::to_string(v); }
@@ -20,12 +20,23 @@ std::string when(Minute t) { Date d = dateOf(t); return std::string(seasonName(d
 bool okP(int i) { return T && i >= 0 && i < static_cast<int>(T->people().size()); }
 bool okL(int i) { return T && i >= 0 && i < static_cast<int>(T->places().size()); }
 std::string result(const DeedResult& r) { return Obj().num("ok", r.ok ? 1 : 0).str("text", r.text).end(); }
+Town& home() { return R->at(R->playerTown()); }  // where the player is
+struct Spot { int town = -1; Id id = None; bool away = false; };
+Spot locate(int32_t soul) {  // where someone is now, or where they set out from
+  Spot s; for (int i = 0; i < R->size(); ++i) for (const Person& p : R->town(i).people()) if (p.soul == soul && p.alive) { if (p.inTown) return {i, p.id, false}; if (p.away) s = {i, p.id, true}; }
+  return s;
+}
+const Journey* journeyOf(int town, Id id) { for (const Journey& j : R->journeys()) if (j.from == town) for (Id p : j.party) if (p == id) return &j; return nullptr; }
+std::string siteOf(int i) { return R->sites()[static_cast<size_t>(i)].name; }
 }  // namespace
 
 extern "C" {
-EMSCRIPTEN_KEEPALIVE void hz_new(double seed, int aging) { TownConfig c; c.seed = static_cast<uint64_t>(seed); c.aging = aging != 0; T = std::make_unique<Town>(c); T->addPlayer("Traveller", ""); /* let some life happen, then open on a dry market day */ T->advance(37 * kDay + hm(9, 30)); for (int i = 0; i < 40 && (dateOf(T->now()).weekday != kMarketDay || T->weather().rain > 0); ++i) T->advance(kDay); }
-EMSCRIPTEN_KEEPALIVE void hz_name(const char* g, const char* f) { T->renamePlayer(g, f); }
-EMSCRIPTEN_KEEPALIVE void hz_advance(int m) { T->advance(m); }
+EMSCRIPTEN_KEEPALIVE void hz_new(double seed, int aging) { RegionConfig c; c.seed = static_cast<uint64_t>(seed); c.aging = aging != 0; T = nullptr; R = std::make_unique<Region>(c); R->addPlayer(0, "Traveller", ""); view = 0; T = &R->at(0); }
+EMSCRIPTEN_KEEPALIVE int hz_dry_market() { return dateOf(T->now()).weekday == kMarketDay && T->weather().rain <= 0; }
+EMSCRIPTEN_KEEPALIVE void hz_view(int i) { view = clampi(i, 0, R->size() - 1); T = &R->at(view); }
+EMSCRIPTEN_KEEPALIVE int hz_viewing() { return view; }
+EMSCRIPTEN_KEEPALIVE void hz_name(const char* g, const char* f) { R->renamePlayer(g, f); }
+EMSCRIPTEN_KEEPALIVE void hz_advance(int m) { R->advance(m); }
 EMSCRIPTEN_KEEPALIVE const char* hz_map() {
   const TownMap& m = T->map(); std::string tiles; for (Tile t : m.tiles) tiles += static_cast<char>('a' + static_cast<int>(t));
   Arr ps; for (const Place& p : T->places()) {
@@ -34,7 +45,7 @@ EMSCRIPTEN_KEEPALIVE const char* hz_map() {
     for (const Furn& f : p.furniture) furn.add("[" + n(int(f.kind)) + "," + n(int(p.rooms[static_cast<size_t>(f.room)].floor)) + "," + n(f.x) + "," + n(f.y) + "," + n(f.w) + "," + n(f.h) + "]");
     for (const Door& d : p.doors) doors.add("[" + n(int(d.floor)) + "," + n(d.x) + "," + n(d.y) + "," + n(int(d.b)) + "]");
     for (const Stair& s : p.stairs) stairs.add("[" + n(int(s.lowerFloor)) + "," + n(s.x) + "," + n(s.y) + "]");
-    ps.add(Obj().num("id", p.id).num("k", int(p.kind)).num("x", p.tx).num("y", p.ty).num("w", p.tw).num("h", p.th).num("f", int(p.facing)).num("fl", int(p.floors)).num("c", p.cellar ? 1 : 0).num("o", p.outdoor ? 1 : 0).num("dx", p.doorX).num("dy", p.doorY).raw("rooms", rooms.end()).raw("furn", furn.end()).raw("doors", doors.end()).raw("stairs", stairs.end()).end());
+    ps.add(Obj().num("id", p.id).str("n", p.name).num("k", int(p.kind)).num("x", p.tx).num("y", p.ty).num("w", p.tw).num("h", p.th).num("f", int(p.facing)).num("fl", int(p.floors)).num("c", p.cellar ? 1 : 0).num("o", p.outdoor ? 1 : 0).num("dx", p.doorX).num("dy", p.doorY).raw("rooms", rooms.end()).raw("furn", furn.end()).raw("doors", doors.end()).raw("stairs", stairs.end()).end());
   }
   return done(Obj().num("w", m.w).num("h", m.h).str("tiles", tiles).raw("places", ps.end()).end());
 }
@@ -49,24 +60,27 @@ EMSCRIPTEN_KEEPALIVE float* hz_positions(double t) {
 EMSCRIPTEN_KEEPALIVE const char* hz_head() {
   Date d = dateOf(T->now()); TownStats s = T->stats(); const Weather& w = T->weather(); Arr st;  // building states
   for (const Place& p : T->places()) if (!p.built || p.damage > 0.01f || p.fire > 0) st.add("[" + n(p.id) + "," + n(p.built ? 1 : 0) + "," + n(p.damage) + "," + n(p.fire) + "]");
-  const Person& me = T->people()[static_cast<size_t>(T->player())];
-  return done(Obj().str("town", T->name()).num("min", d.minute).num("day", d.dayOfSeason + 1).str("season", seasonName(d.season)).num("si", int(d.season)).num("year", d.year).str("weekday", weekdayName(d.weekday)).num("pop", s.population).num("kids", s.children).num("jobs", s.employed).num("idle", s.jobless).num("sick", s.sick).num("jail", s.jailed).num("homeless", s.homeless)
+  const Person& me = home().people()[static_cast<size_t>(home().player())];
+  return done(Obj().str("town", T->name()).num("view", view).num("mt", R->playerTown()).str("mtName", home().name()).num("site", int(T->kind())).num("far", view == R->playerTown() ? 0 : R->minutesBetween(R->playerTown(), view)).num("visitors", s.visitors).num("away", s.away).num("min", d.minute).num("day", d.dayOfSeason + 1).str("season", seasonName(d.season)).num("si", int(d.season)).num("year", d.year).str("weekday", weekdayName(d.weekday)).num("pop", s.population).num("kids", s.children).num("jobs", s.employed).num("idle", s.jobless).num("sick", s.sick).num("jail", s.jailed).num("homeless", s.homeless)
     .num("births", s.births).num("deaths", s.deaths).num("weddings", s.weddings).num("thefts", s.thefts).num("arrivals", s.arrivals).num("left", s.departures).num("mood", s.avgMood).num("food", s.foodDays).num("bread", T->price(Good::Bread)).num("grain", T->price(Good::Grain)).num("temp", w.temperature).num("rain", w.rain).num("snow", w.snow ? 1 : 0).num("cloud", w.cloud)
-    .num("mayor", T->mayor()).str("mayorName", T->mayor() >= 0 ? T->fullName(T->mayor()) : "").num("me", T->player()).str("meName", me.given + (me.family.empty() ? "" : " " + me.family)).num("mePlace", me.act.place).str("meAt", T->activityText(me)).str("meJob", T->jobTitle(me)).num("coin", T->households()[static_cast<size_t>(me.household)].coin).raw("st", st.end()).end());
+    .num("mayor", T->mayor()).str("mayorName", T->mayor() >= 0 ? T->fullName(T->mayor()) : "").num("me", T->player()).num("meHere", view == R->playerTown() ? 1 : 0).str("meName", me.given + (me.family.empty() ? "" : " " + me.family)).num("mePlace", me.act.place).str("meAt", home().activityText(me)).str("meJob", home().jobTitle(me)).num("coin", home().households()[static_cast<size_t>(me.household)].coin).raw("st", st.end()).end());
 }
 EMSCRIPTEN_KEEPALIVE const char* hz_people() { Arr a; for (const Person& p : T->people()) if (p.alive && p.inTown && !p.player) a.add("[" + n(p.id) + "," + q(T->fullName(p.id)) + "," + n(T->age(p)) + "," + q(T->jobTitle(p)) + "]"); return done(a.end()); }
+EMSCRIPTEN_KEEPALIVE const char* hz_everyone() { Arr a; for (int i = 0; i < R->size(); ++i) { const Town& t = R->town(i); for (const Person& p : t.people()) if (p.alive && !p.player && ((p.inTown && !p.visitor) || p.away)) a.add("[" + n(p.id) + "," + q(t.fullName(p.id)) + "," + n(t.age(p)) + "," + q(t.jobTitle(p)) + "," + n(i) + "]"); } return done(a.end()); }
 EMSCRIPTEN_KEEPALIVE const char* hz_person(int id) {
-  if (!okP(id)) return done("null"); const Person& p = T->people()[static_cast<size_t>(id)]; const Household& h = T->households()[static_cast<size_t>(p.household)]; Id me = T->player();
+  if (!okP(id)) return done("null"); const Person& p = T->people()[static_cast<size_t>(id)]; static const Household nobody; const Household& h = p.household >= 0 ? T->households()[static_cast<size_t>(p.household)] : nobody; Id me = T->player();
   Arr rel, mem, day, life; std::vector<const Rel*> rs; for (const Rel& r : p.rels) if (r.other != me) rs.push_back(&r);
   auto kin = [&](const Rel& r) { const Person& o = T->people()[static_cast<size_t>(r.other)]; return p.partner == r.other || p.mother == r.other || p.father == r.other || o.mother == id || o.father == id; };
   std::sort(rs.begin(), rs.end(), [&](const Rel* a, const Rel* b) { float x = std::fabs(a->affection) + (kin(*a) ? 300.0f : 0.0f), y = std::fabs(b->affection) + (kin(*b) ? 300.0f : 0.0f); return x != y ? x > y : a->other < b->other; });
-  int k = 0; for (const Rel* r : rs) { const Person& o = T->people()[static_cast<size_t>(r->other)]; if (!o.inTown || k++ >= 14) continue; rel.add("[" + n(r->other) + "," + q(T->fullName(r->other)) + "," + q(T->relationText(id, r->other) + (o.alive ? "" : ", dead")) + "," + n(r->affection) + "," + n(r->trust) + "]"); }
+  int k = 0; for (const Rel* r : rs) { const Person& o = T->people()[static_cast<size_t>(r->other)]; Spot at{view, r->other, false}; if (k >= 14) break; if (!o.inTown && o.alive) { at = locate(o.soul); if (at.town < 0) continue; } ++k;
+    std::string far = at.town == view && !at.away ? "" : at.away ? ", away on a journey" : ", in " + siteOf(at.town);
+    rel.add("[" + n(at.id) + "," + q(T->fullName(r->other)) + "," + q(T->relationText(id, r->other) + (o.alive ? "" : ", dead") + far) + "," + n(r->affection) + "," + n(r->trust) + "," + n(at.town) + "]"); }
   std::vector<const Memory*> ms; for (const Memory& m : p.memories) ms.push_back(&m); std::sort(ms.begin(), ms.end(), [](const Memory* a, const Memory* b) { return a->event > b->event; });
   k = 0; for (const Memory* m : ms) { const Event* e = T->findEvent(m->event); if (!e || k++ >= 14) continue; mem.add("[" + q(T->describe(*e, m->blamed)) + "," + q(m->firsthand ? "" : m->from >= 0 ? T->people()[static_cast<size_t>(m->from)].given : "someone") + "," + n(int(m->retellings)) + "," + n(m->feeling) + "," + n(T->today() - m->day) + "," + n(m->blamed >= 0 && e->a >= 0 && m->blamed != e->a ? 1 : 0) + "]"); }
   for (size_t i = p.diary.size() > 16 ? p.diary.size() - 16 : 0; i < p.diary.size(); ++i) day.add("[" + q(clockText(static_cast<int>(p.diary[i].t % kDay))) + "," + q(T->activityLine(p.diary[i].act, p)) + "," + n(static_cast<int>(T->today() - p.diary[i].t / kDay)) + "]");
   for (const LifeNote& l : p.life) if (const Event* e = T->findEvent(l.event)) life.add("[" + q(when(e->t)) + "," + q(T->describe(*e)) + "]");
-  const Rel* mine = T->findRel(id, me); std::string home = h.home >= 0 ? "" : "nowhere";
-  return done(Obj().num("id", id).str("name", T->fullName(id)).str("born", p.born != p.family ? p.born : "").num("age", T->age(p)).num("alive", p.alive ? 1 : 0).num("here", p.inTown ? 1 : 0).num("fem", p.female ? 1 : 0).num("hair", int(p.hair)).num("build", int(p.build)).str("job", T->jobTitle(p)).num("biz", p.business >= 0 ? T->businesses()[static_cast<size_t>(p.business)].place : -1).num("boss", p.business >= 0 && T->businesses()[static_cast<size_t>(p.business)].owner == id ? 1 : 0).num("home", h.home).num("place", p.act.place).num("act", int(p.act.kind))
+  const Rel* mine = me >= 0 ? T->findRel(id, me) : nullptr; const Journey* trip = p.away ? journeyOf(view, id) : nullptr;
+  return done(Obj().num("id", id).str("name", T->fullName(id)).str("born", p.born != p.family ? p.born : "").num("age", T->age(p)).num("alive", p.alive ? 1 : 0).num("here", p.inTown ? 1 : 0).num("fem", p.female ? 1 : 0).num("hair", int(p.hair)).num("build", int(p.build)).str("job", T->jobTitle(p)).num("biz", p.business >= 0 ? T->businesses()[static_cast<size_t>(p.business)].place : -1).num("boss", p.business >= 0 && T->businesses()[static_cast<size_t>(p.business)].owner == id ? 1 : 0).num("home", p.visitor ? p.lodging : h.home).num("vis", p.visitor ? 1 : 0).str("from", p.visitor && p.livesIn >= 0 ? siteOf(p.livesIn) : "").num("away", p.away ? 1 : 0).num("trip", trip ? trip->id : 0).num("place", p.act.place).num("act", int(p.act.kind))
     .str("now", T->activityText(p)).str("why", T->reasonText(p)).str("traits", T->personality(p)).str("mood", T->moodText(p)).num("moodv", p.mood).str("hobby", hobbyName(p.hobby)).num("food", p.food).num("rest", p.rest).num("social", p.social).num("joy", p.joy).num("faith", p.faith).num("coin", h.coin).num("ill", p.illness)
     .str("toYou", mine ? T->relationText(id, me) : "stranger").num("aff", mine ? mine->affection : 0.0f).num("trust", mine ? mine->trust : 0.0f).num("fear", mine ? mine->fear : 0.0f).raw("rel", rel.end()).raw("mem", mem.end()).raw("day", day.end()).raw("life", life.end()).end());
 }
@@ -81,22 +95,76 @@ EMSCRIPTEN_KEEPALIVE const char* hz_place(int id) {
   return done(o.num("id", id).str("name", name).str("kind", placeKindName(p.kind)).num("biz", p.business >= 0 ? 1 : 0).num("owner", own).str("note", note).num("out", p.outdoor ? 1 : 0).num("built", p.built ? 1 : 0).raw("occ", occ.end()).raw("res", res.end()).raw("staff", staff.end()).raw("stock", stock.end()).end());
 }
 EMSCRIPTEN_KEEPALIVE const char* hz_news(int max) {
-  Arr a; const auto& ev = T->events(); int k = 0; for (size_t i = ev.size(); i-- > 0 && k < max;) { const Event& e = ev[i]; bool mine = e.a == T->player() || e.b == T->player(); if (e.weight < 1 && !mine) continue; ++k; const bool secret = e.kind == Ev::Theft && !e.closed && !mine;  /* an unsolved theft stays unsolved */ a.add("[" + n(int(e.id)) + "," + q(when(e.t)) + "," + q(secret ? T->describe(e, None) : T->describe(e)) + "," + n(secret ? -1 : e.a >= 0 ? e.a : e.b) + "," + n(e.place) + "," + n(int(e.weight)) + "," + n(int(e.kind)) + "]"); }
+  Arr a; const auto& ev = T->events(); int k = 0; for (size_t i = ev.size(); i-- > 0 && k < max;) { const Event& e = ev[i]; bool mine = T->player() >= 0 && (e.a == T->player() || e.b == T->player()); if (e.weight < 1 && !mine) continue; ++k; const bool secret = e.kind == Ev::Theft && !e.closed && !mine;  /* an unsolved theft stays unsolved */ a.add("[" + n(int(e.id)) + "," + q(when(e.t)) + "," + q(secret ? T->describe(e, None) : T->describe(e)) + "," + n(secret ? -1 : e.a >= 0 ? e.a : e.b) + "," + n(e.place) + "," + n(int(e.weight)) + "," + n(int(e.kind)) + "]"); }
   return done(a.end());
 }
-EMSCRIPTEN_KEEPALIVE const char* hz_talk(int id, int topic, int about) { if (!okP(id)) return done("\"\""); return done(q(T->talk(id, static_cast<Topic>(clampi(topic, 0, 9)), about))); }
-EMSCRIPTEN_KEEPALIVE const char* hz_deed(int d, int target, int about, int amount) { return done(result(T->deed(static_cast<Deed>(clampi(d, 0, 12)), target, about, amount))); }
-EMSCRIPTEN_KEEPALIVE const char* hz_goto(int place) { return done(result(T->goTo(place))); }
+EMSCRIPTEN_KEEPALIVE const char* hz_talk(int id, int topic, int about) { if (!okP(id) || view != R->playerTown()) return done("\"\""); std::string s = T->talk(id, static_cast<Topic>(clampi(topic, 0, 9)), about); R->sync(); return done(q(s)); }
+EMSCRIPTEN_KEEPALIVE const char* hz_deed(int d, int target, int about, int amount) { if (view != R->playerTown()) return done(result({false, "You are not there."})); DeedResult r = T->deed(static_cast<Deed>(clampi(d, 0, 12)), target, about, amount); R->sync(); return done(result(r)); }
+EMSCRIPTEN_KEEPALIVE const char* hz_goto(int place) { if (view != R->playerTown()) return done(result({false, "You are not there."})); DeedResult r = T->goTo(place); R->sync(); return done(result(r)); }
 EMSCRIPTEN_KEEPALIVE void hz_fate(int k, int place) { if (k == 0) T->igniteBuilding(place); else if (k == 1) T->failHarvest(); else T->startFever(); }
-EMSCRIPTEN_KEEPALIVE uint8_t* hz_save() { blob = T->save(); return blob.data(); }
+EMSCRIPTEN_KEEPALIVE uint8_t* hz_save() { blob = R->save(); return blob.data(); }
 EMSCRIPTEN_KEEPALIVE int hz_save_size() { return static_cast<int>(blob.size()); }
 EMSCRIPTEN_KEEPALIVE uint8_t* hz_load_buf(int size) { blob.assign(static_cast<size_t>(std::max(0, size)), 0); return blob.data(); }
-EMSCRIPTEN_KEEPALIVE int hz_load() { auto t = std::make_unique<Town>(); if (!t->load(blob) || t->player() < 0) return 0; T = std::move(t); return 1; }
-EMSCRIPTEN_KEEPALIVE double hz_now() { return static_cast<double>(T->now()); }
+EMSCRIPTEN_KEEPALIVE int hz_load() { auto t = std::make_unique<Region>(); if (!t->load(blob) || t->playerTown() < 0) return 0; R = std::move(t); hz_view(R->playerTown()); return 1; }
+EMSCRIPTEN_KEEPALIVE double hz_now() { return static_cast<double>(R->now()); }
 EMSCRIPTEN_KEEPALIVE const char* hz_about_me() {
-  Id me = T->player(); int good = 0, bad = 0, known = 0; for (const Person& p : T->people()) if (p.alive && p.inTown && !p.player) if (const Rel* r = T->findRel(p.id, me)) { ++known; good += r->affection > 8; bad += r->affection < -8; }
-  Arr ev; int k = 0; const auto& all = T->events(); for (size_t i = all.size(); i-- > 0 && k < 12;) { const Event& e = all[i]; if (e.a != me && e.b != me && e.kind != Ev::Rumour) continue; int knows = 0, heard = 0; for (const Person& p : T->people()) if (!p.player && p.alive && p.inTown) for (const Memory& m : p.memories) if (m.event == e.id) { ++knows; heard += !m.firsthand; } if (!knows) continue; ++k; ev.add("[" + q(e.kind == Ev::Rumour ? "The rumour: " + T->describe(e) : T->describe(e)) + "," + n(knows) + "," + n(heard) + "]"); }
-  return done(Obj().num("n", known).num("good", good).num("bad", bad).raw("ev", ev.end()).end());
+  Arr where; std::vector<std::pair<Minute, std::string>> ev;
+  for (int i = 0; i < R->size(); ++i) {
+    const Town& t = R->town(i); const Id me = t.player(); if (me < 0) continue;
+    int good = 0, bad = 0, known = 0, heard = 0; for (const Person& p : t.people()) if (p.alive && p.inTown && !p.player) { if (const Rel* r = t.findRel(p.id, me)) { ++known; good += r->affection > 8; bad += r->affection < -8; } bool h = false; for (const Memory& m : p.memories) if (m.blamed == me) { const Event* e = t.findEvent(m.event); h |= e && e->origin >= 0; } heard += h; }
+    if (known || heard) where.add("[" + n(i) + "," + n(known) + "," + n(good) + "," + n(bad) + "," + n(heard) + "," + n(t.stats().population) + "]");
+    int k = 0; const auto& all = t.events(); for (size_t x = all.size(); x-- > 0 && k < 12;) {
+      const Event& e = all[x]; if (e.origin >= 0 || (e.a != me && e.b != me && e.kind != Ev::Rumour)) continue; int knows = 0, second = 0, far = 0, places = 0;
+      for (const Person& p : t.people()) if (!p.player && p.alive && p.inTown) for (const Memory& m : p.memories) if (m.event == e.id) { ++knows; second += !m.firsthand; }
+      for (int o = 0; o < R->size(); ++o) if (o != i) { const Town& w = R->town(o); int here = 0; for (const Event& f : w.events()) if (f.origin == i && f.originId == e.id) for (const Person& p : w.people()) if (!p.player && p.alive && p.inTown) for (const Memory& m : p.memories) here += m.event == f.id; far += here; places += here > 0; }
+      if (!knows && !far) continue; ++k; ev.push_back({e.t, "[" + q((e.kind == Ev::Rumour ? "The rumour: " : "") + t.describe(e)) + "," + n(knows) + "," + n(second) + "," + n(far) + "," + n(places) + "," + n(i) + "]"}); }
+  }
+  std::stable_sort(ev.begin(), ev.end(), [](const auto& a, const auto& b) { return a.first > b.first; }); Arr l; for (size_t i = 0; i < ev.size() && i < 14; ++i) l.add(ev[i].second);
+  return done(Obj().raw("in", where.end()).raw("ev", l.end()).end());
 }
-EMSCRIPTEN_KEEPALIVE const char* hz_hash() { return done(q(std::to_string(T->hash()))); }
+
+// ---------- the region
+EMSCRIPTEN_KEEPALIVE const char* hz_region() {
+  const RegionMap& m = R->map(); std::string land, high, flow; for (size_t i = 0; i < m.land.size(); ++i) { land += static_cast<char>('a' + static_cast<int>(m.land[i])); high += static_cast<char>('0' + m.height[i] / 4); flow += static_cast<char>('0' + std::min(60, m.flow[i] / 4)); }
+  Arr sites, roads; for (const Site& s : R->sites()) sites.add("[" + q(s.name) + "," + n(int(s.kind)) + "," + n(int(s.living)) + "," + n(s.x) + "," + n(s.y) + "]");
+  for (const Road& r : R->roads()) { Arr c; for (int32_t x : r.cells) c.add(n(int(x))); roads.add("[" + n(int(r.a)) + "," + n(int(r.b)) + "," + n(r.km) + "," + c.end() + "]"); }
+  return done(Obj().str("name", R->name()).num("n", m.n).raw("land", "\"" + land + "\"").raw("high", q(high)).raw("flow", q(flow)).raw("sites", sites.end()).raw("roads", roads.end()).end());
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_country() {  // what changes from hour to hour
+  Arr sites, shut; int pop = 0, k[5] = {}; for (int i = 0; i < R->size(); ++i) { TownStats s = R->town(i).stats(); pop += s.population + s.away; sites.add("[" + n(s.population) + "," + n(s.visitors) + "," + n(s.away) + "," + n(s.avgMood) + "," + n(s.avgFood) + "," + n(s.foodDays) + "," + n(R->town(i).price(Good::Bread)) + "]"); }
+  for (const Road& r : R->roads()) shut.add(n(std::max(0, r.closedUntil - static_cast<int>(R->now() / kDay))));
+  for (const Journey& j : R->journeys()) if (j.stage != Stage::There) ++k[static_cast<int>(j.errand)];
+  return done(Obj().num("pop", pop).num("carts", k[1]).num("kin", k[2]).num("market", k[3]).num("moving", k[4]).num("me", R->playerTown()).raw("sites", sites.end()).raw("shut", shut.end()).end());
+}
+// id, x, y, errand, people
+EMSCRIPTEN_KEEPALIVE float* hz_traffic(double t) {
+  pos.clear(); pos.push_back(0); for (const Journey& j : R->journeys()) { if (j.stage == Stage::There) continue; Vec2 v = R->where(j, t); for (float f : {static_cast<float>(j.id), v.x, v.y, static_cast<float>(j.errand), static_cast<float>(j.party.size())}) pos.push_back(f); }
+  pos[0] = static_cast<float>((pos.size() - 1) / 5); return pos.data();
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_journey(int id) {
+  for (const Journey& j : R->journeys()) if (j.id == id) {
+    const Town& f = R->town(j.from); Arr who, cargo; float qty[kGoods] = {}; for (Id p : j.party) who.add("[" + n(p) + "," + q(f.fullName(p)) + "," + q(std::to_string(f.age(f.people()[static_cast<size_t>(p)])) + ", " + f.jobTitle(f.people()[static_cast<size_t>(p)])) + "]");
+    for (const Lot& l : j.cargo) qty[static_cast<int>(l.good)] += l.qty; for (int g = 0; g < kGoods; ++g) if (qty[g] >= 0.5f) cargo.add("[" + q(goodInfo(static_cast<Good>(g)).name) + "," + n(static_cast<int>(qty[g] + 0.5f)) + "]");
+    std::string host; if (j.host) { Spot s = locate(j.host); if (s.town >= 0) host = R->town(s.town).fullName(s.id); }
+    return done(Obj().num("id", j.id).num("e", int(j.errand)).num("stage", int(j.stage)).num("from", int(j.from)).num("to", int(j.to)).str("host", host).num("left", static_cast<int>(std::max<Minute>(0, (j.stage == Stage::There ? j.leaveT : j.arriveT) - R->now()))).raw("who", who.end()).raw("cargo", cargo.end()).end());
+  }
+  return done("null");
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_site(int i) {
+  if (i < 0 || i >= R->size()) return done("null"); const Town& t = R->town(i); TownStats s = t.stats(); Arr in, ex, on;
+  for (int dir = 0; dir < 2; ++dir) { std::vector<std::pair<float, std::string>> l; for (int g = 0; g < kGoods; ++g) { float all = 0, best = 0; int who = -1; for (int o = 0; o < R->size(); ++o) { if (o == i) continue; float v = dir ? R->traded(i, o, static_cast<Good>(g)) : R->traded(o, i, static_cast<Good>(g)); all += v; if (v > best) { best = v; who = o; } } if (all >= 1) l.push_back({all * goodInfo(static_cast<Good>(g)).base, "[" + q(goodInfo(static_cast<Good>(g)).name) + "," + n(static_cast<int>(all + 0.5f)) + "," + n(who) + "]"}); }
+    std::stable_sort(l.begin(), l.end(), [](const auto& a, const auto& b) { return a.first > b.first; }); for (size_t k = 0; k < l.size() && k < 6; ++k) (dir ? ex : in).add(l[k].second); }
+  for (const Journey& j : R->journeys()) if ((j.from == i || j.to == i) && j.stage != Stage::There) on.add("[" + n(int(j.id)) + "," + n(int(j.errand)) + "," + n(int(j.from)) + "," + n(int(j.to)) + "," + n(int(j.stage)) + "," + q(R->town(j.from).fullName(j.party[0])) + "]");
+  const int m = i == R->playerTown() ? 0 : R->minutesBetween(R->playerTown(), i); int homes = 0, shops = 0; for (const Place& p : t.places()) homes += p.kind == PlaceKind::House && p.built; for (const Business& b : t.businesses()) shops += b.open;
+  return done(Obj().num("i", i).num("walk", m).num("pop", s.population).num("kids", s.children).num("visitors", s.visitors).num("away", s.away).num("homes", homes).num("shops", shops).num("mood", s.avgMood).num("fed", s.avgFood).num("bread", t.price(Good::Bread)).num("idle", s.jobless).str("mayor", t.mayor() >= 0 ? t.fullName(t.mayor()) : "").num("mayorId", t.mayor()).raw("in", in.end()).raw("out", ex.end()).raw("on", on.end()).end());
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_region_news(int max) {
+  Arr a; for (const RegionNews& r : R->news(max)) { const Town& t = R->town(r.town); const Event* e = t.findEvent(r.event); if (!e) continue; const bool secret = e->kind == Ev::Theft && !e->closed && e->a != t.player();
+    a.add("[" + n(int(e->id)) + "," + q(when(e->t)) + "," + q(secret ? t.describe(*e, None) : t.describe(*e)) + "," + n(secret ? -1 : e->a >= 0 ? e->a : e->b) + "," + n(r.town) + "]"); }
+  return done(a.end());
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_travel(int i) { DeedResult r = R->travel(i); if (r.ok) hz_view(R->playerTown()); return done(result(r)); }
+EMSCRIPTEN_KEEPALIVE void hz_close_road(int road, int days) { R->closeRoad(road, days); }
+EMSCRIPTEN_KEEPALIVE const char* hz_locate(int id) { if (!okP(id)) return done("null"); Spot s = locate(T->people()[static_cast<size_t>(id)].soul); return done("[" + n(s.town) + "," + n(s.id) + "," + n(s.away ? 1 : 0) + "]"); }
+EMSCRIPTEN_KEEPALIVE const char* hz_hash() { return done(q(std::to_string(R->hash()))); }
 }

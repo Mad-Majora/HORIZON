@@ -14,7 +14,8 @@ const Event* Town::findEvent(int32_t id) const {
 void Town::indexEvents() {
   eventBase_ = events_.empty() ? nextEvent_ : events_.front().id;
   eventAt_.assign(static_cast<size_t>(nextEvent_ - eventBase_), -1);
-  for (size_t i = 0; i < events_.size(); ++i) eventAt_[static_cast<size_t>(events_[i].id - eventBase_)] = static_cast<int32_t>(i);
+  foreign_.clear();
+  for (size_t i = 0; i < events_.size(); ++i) { eventAt_[static_cast<size_t>(events_[i].id - eventBase_)] = static_cast<int32_t>(i); if (events_[i].origin >= 0) foreign_.push_back(events_[i].id); }
 }
 
 const Rel* Town::findRel(Id a, Id b) const {
@@ -44,7 +45,7 @@ bool Town::related(const Person& a, const Person& b) const {
 // Romance is only ever between adults, and never between relatives.
 bool Town::attractedTo(const Person& a, const Person& b) const {
   int d = today(), x = ageOn(a, d), y = ageOn(b, d);
-  if (x < 18 || y < 18 || !(b.female ? a.likesWomen : a.likesMen)) return false;
+  if (x < 18 || y < 18 || a.visitor || b.visitor || !(b.female ? a.likesWomen : a.likesMen)) return false;
   int young = std::min(x, y), gap = std::abs(x - y);
   return gap <= 4 + (young - 18) / 2 && !related(a, b);
 }
@@ -128,7 +129,7 @@ void Town::feel(Person& p, const Event& e, Id blamed, float strength, bool first
   if (e.b == p.id && e.kind == Ev::Birth) feeling = 1;
   else if (e.b == p.id) feeling = -im.harm * (e.kind == Ev::Wedding ? 3.3f : e.kind == Ev::Betrothal ? 3.5f : 1.0f);
   else if (e.kind == Ev::Death) { float t = aff(e.a); feeling = t > 0 ? -t * (related(p, P(e.a)) || p.partner == e.a ? 1.3f : 0.9f) : 0.05f; }
-  else if (e.kind == Ev::Birth) feeling = P(e.a).father == p.id ? 1.0f : 0.1f + 0.7f * std::max(aff(e.b), 0.0f);
+  else if (e.kind == Ev::Birth) feeling = e.a >= 0 && P(e.a).father == p.id ? 1.0f : 0.1f + 0.7f * std::max(aff(e.b), 0.0f);
   else if (e.kind == Ev::HarvestFailed || e.kind == Ev::Fever) feeling = -0.35f - 0.2f * p.trait[Worry];
   else if (e.kind == Ev::Festival || e.kind == Ev::HarvestGood) feeling = 0.3f;
   else if (im.harm > 0) feeling = -victim * im.harm;
@@ -227,7 +228,7 @@ void Town::converse(Person& a, Person& b) {
   gossip(a, b); gossip(b, a);  // may add acquaintances, so look the pair up again
   // A friend in need.
   const float fond = rel(a.id, b.id).affection, owed = rel(a.id, b.id).debt;
-  if (!child && a.household != b.household && fond > 45 && a.trait[Kindness] > -0.2f) {
+  if (!child && a.household != b.household && !a.visitor && !b.visitor && fond > 45 && a.trait[Kindness] > -0.2f) {
     Household &ha = houseOf(a), &hb = houseOf(b);
     if (hb.coin < 15 && ha.coin > 150 && rel(b.id, a.id).debt < 50 && rng_.chance(0.4f)) {
       float loan = 25; ha.coin -= loan; hb.coin += loan; rel(b.id, a.id).debt += loan; happen(Ev::Gift, a.id, b.id, a.act.place, loan, 0);
@@ -247,7 +248,7 @@ int Town::newsFor(const Person& p) const {
   for (size_t i = 0; i < p.memories.size(); ++i) {
     const Memory& k = p.memories[i]; const Event* e = findEvent(k.event);
     if (!e || k.toldPlayer || e->a == player_ || e->b == player_ || (e->a == p.id && impactOf(e->kind).moral < -0.1f)) continue;
-    float v = impactOf(e->kind).gravity * k.strength * (e->a == p.id || e->b == p.id ? 0.5f : 1.0f) * (e->weight >= 2 ? 1.3f : 1.0f) - static_cast<float>(today() - k.day) * 0.004f;
+    float v = impactOf(e->kind).gravity * k.strength * (e->a == p.id || e->b == p.id ? 0.5f : 1.0f) * (e->origin >= 0 ? 1.25f : 1.0f) * (e->weight >= 2 ? 1.3f : 1.0f) - static_cast<float>(today() - k.day) * 0.004f;
     if (v > bv) { bv = v; best = static_cast<int>(i); }
   }
   return best;
@@ -261,7 +262,7 @@ void Town::gossip(Person& a, Person& b) {
     const Memory& k = a.memories[i]; const Event* e = findEvent(k.event);
     if (!e || k.strength < 0.12f || e->b == b.id || e->a == b.id || k.blamed == b.id) continue;
     if (e->a == a.id && impactOf(e->kind).moral < -0.1f) continue;  // people do not confess in passing
-    float v = impactOf(e->kind).gravity * k.strength * (e->weight >= 2 ? 1.3f : 1.0f) * (player_ >= 0 && (e->a == player_ || e->b == player_) ? 1.35f : 1.0f);  // a newcomer is always news
+    float v = impactOf(e->kind).gravity * k.strength * (e->weight >= 2 ? 1.3f : 1.0f) * (player_ >= 0 && e->origin < 0 && (e->a == player_ || e->b == player_) ? 1.35f : 1.0f);  // a newcomer is always news, where they are
     if (v <= bestV) continue;
     bool known = false;
     for (const Memory& o : b.memories) if (o.event == k.event && (o.blamed >= 0 || k.blamed < 0)) { known = true; break; }
@@ -274,7 +275,7 @@ void Town::gossip(Person& a, Person& b) {
   const Memory k = a.memories[static_cast<size_t>(bestI)]; const Event ev = *findEvent(k.event);
   Id blamed = k.blamed; float faith = 0.62f + rel(b.id, a.id).trust / 260;
   const bool deed = impactOf(ev.kind).moral < -0.2f;
-  if (deed && blamed < 0 && rng_.chance(0.006f - 0.005f * a.trait[Honesty])) {  // someone unknown did it, and people like to guess
+  if (deed && blamed < 0 && ev.tale.empty() && rng_.chance(0.006f - 0.005f * a.trait[Honesty])) {  // someone unknown did it, and people like to guess
     float worst = -25; for (const Rel& r : a.rels) if (r.affection < worst && r.trust < 0 && P(r.other).alive && r.other != b.id && r.other != ev.b && ageOn(P(r.other), today()) >= 14) { worst = r.affection; blamed = r.other; }
     if (blamed >= 0) for (Memory& mine : a.memories) if (mine.event == k.event) { mine.blamed = blamed; mine.from = a.id; }
   }
