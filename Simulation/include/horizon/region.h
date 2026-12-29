@@ -31,6 +31,7 @@ struct Journey {
   Minute departT = 0, arriveT = 0, leaveT = 0;
   std::vector<Lot> cargo;
   int16_t robbed = -1;                                  // the power that stopped the cart
+  int32_t met = -1; Id hurt = None;                     // the beasts they ran into, and which of them was hurt
 };
 
 struct Tie { int32_t a = 0, b = 0; };                   // family or close friends who live apart
@@ -45,7 +46,7 @@ struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villa
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
-  friend struct Intrigue;
+  friend struct Intrigue; friend struct Wildlife;
  public:
   explicit Region(const RegionConfig& cfg);
   Region() = default;
@@ -68,6 +69,10 @@ class Region {
   std::vector<RegionNews> news(int max) const;
   const History& history() const { return *history_; }
   const Powers& powers() const { return *powers_; }
+  const Wilds& wilds() const { return *wilds_; }
+  Vec2 where(const Band& b, double t) const;            // in cells
+  Vec2 where(const Hunt& h, double t) const;
+  std::string beastPlace(int32_t band, int from) const; // "6 km north-east of Aldermoor"
   uint64_t hash() const;
 
   // --- the player
@@ -87,6 +92,13 @@ class Region {
   std::string chance(const Order& o) const;             // why not, or empty when it can be done
   DeedResult betray(int32_t scheme);                    // warn whoever it is aimed at
 
+  // Hunting, and being hunted. wild.cpp
+  DeedResult hunt(int32_t band, Way how, int helpers);  // helpers are people of this town, and want paying
+  float odds(int32_t band, Way how, int helpers) const;
+  int huntMinutes(int32_t band, Way how) const;
+  std::string facingText() const;                       // what is standing in the road, or empty
+  DeedResult face(Stance s);
+
   // --- outside forces
   void closeRoad(int road, int days);
 
@@ -102,6 +114,13 @@ class Region {
   void tracePeople();
   void commemorate();
   void keepChronicle();
+  // wild.cpp
+  void fillWilds();
+  void wilderness();
+  void toldOfBeasts(Journey& j, int t, const std::vector<Id>& here);
+  bool waylaid(int to);
+  DeedResult walkTo(int to);
+  bool wildsSound() const;
   // power.cpp
   void raisePowers();
   void intrigue();
@@ -155,6 +174,7 @@ class Region {
   std::vector<float> flow_;
   std::unique_ptr<History> history_;                    // on the heap, so the towns' pointers survive a move
   std::unique_ptr<Powers> powers_;
+  std::unique_ptr<Wilds> wilds_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
 };

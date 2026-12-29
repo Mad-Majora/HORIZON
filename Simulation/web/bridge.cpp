@@ -106,7 +106,7 @@ EMSCRIPTEN_KEEPALIVE const char* hz_news(int max) {
   Arr a; const auto& ev = T->events(); int k = 0; for (size_t i = ev.size(); i-- > 0 && k < max;) { const Event& e = ev[i]; bool mine = T->player() >= 0 && (e.a == T->player() || e.b == T->player()); if (e.weight < 1 && !mine) continue; ++k; const bool secret = e.kind == Ev::Theft && !e.closed && !mine;  /* an unsolved theft stays unsolved */ a.add("[" + n(int(e.id)) + "," + q(when(e.t)) + "," + q(secret ? T->describe(e, None) : T->describe(e)) + "," + n(secret ? -1 : e.a >= 0 ? e.a : e.b) + "," + n(e.place) + "," + n(int(e.weight)) + "," + n(int(e.kind)) + "]"); }
   return done(a.end());
 }
-EMSCRIPTEN_KEEPALIVE const char* hz_talk(int id, int topic, int about) { if (!okP(id) || view != R->playerTown()) return done("\"\""); std::string s = T->talk(id, static_cast<Topic>(clampi(topic, 0, 11)), about); R->sync(); return done(q(s)); }
+EMSCRIPTEN_KEEPALIVE const char* hz_talk(int id, int topic, int about) { if (!okP(id) || view != R->playerTown()) return done("\"\""); std::string s = T->talk(id, static_cast<Topic>(clampi(topic, 0, 12)), about); R->sync(); return done(q(s)); }
 EMSCRIPTEN_KEEPALIVE const char* hz_deed(int d, int target, int about, int amount) { if (view != R->playerTown()) return done(result({false, "You are not there."})); DeedResult r = T->deed(static_cast<Deed>(clampi(d, 0, 12)), target, about, amount); R->sync(); return done(result(r)); }
 EMSCRIPTEN_KEEPALIVE const char* hz_goto(int place) { if (view != R->playerTown()) return done(result({false, "You are not there."})); DeedResult r = T->goTo(place); R->sync(); return done(result(r)); }
 EMSCRIPTEN_KEEPALIVE void hz_fate(int k, int place) { if (k == 0) T->igniteBuilding(place); else if (k == 1) T->failHarvest(); else T->startFever(); }
@@ -241,6 +241,38 @@ EMSCRIPTEN_KEEPALIVE const char* hz_figure(int i) {
   return done(Obj().num("id", i).str("name", h.nameOf(i)).num("born", int(f.born)).num("died", int(f.died)).num("house", int(f.house)).str("family", h.houses[static_cast<size_t>(f.house)].name).str("home", h.places[static_cast<size_t>(f.home)].name).num("fem", f.female ? 1 : 0).num("rf", int(f.ruledFrom)).num("rt", int(f.ruledTo)).raw("up", up.end()).raw("kids", kids.end()).raw("ev", ev.end()).num("total", total).raw("kin", kin.end()).end());
 }
 EMSCRIPTEN_KEEPALIVE const char* hz_travel(int i) { DeedResult r = R->travel(i); if (r.ok) hz_view(R->playerTown()); return done(result(r)); }
+// ---------- the wilds
+static std::string nameBand(const Band& b) { return b.legend >= 0 ? R->wilds().legends[static_cast<size_t>(b.legend)] : beastGroup(b.kind, b.count); }
+// id, x, y, kind, how many, doing, named; hunting parties follow as kind 100
+EMSCRIPTEN_KEEPALIVE float* hz_fauna(double t) {
+  pos.clear(); pos.push_back(0); const Wilds& w = R->wilds();
+  for (const Band& b : w.bands) { const Vec2 v = R->where(b, t); for (float f : {static_cast<float>(b.id), v.x, v.y, static_cast<float>(b.kind), static_cast<float>(b.count), static_cast<float>(b.act), b.legend >= 0 ? 1.0f : 0.0f}) pos.push_back(f); }
+  for (const Hunt& h : w.hunts) { const Vec2 v = R->where(h, t); for (float f : {static_cast<float>(h.id), v.x, v.y, 100.0f, static_cast<float>(h.party.size()), h.back ? 1.0f : 0.0f, h.paid ? 1.0f : 0.0f}) pos.push_back(f); }
+  pos[0] = static_cast<float>((pos.size() - 1) / 7); return pos.data();
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_beast(int id) {
+  const Wilds& w = R->wilds(); const Band* b = w.find(id); if (!b) return done("null");
+  static const char* const act[] = {"Grazing", "On the move", "Running", "Hunting", "Resting", "In their den", "Prowling"}; std::string price, by; for (const Bounty& q_ : w.bounties) if (q_.band == id) { price = std::to_string(static_cast<int>(q_.coin)); by = siteOf(q_.town); }
+  int out = 0; for (const Hunt& h : w.hunts) out += h.band == id;
+  return done(Obj().num("id", id).str("name", nameBand(*b)).str("group", beastGroup(b->kind, b->count)).num("kind", int(b->kind)).num("count", int(b->count)).str("act", b->act == Roam::Den && b->count == 1 ? "In its den" : act[static_cast<int>(b->act)]).str("at", R->beastPlace(id, R->playerTown())).num("fed", b->fed).num("kills", int(b->kills)).num("harm", b->harm).str("foe", b->foe >= 0 && b->harm > 0.5f ? siteOf(b->foe) : "").num("bad", dangerous(b->kind) ? 1 : 0).num("monster", monstrous(b->kind) ? 1 : 0).num("named", b->legend >= 0 ? 1 : 0).str("price", price).str("by", by).num("out", out).end());
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_odds(int id, int way, int help) { const Way k = static_cast<Way>(clampi(way, 0, 2)); const Band* b = R->wilds().find(id); return done(Obj().num("p", R->odds(id, k, help) * 100).num("mins", R->huntMinutes(id, k)).num("fee", b && monstrous(b->kind) ? 40 : 15).end()); }
+EMSCRIPTEN_KEEPALIVE const char* hz_hunt(int id, int way, int help) { DeedResult r = R->hunt(id, static_cast<Way>(clampi(way, 0, 2)), help); return done(result(r)); }
+EMSCRIPTEN_KEEPALIVE const char* hz_facing() { return done(q(R->facingText())); }
+EMSCRIPTEN_KEEPALIVE const char* hz_face(int s) { DeedResult r = R->face(static_cast<Stance>(clampi(s, 0, 3))); if (r.ok) hz_view(R->playerTown()); return done(result(r)); }
+EMSCRIPTEN_KEEPALIVE const char* hz_party(int id) {
+  for (const Hunt& h : R->wilds().hunts) if (h.id == id) { Arr who; const Town& t = R->town(h.town); for (Id p : h.party) who.add("[" + n(p) + "," + q(t.fullName(p)) + "," + q(std::to_string(t.age(t.people()[static_cast<size_t>(p)])) + ", " + t.jobTitle(t.people()[static_cast<size_t>(p)])) + "]"); const Band* b = R->wilds().find(h.band);
+    return done(Obj().num("id", id).num("town", int(h.town)).num("back", h.back ? 1 : 0).num("paid", h.paid ? 1 : 0).num("won", h.slain >= 0 ? 1 : 0).str("after", b ? nameBand(*b) : "").num("left", static_cast<int>(std::max<Minute>(0, (h.back ? h.homeT : h.thereT) - R->now()))).raw("who", who.end()).end()); }
+  return done("null");
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_wilds() {
+  const Wilds& w = R->wilds(); int c[kBeasts] = {}; Arr kinds, price, named, dread, parties; for (const Band& b : w.bands) c[static_cast<int>(b.kind)] += b.count;
+  for (int k = 0; k < kBeasts; ++k) kinds.add("[" + n(k) + "," + q(beastName(static_cast<Beast>(k), c[k] != 1)) + "," + n(c[k]) + "]");
+  for (const Bounty& b : w.bounties) if (const Band* x = w.find(b.band)) price.add("[" + n(int(b.band)) + "," + q(nameBand(*x)) + "," + n(int(b.coin)) + "," + n(int(b.town)) + "," + n(int(x->kind)) + "]");
+  for (const Band& b : w.bands) if (b.legend >= 0 || monstrous(b.kind)) named.add("[" + n(int(b.id)) + "," + q(nameBand(b)) + "," + q(R->beastPlace(b.id, R->playerTown())) + "," + n(int(b.kills)) + "," + n(int(b.kind)) + "]");
+  for (float d : w.dread) dread.add(n(d)); for (const Hunt& h : w.hunts) parties.add("[" + n(int(h.id)) + "," + n(int(h.town)) + "," + n(static_cast<int>(h.party.size())) + "," + n(h.paid ? 1 : 0) + "]");
+  return done(Obj().raw("kinds", kinds.end()).raw("price", price.end()).raw("named", named.end()).raw("dread", dread.end()).raw("parties", parties.end()).num("craft", w.craft).num("killed", int(w.killed)).num("taken", int(w.taken)).num("eaten", int(w.eaten)).end());
+}
 EMSCRIPTEN_KEEPALIVE void hz_close_road(int road, int days) { R->closeRoad(road, days); }
 EMSCRIPTEN_KEEPALIVE const char* hz_locate(int id) { if (!okP(id)) return done("null"); Spot s = locate(T->people()[static_cast<size_t>(id)].soul); return done("[" + n(s.town) + "," + n(s.id) + "," + n(s.away ? 1 : 0) + "]"); }
 EMSCRIPTEN_KEEPALIVE const char* hz_hash() { return done(q(std::to_string(R->hash()))); }

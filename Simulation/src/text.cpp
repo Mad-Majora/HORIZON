@@ -155,6 +155,7 @@ std::string Town::reasonText(const Person& p) const {
     case Why::Lessons: return "School runs until early afternoon.";
     case Why::Troubled: return "Has something weighing on them.";
     case Why::Market: return p.visitor ? "Came from " + siteName(p.livesIn) + " for Marketday." : "It is Marketday.";
+    case Why::Hunt: return "Out hunting.";
     case Why::Cart: return "Drove a cart here from " + siteName(p.livesIn) + ".";
     case Why::Meeting: return secretive(p) ? "Would rather not say." : "Everyone sworn to " + powers_->list[static_cast<size_t>(std::max<int>(0, p.faction))].name + " is expected.";
     case Why::Kin: return "Came from " + siteName(p.livesIn) + " to see family.";
@@ -275,6 +276,13 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::Pact: t = upperFirst(side) + (e.amount > 0 ? " made peace with their rivals" : " made a pact"); break;
     case Ev::Seized: t = A + " took the High Hall for " + side; break;
     case Ev::Toppled: t = A + " threw the lord out of the High Hall"; break;
+    case Ev::Mauled: { const std::string what = beastText(static_cast<int>(e.amount), false); const bool road = e.place >= 0 && L(e.place).kind == PlaceKind::Gate; t = Bs + was(e.b) + (e.amount >= static_cast<float>(kFatal) ? "killed by " : "mauled by ") + what + (road ? " on the road" : e.place >= 0 ? " at " + pl : ""); if (reader == e.b && reader >= 0) t = upperFirst(what) + " nearly killed me" + (road ? " on the road" : " at " + pl); break; }
+    case Ev::Preyed: t = upperFirst(beastText(static_cast<int>(e.amount), false)) + " took livestock from " + pl + " in the night"; break;
+    case Ev::Trampled: t = upperFirst(beastText(static_cast<int>(e.amount), false)) + " got into the crops at " + pl; break;
+    case Ev::Faced: t = A + " met " + beastText(static_cast<int>(e.amount), false) + (e.place >= 0 && L(e.place).kind != PlaceKind::Gate ? " at " + pl : " on the road") + " and stood their ground"; if (blamed == reader && reader >= 0) t = "I met " + beastText(static_cast<int>(e.amount), false) + " and I stood my ground"; break;
+    case Ev::Fled: t = A + " went out after " + beastText(static_cast<int>(e.amount), true) + " and came back beaten"; break;
+    case Ev::Bounty: t = A + " put a price on " + beastText(static_cast<int>(e.amount), true); break;
+    case Ev::Slain: t = A + " killed " + beastText(static_cast<int>(e.amount), true); break;
     default: t = "Something happened"; break;
   }
   return upperFirst(t);
@@ -299,6 +307,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
   }
   switch (topic) {
     case Topic::Past: return oldStory(p, about);
+    case Topic::Wilds: return wildTalk(p);
     case Topic::Power: return powerTalk(p, r.trust > 32 || (powers_ && p.faction >= 0 && powers_->mine == p.faction));
     case Topic::Greeting: {
       if (player_ >= 0 && a >= 14 && r.familiarity < 18) if (const Past* g = grudgeStory(p, P(player_))) { const Teller tl = teller(p); return "A " + P(player_).family + ". You've some nerve. " + past_->tell(*g, &tl) + "."; }
