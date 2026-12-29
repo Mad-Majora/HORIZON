@@ -1,5 +1,5 @@
 name: Probe
-true:
+on:
   push:
     branches:
     - claude/project-thread-uafhfs
