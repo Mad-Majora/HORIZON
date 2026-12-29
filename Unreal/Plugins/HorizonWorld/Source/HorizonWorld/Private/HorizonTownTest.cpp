@@ -34,7 +34,7 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 	{
 		Sim->MinutesPerSecond = 1.f;
 		const float Before = Sim->GetHour();
-		for (int32 Frame = 0; Frame < 300; ++Frame) { World->Tick(LEVELTICK_All, 0.1f); }
+		for (int32 Frame = 0; Frame < 300; ++Frame) { ++GFrameCounter; World->Tick(LEVELTICK_All, 0.1f); }  // actors tick once per counted frame
 		const float Minutes = (Sim->GetHour() - Before) * 60.f;
 		TestTrue(FString::Printf(TEXT("30 seconds of play moves the clock 30 minutes (moved %.2f)"), Minutes), FMath::IsNearlyEqual(Minutes, 30.f, 0.5f));
 
@@ -48,6 +48,7 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 		for (const UInstancedStaticMeshComponent* Part : Parts)
 		{
 			TestNotNull(FString::Printf(TEXT("%s has a mesh"), *Part->GetName()), Part->GetStaticMesh().Get());
+			if (Part->GetName() == TEXT("Rocks")) { continue; }  // not every town has any
 			TestTrue(FString::Printf(TEXT("%s are drawn (%d)"), *Part->GetName(), Part->GetInstanceCount()), Part->GetInstanceCount() > 0);
 			if (Part->GetName() == TEXT("Residents")) { TestEqual(TEXT("Everyone in town has a marker"), Part->GetInstanceCount(), Ids.Num()); }
 		}
@@ -69,11 +70,11 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 				++Doors;
 				if (!World->SweepSingleByProfile(Hit, Middle - Through, Middle + Through, FQuat::Identity, TEXT("Pawn"), FCollisionShape::MakeCapsule(30.f, 90.f))) { continue; }
 				const FString Blocker = Hit.GetComponent() ? Hit.GetComponent()->GetName() : FString();
-				if (Blocker == TEXT("Walls") || Blocker == TEXT("Floors")) { ++Walled; } else { ++Cluttered; }
+				if (Blocker == TEXT("Walls") || Blocker == TEXT("Floors")) { ++Walled; } else { ++Cluttered; AddInfo(FString::Printf(TEXT("%s blocks a doorway of %s"), *Blocker, UTF8_TO_TCHAR(Pl.name.c_str()))); }
 			}
 		}
 		TestEqual(FString::Printf(TEXT("No doorway of %d is walled up"), Doors), Walled, 0);
-		AddInfo(FString::Printf(TEXT("%d of %d doorways have furniture in the way"), Cluttered, Doors));
+		TestEqual(FString::Printf(TEXT("No doorway of %d is blocked by furniture"), Doors), Cluttered, 0);
 
 		if (Ids.Num() > 0)
 		{

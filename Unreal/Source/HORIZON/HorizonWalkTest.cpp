@@ -29,7 +29,7 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 	World->SetGameMode(FURL());
 	World->InitializeActorsForPlay(FURL());
 	World->BeginPlay();
-	auto Pass = [World](float Seconds, TFunctionRef<void()> Each) { for (float T = 0.f; T < Seconds; T += 1.f / 30.f) { Each(); World->Tick(LEVELTICK_All, 1.f / 30.f); } };
+	auto Pass = [World](float Seconds, TFunctionRef<void()> Each) { for (float T = 0.f; T < Seconds; T += 1.f / 30.f) { Each(); ++GFrameCounter; World->Tick(LEVELTICK_All, 1.f / 30.f); } };
 	auto Wait = [&Pass](float Seconds) { Pass(Seconds, [] {}); };
 
 	UHorizonTownSubsystem* Sim = World->GetSubsystem<UHorizonTownSubsystem>();

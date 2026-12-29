@@ -24,6 +24,20 @@ constexpr double Storey = UHorizonTownSubsystem::FloorHeight / 100.0;
 constexpr double Street = -UHorizonTownSubsystem::StreetDrop / 100.0;
 constexpr double Thick = 0.15, DoorWidth = 1.1, DoorHeight = 2.2;
 constexpr int32 LightCount = 16;
+
+/** True if a person walking straight through one of the doors on this floor would bump into it. */
+bool InDoorway(const hz::Place& Pl, const hz::Furn& F, int32 Floor)
+{
+	for (const hz::Door& D : Pl.doors)
+	{
+		if (D.floor != Floor) { continue; }
+		const hz::Room& R = Pl.rooms[static_cast<size_t>(D.a)];
+		const bool bAcrossX = FMath::Min(FMath::Abs(D.x - R.x), FMath::Abs(D.x - R.x - R.w)) < FMath::Min(FMath::Abs(D.y - R.y), FMath::Abs(D.y - R.y - R.h));
+		const double Hx = bAcrossX ? 0.85 : 0.35, Hy = bAcrossX ? 0.35 : 0.85;
+		if (F.x < D.x + Hx && F.x + F.w > D.x - Hx && F.y < D.y + Hy && F.y + F.h > D.y - Hy) { return true; }
+	}
+	return false;
+}
 }
 
 AHorizonTownPreview::AHorizonTownPreview()
@@ -190,6 +204,7 @@ void AHorizonTownPreview::BuildTown()
 	UInstancedStaticMeshComponent* Floors = Part(TEXT("Floors"), Cube, FLinearColor(0.17f, 0.1f, 0.05f));
 	UInstancedStaticMeshComponent* Roofs = Part(TEXT("Roofs"), Cube, FLinearColor(0.2f, 0.06f, 0.035f));
 	UInstancedStaticMeshComponent* Furniture = Part(TEXT("Furniture"), Cube, FLinearColor(0.23f, 0.12f, 0.05f));
+	UInstancedStaticMeshComponent* Passable = Part(TEXT("PassableFurniture"), Cube, FLinearColor(0.23f, 0.12f, 0.05f), false);
 	UInstancedStaticMeshComponent* Hearths = Part(TEXT("Hearths"), Cube, FLinearColor(0.12f, 0.11f, 0.1f));
 	UInstancedStaticMeshComponent* Stairs = Part(TEXT("Stairs"), Cube, FLinearColor(0.32f, 0.2f, 0.09f), false);
 	const FLinearColor Wood(0.28f, 0.15f, 0.06f);
@@ -280,7 +295,15 @@ void AHorizonTownPreview::BuildTown()
 
 		for (const hz::Furn& F : Pl.furniture)
 		{
-			const double Z = Pl.rooms[static_cast<size_t>(F.room)].floor * Storey;
+			const int32 Floor = Pl.rooms[static_cast<size_t>(F.room)].floor;
+			const double Z = Floor * Storey;
+			if (InDoorway(Pl, F, Floor))
+			{
+				// The layout sometimes puts furniture where people walk through. Draw it, but let the player pass.
+				AddBox(Passable, F.x, F.y, Z, F.w, F.h, F.kind == hz::FurnKind::Shelf ? 1.8 : 0.5);
+				if (F.kind == hz::FurnKind::Hearth || F.kind == hz::FurnKind::Oven) { Flames.Add({ FVector(F.x + F.w / 2, F.y + F.h / 2, Z + 0.8) * 100.0, false }); }
+				continue;
+			}
 			switch (F.kind)
 			{
 			case hz::FurnKind::Barrel: AddProp(Cylinder, FVector(F.x + F.w / 2, F.y + F.h / 2, Z), FVector(F.w * 0.9, F.h * 0.9, 0.8), Wood, 25.f); break;
