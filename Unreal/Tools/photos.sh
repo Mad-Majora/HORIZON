@@ -6,7 +6,7 @@ set -euo pipefail
 root=$1 cache=$2
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 apt-get update -qq
-apt-get install -y -qq mesa-vulkan-drivers libvulkan1 vulkan-tools >/dev/null
+apt-get install -y -qq mesa-vulkan-drivers libvulkan1 vulkan-tools imagemagick >/dev/null
 icd=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
 VK_ICD_FILENAMES=$icd vulkaninfo --summary | grep -E 'deviceName|apiVersion|driverInfo'
 
@@ -31,3 +31,8 @@ chmod -R a+rX "$cache"
 du -sh "$cache"
 ls -la "$repo/Unreal/Saved/Photos"
 ls "$repo"/Unreal/Saved/Photos/*.png >/dev/null
+# Also put small copies in the log, for readers who cannot download the artifact.
+for picture in "$repo"/Unreal/Saved/Photos/*.png; do
+  echo "PICTURE $(basename "$picture" .png)"
+  convert "$picture" -quality 88 jpg:- | base64 -w 1000 | sed 's/^/PIC:/'
+done
