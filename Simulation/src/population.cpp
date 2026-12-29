@@ -13,12 +13,16 @@ const char* kTavern[] = {"The Drowned Lantern","The Gilded Heron","The Crooked P
 template <size_t N> const char* any(const char* (&a)[N], Rng& r) { return a[r.below(static_cast<int>(N))]; }
 }  // namespace
 
+int familyIndex(const std::string& f) { for (int i = 0; i < kHouses; ++i) if (f == kFamilies[i]) return i; return -1; }
+const char* familyName(int i) { return kFamilies[i]; }
+const char* givenName(bool female, Rng& r) { return female ? any(kWomen, r) : any(kMen, r); }
+
 Person& Town::newPerson(bool female, int birthDay, const std::string& family) {
   people_.emplace_back();
   Person& p = people_.back();
   p.id = static_cast<Id>(people_.size()) - 1;
   p.soul = (static_cast<int32_t>(index_) << 20) | p.id; p.livesIn = index_;
-  p.female = female; p.birthDay = birthDay; p.family = p.born = family;
+  p.female = female; p.birthDay = birthDay; p.family = p.born = family; p.house = static_cast<int16_t>(familyIndex(family));
   for (int tries = 0; tries < 12; ++tries) {  // avoid two living people with one name
     p.given = female ? any(kWomen, rng_) : any(kMen, rng_);
     bool clash = false;
@@ -273,7 +277,7 @@ Id Town::addPlayer(const std::string& given, const std::string& family) {
 }
 
 Town::Town(const TownConfig& cfg) {
-  seed_ = cfg.seed; aging_ = cfg.aging; kind_ = cfg.kind; living_ = cfg.living; index_ = static_cast<int16_t>(cfg.index); inRegion_ = cfg.inRegion;
+  seed_ = cfg.seed; aging_ = cfg.aging; kind_ = cfg.kind; living_ = cfg.living; index_ = static_cast<int16_t>(cfg.index); inRegion_ = cfg.inRegion; past_ = cfg.past;
   scale_ = clampf(static_cast<float>(cfg.population) / 330.0f, 0.25f, 4); if (!inRegion_) scale_ = 1; rng_ = Rng(cfg.seed);
   now_ = static_cast<Minute>(cfg.startYear) * kDaysPerYear * kDay + 20 * static_cast<Minute>(kDay);
   Rng nr(cfg.seed ^ 0x4e414d45ULL);

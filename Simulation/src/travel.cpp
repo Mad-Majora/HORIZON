@@ -25,7 +25,7 @@ Id Region::mirror(int src, Id who, int dst, int depth) {
   if (s.player) return meetPlayer(dst);
   Id id = d.localOf(s.soul); if (id >= 0) return id;
   d.people_.emplace_back(); Person& p = d.people_.back(); id = static_cast<Id>(d.people_.size()) - 1;
-  p.id = id; p.soul = s.soul; p.given = s.given; p.family = s.family; p.born = s.born; p.female = s.female; p.alive = s.alive; p.inTown = false;
+  p.id = id; p.soul = s.soul; p.given = s.given; p.family = s.family; p.born = s.born; p.house = s.house; p.forebear = s.forebear; p.female = s.female; p.alive = s.alive; p.inTown = false;
   p.birthDay = s.birthDay; p.deathDay = s.deathDay; p.livesIn = static_cast<int16_t>(homeOf(s.soul)); p.likesWomen = s.likesWomen; p.likesMen = s.likesMen; p.hair = s.hair; p.build = s.build; p.hobby = s.hobby; p.dream = s.dream;
   for (int i = 0; i < TraitCount; ++i) p.trait[i] = s.trait[i];
   for (int i = 0; i < kBizKinds; ++i) p.skill[i] = s.skill[i];
@@ -38,7 +38,7 @@ Id Region::meetPlayer(int t) {
   Town& w = at(t); if (w.player_ >= 0) return w.player_;
   Person& p = w.newPerson(false, w.today() - 25 * kDaysPerYear, ""); p.player = true; p.soul = kPlayerSoul; p.inTown = false; p.livesIn = -1; p.given = "Traveller";
   for (float& v : p.trait) v = 0;
-  if (player_ >= 0) { const Town& h = town(player_); const Person& me = h.P(h.player_); p.given = me.given; p.family = p.born = me.family; }
+  if (player_ >= 0) { const Town& h = town(player_); const Person& me = h.P(h.player_); p.given = me.given; p.family = p.born = me.family; p.house = me.house; }
   w.player_ = p.id; w.joinHousehold(p.id, w.newHousehold(None, 0)); p.endT = INT64_MAX; p.act.place = w.findPlace(PlaceKind::Gate, None);
   return w.player_;
 }
@@ -100,7 +100,7 @@ void Region::arrive(Journey& j) {
   j.there.clear();
   for (Id i : j.party) {
     const Id id = mirror(j.from, i, j.to, 2); const Person& s = home.P(i); Person& v = w.P(id); j.there.push_back(id);
-    v.family = s.family; v.birthDay = s.birthDay; v.inTown = v.visitor = true; v.away = false; v.errand = j.errand; v.host = host; v.lodging = room; v.livesIn = j.from; v.partner = None; v.bond = Bond::None;
+    v.family = s.family; v.house = s.house; v.birthDay = s.birthDay; v.inTown = v.visitor = true; v.away = false; v.errand = j.errand; v.host = host; v.lodging = room; v.livesIn = j.from; v.partner = None; v.bond = Bond::None;
     v.food = std::max(45.0f, s.food); v.rest = 65; v.social = s.social; v.joy = s.joy; v.faith = s.faith; v.mood = s.mood; v.health = s.health; v.illness = 0; v.injury = 0; v.jailUntilDay = 0;
     for (int k = 0; k < kBizKinds; ++k) v.skill[k] = s.skill[k];
     Household& hh = home.houseOf(s); const float purse = home.age(s) < 14 ? 0 : std::min(j.errand == Errand::Trade ? 20.0f : 60.0f, hh.coin * 0.3f); hh.coin -= purse;
@@ -222,7 +222,7 @@ void Region::bindFamilies() {
         const Id m = mirror(a, x, b, 1); Person& c = tb.P(y); (p.female ? c.mother : c.father) = m; tb.P(m).children.push_back(y); const Id g = mirror(b, y, a, 0); ta.P(x).children.push_back(g); (ta.P(x).female ? ta.P(g).mother : ta.P(g).father) = x;
       } else if (std::abs(pa - qa) <= 12 && pa >= 20 && p.mother < 0 && p.father < 0) {  // brothers and sisters, whose mother is long dead
         ta.people_.emplace_back(); Person& mum = ta.people_.back(); const Id mid = static_cast<Id>(ta.people_.size()) - 1; mum.id = mid; mum.soul = (static_cast<int32_t>(a) << 20) | mid; mum.livesIn = static_cast<int16_t>(a);
-        mum.given = p.female ? "Marda" : "Ailith"; mum.family = mum.born = p.born; mum.female = true; mum.alive = false; mum.inTown = false; mum.birthDay = std::min(p.birthDay, q.birthDay) - 26 * kDaysPerYear; mum.deathDay = std::min(ta.today() - 300, mum.birthDay + 60 * kDaysPerYear);
+        mum.given = givenName(true, rng_); mum.family = mum.born = p.born; mum.female = true; mum.alive = false; mum.inTown = false; mum.birthDay = std::min(p.birthDay, q.birthDay) - 26 * kDaysPerYear; mum.deathDay = std::min(ta.today() - 300, mum.birthDay + 60 * kDaysPerYear);
         ta.P(x).mother = mid; q.born = p.born; if (q.partner < 0 || !q.female) { if (q.partner < 0 && q.children.empty() && q.business < 0) q.family = p.born; else q.born = q.family; }
         const Id m = mirror(a, mid, b, 0); tb.P(y).mother = m; mirror(a, x, b, 0); mirror(b, y, a, 0); tb.P(tb.localOf(ta.P(x).soul)).mother = m; ta.P(ta.localOf(tb.P(y).soul)).mother = mid;
       } else continue;
@@ -324,7 +324,7 @@ void Region::migrate(int src, Id household, int dst) {
   for (size_t k = 0; k < all.size(); ++k) {
     const Person& s = a.P(all[k]); Person& p = b.P(here[k]);
     for (Id c : s.children) mirror(src, c, dst, 0);
-    p.given = s.given; p.family = s.family; p.birthDay = s.birthDay; p.hobby = s.hobby; p.dream = s.dream; p.dreamDay = s.dreamDay; for (int i = 0; i < kBizKinds; ++i) p.skill[i] = s.skill[i];
+    p.given = s.given; p.family = s.family; p.house = s.house; p.forebear = s.forebear; p.birthDay = s.birthDay; p.hobby = s.hobby; p.dream = s.dream; p.dreamDay = s.dreamDay; for (int i = 0; i < kBizKinds; ++i) p.skill[i] = s.skill[i];
     p.food = 60; p.rest = 50; p.social = s.social; p.joy = s.joy; p.faith = s.faith; p.mood = s.mood; p.health = s.health; p.illness = s.illness; p.injury = s.injury; p.pregnantUntil = s.pregnantUntil; p.unbornFather = local(s.unbornFather);
     if (s.unbornFather >= 0 && p.unbornFather < 0) p.unbornFather = mirror(src, s.unbornFather, dst, 0);
     p.mother = mirror(src, s.mother, dst, 1); p.father = mirror(src, s.father, dst, 1); p.children.clear(); for (Id c : s.children) p.children.push_back(local(c));

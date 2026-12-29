@@ -112,6 +112,7 @@ struct Person {
   bool visitor = false;                  // here as a guest; they live in another settlement
   bool away = false;                     // lives here, but is on a journey
   int16_t livesIn = -1; Errand errand = Errand::None; Id host = None, lodging = None;  // for visitors
+  int16_t house = -1; int32_t forebear = -1;  // family as the chronicle numbers them, and the parent only the chronicle remembers
   int32_t birthDay = 0, deathDay = 0;
   Id mother = None, father = None;
   Id partner = None; Bond bond = Bond::None; int32_t bondDay = 0;

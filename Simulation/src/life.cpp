@@ -152,7 +152,7 @@ void Town::wed(Person& a, Person& b) {
   a.bond = b.bond = Bond::Married; a.bondDay = b.bondDay = today(); ++weddings_;
   int32_t e = happen(Ev::Wedding, a.id, b.id, a.act.place, 0, 2); noteLife(a.id, e); noteLife(b.id, e);
   witness(e, findPlace(PlaceKind::Temple, None));
-  if (a.female) a.family = b.family; else if (b.female) b.family = a.family;  // custom here; born keeps the old name
+  if (a.female) a.family = b.family; else if (b.female) b.family = a.family;  a.house = static_cast<int16_t>(familyIndex(a.family)); b.house = static_cast<int16_t>(familyIndex(b.family));  // custom here; born keeps the old name
   if (a.household == b.household) return;
   // Live wherever there is room: a home of their own if one stands empty.
   auto dependants = [&](Person& p) { std::vector<Id> v{p.id}; for (Id c : p.children) if (P(c).alive && P(c).household == p.household && ageOn(P(c), today()) < 18) v.push_back(c); return v; };

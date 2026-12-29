@@ -199,6 +199,51 @@ static void roads() {  // cutting a village off stops its trade and its visitors
   b.advance(45 * kDay); CHECK(b.minutesBetween(0, v) > 0); wholeRegion(b);
 }
 
+// The centuries before play have to hold together: nobody acts before birth or after death,
+// every cause comes first, and everyone alive descends from somebody plausible.
+static void past() {
+  for (uint64_t seed = 1; seed <= 7; ++seed) {
+    Region r = region(seed); const History& h = r.history(); auto F = [&](int32_t i) -> const Figure& { return h.figures[(size_t)i]; };
+    CHECK(h.events.size() > 90 && h.events.size() < 500, "seed %d: %zu events", (int)seed, h.events.size()); int last = 0, great = 0, caused = 0; std::set<int> kinds;
+    for (const Past& e : h.events) {
+      CHECK(e.year >= last && e.year >= h.from && e.year <= h.to, "year %d after %d", e.year, last); last = e.year; great += e.weight == 3; kinds.insert((int)e.kind);
+      if (e.cause >= 0) { ++caused; CHECK(e.cause < e.id && h.events[(size_t)e.cause].year <= e.year); }
+      for (int32_t f : {e.who, e.foe}) if (f >= 0) CHECK(F(f).born < e.year, "%s acts in %d", h.nameOf(f).c_str(), e.year);
+      if (e.who >= 0 && e.kind != PastKind::RoadMade && e.kind != PastKind::Built) CHECK(F(e.who).died == 0 || F(e.who).died >= e.year, "seed %d: dead in %d, %d: %s", (int)seed, F(e.who).died, e.year, h.tell(e).c_str());
+      if (e.kind == PastKind::Murder || e.kind == PastKind::Duel) CHECK(F(e.foe).died == e.year && F(e.who).house != F(e.foe).house);
+      if (e.kind == PastKind::Founded) CHECK(h.places[(size_t)e.place].founded == e.year, "%s", h.places[(size_t)e.place].name.c_str());
+      const std::string s = h.tell(e); CHECK(s.size() > 12 && s.find("  ") == std::string::npos && s.find("omebody") == std::string::npos, "%s", s.c_str());
+    }
+    CHECK(great >= 10 && caused >= 30 && kinds.size() > 14, "seed %d: %d great, %d caused, %zu kinds", (int)seed, great, caused, kinds.size());
+    for (const Figure& f : h.figures) {
+      CHECK(f.died == 0 || (f.died >= f.born && f.died - f.born < 112), "%s lived from %d to %d", f.given.c_str(), f.born, f.died);
+      for (int32_t p : {f.mother, f.father}) if (p >= 0) { const int a = f.born - F(p).born; CHECK(a >= 17 && a < 85, "seed %d: a parent of %d", (int)seed, a); CHECK(F(p).died == 0 || F(p).died + 1 >= f.born, "seed %d: born %d, parent died %d", (int)seed, f.born, F(p).died); }
+    }
+    for (int i = 0; i < r.size(); ++i) CHECK(h.places[(size_t)i].founded > 0 && h.places[(size_t)i].lost == 0 && h.places[(size_t)i].name == r.town(i).name());
+    for (size_t i = (size_t)r.size(); i < h.places.size(); ++i) CHECK(h.places[i].founded == 0 || h.places[i].lost > h.places[i].founded, "%s", h.places[i].name.c_str());
+    for (const Mark& m : h.marks) CHECK(m.event >= 0 && r.map().at(m.x, m.y) != Land::Sea && r.map().at(m.x, m.y) != Land::River);
+    int rooted = 0, all = 0, shared = 0, n[2] = {}, murders = 0, argued = 0; double warm[2] = {};
+    for (int i = 0; i < r.size(); ++i) {
+      const Town& t = r.town(i);
+      for (const Person& p : t.people()) {
+        if (!p.inTown || !p.alive) continue;
+        ++all; int old = 0; for (int32_t f : t.ancestors(p)) old += f >= 0;
+        rooted += old > 0; if (p.forebear >= 0) { const Figure& f = F(p.forebear); const int a = p.birthDay / kDaysPerYear - f.born; CHECK(a >= 18 && a <= 57, "a parent of %d", a); CHECK(f.died > 0 && f.died <= h.to && f.died >= p.birthDay / kDaysPerYear - 1, "%d, born %d", f.died, p.birthDay / kDaysPerYear); }
+        if (p.partner >= 0 && p.forebear >= 0) shared += h.siblings(p.forebear, t.people()[(size_t)p.partner].forebear);
+        for (const Rel& q : p.rels) { const Person& o = t.people()[(size_t)q.other]; if (o.household == p.household) continue; const int k = h.grudge(p.house, o.house) > 50; warm[k] += q.affection; ++n[k]; }
+      }
+    }
+    CHECK(rooted > all * 95 / 100, "%d of %d", rooted, all); CHECK(shared == 0, "%d couples are brother and sister", shared);
+    CHECK(n[1] < 20 || warm[1] / n[1] < warm[0] / n[0] - 12, "feuds change nothing: %.1f and %.1f", warm[1] / std::max(1, n[1]), warm[0] / std::max(1, n[0]));
+    for (const Past& e : h.events) if (e.kind == PastKind::Murder) { Teller a, b; a.house = e.house; b.house = e.rival; ++murders; argued += h.tell(e, &a) != h.tell(e, &b); }
+    CHECK(argued == murders);
+    if (seed == 1) {
+      r.addPlayer(0, "Ryn", "Ashford"); const Town& t = r.town(0);
+      for (Id p = 0; p < 200; ++p) { const Person& q = t.people()[(size_t)p]; if (!q.alive || t.age(q) < 6) continue; std::set<std::string> told; const int k = t.storiesKnown(q); for (int i = 0; i < k; ++i) told.insert(t.say(p, Topic::Past, i)); CHECK((int)told.size() == k, "%zu of %d", told.size(), k); }
+    }
+  }
+}
+
 static void yearOf(uint64_t seed) {
   Region r = region(seed); int start = 0; for (int i = 0; i < r.size(); ++i) start += r.town(i).stats().population; int moved = 0;
   for (int q = 0; q < 4; ++q) { for (int d = 0; d < 84; ++d) r.advance(kDay); wholeRegion(r); for (int i = 0; i < r.size(); ++i) { TownStats s = r.town(i).stats(); CHECK(s.avgFood > 45, "season %d: %s goes hungry, %f", q, r.town(i).name().c_str(), s.avgFood); CHECK(s.population > (i ? 45 : 600), "%s has %d people", r.town(i).name().c_str(), s.population); CHECK(s.avgMood > -40 && s.avgMood < 45, "%f", s.avgMood); } }
@@ -209,13 +254,13 @@ static void yearOf(uint64_t seed) {
 static void everywhere() {
   Region r = region(5); r.addPlayer(2, "Ryn", "Ashford"); r.advance(20 * kDay); r.travel(0); r.advance(5 * kDay);
   TownConfig k; k.seed = 7; Town t(k); t.advance(kDaysPerYear * kDay);
-  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 2771890549858794042ULL && b == 6962147088557302282ULL, "region %lluULL town %lluULL", a, b);
+  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 1694843709826809961ULL && b == 5589847753074862930ULL, "region %lluULL town %lluULL", a, b);
 }
 static void year_a() { yearOf(6); }
 static void year_b() { yearOf(11); }
 
 int main(int c, char** v) {
-  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"year_a", year_a}, {"year_b", year_b}};
+  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"year_a", year_a}, {"year_b", year_b}};
   for (auto& t : all) if (c < 2 || !strcmp(v[1], t.n)) t.f();
   printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }

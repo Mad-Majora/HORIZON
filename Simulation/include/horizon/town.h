@@ -2,6 +2,7 @@
 // sequence of player commands. Towns share nothing; a Region carries people,
 // goods and news between them.
 #pragma once
+#include "horizon/history.h"
 #include "horizon/types.h"
 #include <unordered_map>
 
@@ -11,11 +12,12 @@ struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = 412
   SiteKind kind = SiteKind::Town; Living living = Living::Market; std::string name;  // an empty name is chosen from the seed
   int index = 0; bool inRegion = false;
   bool aging = true;  // chosen when a world is created; when off, adults stay the age they are and children still grow up
+  const History* past = nullptr;  // what came before, if anybody wrote it down
 };
 
 struct PersonView { Vec2 pos; int8_t floor; bool walking, indoors; };  // metres
 
-enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell };
+enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past };  // for Past, `about` counts how many old stories they have already told
 enum class Deed : uint8_t { Chat, Compliment, Joke, Insult, Gift, Flirt, HelpWork, Threaten, Fight, Rumour, Steal, AskWork, Apologise };
 
 struct DeedResult { bool ok = false; std::string text; };
@@ -85,6 +87,8 @@ class Town {
   DeedResult approach(Id target);                      // walk over; time passes
   DeedResult goTo(Id place);
   DeedResult deed(Deed d, Id target, Id about = None, int amount = 0);
+  int storiesKnown(const Person& p) const;
+  std::vector<int32_t> ancestors(const Person& p) const;  // nearest first; -1 for those who are people on record here
   std::string talk(Id target, Topic topic, Id about = None);  // conversation that both remember
 
   // --- outside forces
@@ -190,6 +194,11 @@ class Town {
   void fireStep();
   void ignite(Id place, Id culprit);
 
+  // lore.cpp
+  Teller teller(const Person& p) const;
+  std::string oldStory(const Person& p, int n) const;
+  const Past* grudgeStory(const Person& a, const Person& b) const;  // why their families do not speak, or null
+
   // people from elsewhere
   Id localOf(int32_t soul) const;                      // this settlement's record of a person, or None
   bool resident(const Person& p) const { return p.alive && p.inTown && !p.visitor && !p.player; }
@@ -208,6 +217,7 @@ class Town {
   Vec2 spotIn(const Person& p, int8_t& floor) const;
   template <class A> void serialize(A& ar);
 
+  const History* past_ = nullptr;         // belongs to the region; null in a town on its own
   std::string name_;
   uint64_t seed_ = 0;
   bool aging_ = true, inRegion_ = false;

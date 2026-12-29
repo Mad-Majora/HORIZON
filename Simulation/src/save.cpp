@@ -6,7 +6,7 @@
 
 namespace hz {
 namespace {
-constexpr uint32_t kMagic = 0x315a4f48, kVersion = 2;
+constexpr uint32_t kMagic = 0x315a4f48, kVersion = 3;
 
 struct Writer { std::vector<uint8_t>& out; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); out.insert(out.end(), b, b + n); } };
 struct Hasher { uint64_t h = 1469598103934665603ULL; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ULL; } };
@@ -32,7 +32,7 @@ template <class A> void fields(A& ar, Place& p) { all(ar, p.id, p.kind, p.name, 
 template <class A> void fields(A& ar, Household& h) { all(ar, h.id, h.home, h.guest, h.members, h.coin, h.pantry, h.clothesWear, h.toolWear, h.furnitureWear); }
 template <class A> void fields(A& ar, Business& b) { all(ar, b.id, b.kind, b.place, b.workplace, b.name, b.owner, b.staff, b.slots, b.coin, b.wage, b.stock, b.soldToday, b.incomeAvg, b.hoursToday, b.open, b.civic, b.closedDay, b.troubledWeeks); }
 template <class A> void fields(A& ar, Person& p) {
-  all(ar, p.id, p.given, p.family, p.born, p.female, p.alive, p.inTown, p.player, p.soul, p.visitor, p.away, p.livesIn, p.errand, p.host, p.lodging, p.birthDay, p.deathDay, p.mother, p.father, p.partner, p.bond, p.bondDay, p.children, p.household, p.trait, p.likesWomen, p.likesMen, p.hair, p.build, p.hobby, p.dream, p.dreamDay, p.skill);
+  all(ar, p.id, p.given, p.family, p.born, p.female, p.alive, p.inTown, p.player, p.soul, p.visitor, p.away, p.livesIn, p.errand, p.host, p.lodging, p.house, p.forebear, p.birthDay, p.deathDay, p.mother, p.father, p.partner, p.bond, p.bondDay, p.children, p.household, p.trait, p.likesWomen, p.likesMen, p.hair, p.build, p.hobby, p.dream, p.dreamDay, p.skill);
   all(ar, p.food, p.rest, p.social, p.joy, p.faith, p.mood, p.health, p.illness, p.injury, p.pregnantUntil, p.unbornFather, p.business, p.shiftStart, p.shiftEnd, p.jobDay, p.joblessDays, p.unhappyDays, p.homelessDays, p.earnedToday, p.jailUntilDay, p.wantedFor);
   all(ar, p.act, p.from, p.departT, p.arriveT, p.endT, p.settledT, p.lastWorshipDay, p.lastShopDay, p.lastTavernDay, p.rels, p.memories, p.diary, p.life);
 }
@@ -44,6 +44,13 @@ template <class A> void fields(A& ar, Road& r) { all(ar, r.a, r.b, r.cells, r.km
 template <class A> void fields(A& ar, Lot& l) { all(ar, l.town, l.business, l.good, l.qty); }
 template <class A> void fields(A& ar, Journey& j) { all(ar, j.id, j.errand, j.stage, j.from, j.to, j.via, j.party, j.there, j.host, j.departT, j.arriveT, j.leaveT, j.cargo); }
 template <class A> void fields(A& ar, Tie& t) { all(ar, t.a, t.b); }
+
+template <class A> void fields(A& ar, Figure& f) { all(ar, f.id, f.given, f.house, f.female, f.born, f.died, f.mother, f.father, f.spouse, f.home, f.heart, f.epithet, f.ruledFrom, f.ruledTo); }
+template <class A> void fields(A& ar, House& h) { all(ar, h.name, h.seat, h.since, h.gone, h.founder, h.standing, h.ruled); }
+template <class A> void fields(A& ar, OldPlace& p) { all(ar, p.name, p.kind, p.living, p.x, p.y, p.founded, p.lost, p.hero, p.square); }
+template <class A> void fields(A& ar, Past& e) { all(ar, e.id, e.kind, e.year, e.place, e.who, e.foe, e.house, e.rival, e.mark, e.cause, e.number, e.shade, e.weight, e.text, e.town, e.soul); }
+template <class A> void fields(A& ar, Mark& m) { all(ar, m.kind, m.name, m.x, m.y, m.event); }
+template <class A> void fields(A& ar, History& h) { all(ar, h.from, h.to, h.region, h.places, h.houses, h.figures, h.events, h.marks, h.roads, h.grudges); }
 
 template <class T> struct IsList : std::false_type {};
 template <class T> struct IsList<std::vector<T>> : std::true_type {};
@@ -91,6 +98,8 @@ template <class A> void Region::serialize(A& ar) {
   uint32_t n = static_cast<uint32_t>(moved_.size()); io(ar, n);
   if constexpr (A::reading) { if (!ar.ok || n > ar.in.size() - ar.at) { ar.ok = false; return; } moved_.resize(n); }
   for (Moved& m : moved_) all(ar, m.soul, m.town);
+  if constexpr (A::reading) history_ = std::make_unique<History>();
+  if (history_) all(ar, *history_, chronicled_);
 }
 
 std::vector<uint8_t> Region::save() const {
@@ -107,7 +116,8 @@ bool Region::load(const std::vector<uint8_t>& bytes) {
   if (!r.ok || m != kMagic + 1 || v != kVersion || n == 0 || n > 200) return false;
   Region t; t.serialize(r); if (!r.ok || t.sites_.size() != n || t.flow_.size() != static_cast<size_t>(n) * n * static_cast<size_t>(kGoods) || t.map_.land.size() != static_cast<size_t>(t.map_.n) * static_cast<size_t>(t.map_.n) || t.player_ >= static_cast<int>(n)) return false;
   for (uint32_t i = 0; i < n; ++i) { std::vector<uint8_t> b; io(r, b); t.towns_.push_back(std::make_unique<Town>()); if (!r.ok || !t.towns_.back()->load(b)) return false; }
-  if (r.at != bytes.size()) return false;
+  if (r.at != bytes.size() || !t.historySound()) return false;
+  for (auto& w : t.towns_) w->past_ = t.history_.get();
   *this = std::move(t); return true;
 }
 
