@@ -9,8 +9,10 @@
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonSky.h"
 #include "HorizonTownSubsystem.h"
@@ -42,17 +44,36 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 		AHorizonWalker* Me = World->SpawnActor<AHorizonWalker>(Feet + FVector(0, 0, 95), Facing);
 		if (TestNotNull(TEXT("The player appears"), Me) && TestNotNull(TEXT("The controller appears"), Mind))
 		{
-			Mind->Possess(Me);
-			Mind->SetControlRotation(Facing);
 			const float Half = Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 			Wait(1.f);
 			TestTrue(FString::Printf(TEXT("The player stands on the street (feet at %.1f)"), Me->GetActorLocation().Z - Half), FMath::Abs(Me->GetActorLocation().Z - Half - Feet.Z) < 8.f);
 
 			const FVector Ahead = Facing.Vector();
+			const UCharacterMovementComponent* Legs = Me->GetCharacterMovement();
+			auto Report = [&](const TCHAR* When)
+			{
+				TArray<FOverlapResult> Touching;
+				FCollisionQueryParams NotMe;
+				NotMe.AddIgnoredActor(Me);
+				World->OverlapMultiByProfile(Touching, Me->GetActorLocation(), FQuat::Identity, TEXT("Pawn"), FCollisionShape::MakeCapsule(30.f, 90.f), NotMe);
+				FString Names;
+				for (const FOverlapResult& Touch : Touching) { if (Touch.bBlockingHit) { Names += GetNameSafe(Touch.GetComponent()) + TEXT(" "); } }
+				AddInfo(FString::Printf(TEXT("%s: at %s, %s, floor %s, speed %.0f, local %d, input off %d, inside [%s]"), When, *Me->GetActorLocation().ToCompactString(), *Legs->GetMovementName(),
+					*GetNameSafe(Legs->CurrentFloor.HitResult.GetComponent()), Me->GetVelocity().Size(), Me->IsLocallyControlled(), Me->IsMoveInputIgnored(), *Names));
+			};
+			Report(TEXT("Before walking"));
 			Pass(3.f, [&] { Me->AddMovementInput(Ahead, 1.f); });
+			Report(TEXT("After walking"));
 			const double Went = (Me->GetActorLocation() - Feet) | Ahead;
 			TestTrue(FString::Printf(TEXT("The player walks in through the tavern door (3.0 m away, went %.1f m)"), Went / 100.0), Went > 380.0);
 			TestTrue(TEXT("The tavern floor holds"), FMath::Abs(Me->GetActorLocation().Z - Half) < 8.f);
+
+			Mind->Possess(Me);
+			Mind->SetControlRotation(Facing);
+			const FVector Turned = Me->GetActorLocation();
+			Pass(0.5f, [&] { Me->AddMovementInput(-Ahead, 1.f); });
+			Report(TEXT("With a controller"));
+			TestTrue(TEXT("The player also walks with a controller"), FVector::Dist2D(Me->GetActorLocation(), Turned) > 40.0);
 
 			// Stand in front of a loose crate, wherever there is room.
 			bool bLifted = false;

@@ -110,7 +110,7 @@ void AHorizonWalker::Use()
 {
 	if (IsHolding()) { Hands->ReleaseComponent(); return; }
 
-	const FVector From = Eyes->GetComponentLocation(), Ahead = Eyes->GetForwardVector();
+	const FVector From = Eyes->GetComponentLocation(), Ahead = GetViewRotation().Vector();
 	FHitResult Hit;
 	FCollisionQueryParams Query;
 	Query.AddIgnoredActor(this);
@@ -136,7 +136,7 @@ void AHorizonWalker::Throw()
 	UPrimitiveComponent* Held = Hands->GetGrabbedComponent();
 	if (!Held) { return; }
 	Hands->ReleaseComponent();
-	Held->AddImpulse(Eyes->GetForwardVector() * 20000.f);  // heavier things fly less far
+	Held->AddImpulse(GetViewRotation().Vector() * 20000.f);  // heavier things fly less far
 }
 
 void AHorizonWalker::Ask(EHorizonTopic Topic)
@@ -152,7 +152,7 @@ void AHorizonWalker::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	if (IsHolding())
 	{
-		Hands->SetTargetLocationAndRotation(Eyes->GetComponentLocation() + Eyes->GetForwardVector() * HoldAt, FRotator(0, Eyes->GetComponentRotation().Yaw, 0));
+		Hands->SetTargetLocationAndRotation(Eyes->GetComponentLocation() + GetViewRotation().Vector() * HoldAt, FRotator(0, GetViewRotation().Yaw, 0));
 	}
 	HeardFor -= DeltaTime;
 	if (HeardFor <= 0.f) { Heard.Reset(); }
@@ -161,7 +161,7 @@ void AHorizonWalker::Tick(float DeltaTime)
 	if (const UHorizonTownSubsystem* Town = Sim())
 	{
 		const FVector From = Eyes->GetComponentLocation();
-		const int32 Id = Town->FindResident(From, Eyes->GetForwardVector(), 350.f);
+		const int32 Id = Town->FindResident(From, GetViewRotation().Vector(), 350.f);
 		if (Id >= 0)
 		{
 			// Not through walls.
