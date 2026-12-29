@@ -10,7 +10,7 @@ namespace
 {
 FString ToF(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); }
 bool IsPerson(const hz::Town& T, int32 Id) { return Id >= 0 && Id < static_cast<int32>(T.people().size()); }
-FVector ToUnreal(const hz::PersonView& V) { return FVector(V.pos.x * 100.0, V.pos.y * 100.0, V.floor * static_cast<double>(UHorizonTownSubsystem::FloorHeight)); }
+FVector ToUnreal(const hz::PersonView& V) { return FVector(V.pos.x * 100.0, V.pos.y * 100.0, V.indoors ? V.floor * static_cast<double>(UHorizonTownSubsystem::FloorHeight) : -static_cast<double>(UHorizonTownSubsystem::StreetDrop)); }
 }
 
 UHorizonTownSubsystem::UHorizonTownSubsystem() = default;
@@ -30,7 +30,77 @@ void UHorizonTownSubsystem::CreateTown(int64 Seed, bool bPeopleAge)
 bool UHorizonTownSubsystem::HasTown() const { return Town.IsValid(); }
 FString UHorizonTownSubsystem::GetTownName() const { return Town ? ToF(Town->name()) : FString(); }
 float UHorizonTownSubsystem::GetHour() const { return Town ? static_cast<float>((static_cast<double>(Town->now() % hz::kDay) + Fraction) / 60.0) : 0.f; }
+FHorizonWeather UHorizonTownSubsystem::GetWeather() const
+{
+	FHorizonWeather Out;
+	if (!Town) { return Out; }
+	const hz::Weather& W = Town->weather();
+	Out.Rain = FMath::Clamp(W.rain, 0.f, 1.f);
+	Out.Cloud = FMath::Clamp(W.cloud, 0.f, 1.f);
+	Out.Wind = FMath::Clamp(W.wind, 0.f, 1.f);
+	Out.bSnow = W.snow;
+	return Out;
+}
+
+bool UHorizonTownSubsystem::GetStart(FVector& OutFeet, FRotator& OutFacing) const
+{
+	if (!Town) { return false; }
+	for (const hz::Place& Pl : Town->places())
+	{
+		if (Pl.kind != hz::PlaceKind::Tavern) { continue; }
+		for (const hz::Door& D : Pl.doors)
+		{
+			if (D.b != -1) { continue; }
+			const FVector Outward = Pl.facing == 0 ? FVector(0, 1, 0) : Pl.facing == 1 ? FVector(-1, 0, 0) : Pl.facing == 2 ? FVector(0, -1, 0) : FVector(1, 0, 0);
+			OutFeet = FVector(D.x * 100.0, D.y * 100.0, -StreetDrop) + Outward * 300.0;
+			OutFacing = (-Outward).Rotation();
+			return true;
+		}
+	}
+	return false;
+}
+
+int32 UHorizonTownSubsystem::FindResident(const FVector& Eye, const FVector& Direction, float Range) const
+{
+	TArray<int32> Ids;
+	TArray<FVector> Where;
+	GetResidentLocations(Ids, Where);
+	int32 Best = -1;
+	double BestDot = 0.9;  // about 25 degrees off centre
+	for (int32 I = 0; I < Ids.Num(); ++I)
+	{
+		const FVector To = Where[I] + FVector(0, 0, 140) - Eye;
+		const double Dot = To.GetSafeNormal() | Direction;
+		if (To.Size() < Range && Dot > BestDot) { BestDot = Dot; Best = Ids[I]; }
+	}
+	return Best;
+}
+
+bool UHorizonTownSubsystem::FindStairs(const FVector& Feet, bool bUp, FVector& OutFeet) const
+{
+	if (!Town) { return false; }
+	const int32 Floor = FMath::RoundToInt32(Feet.Z / FloorHeight);
+	bool bFound = false;
+	for (const hz::Place& Pl : Town->places())
+	{
+		for (const hz::Stair& S : Pl.stairs)
+		{
+			const bool bFromBelow = S.lowerFloor == Floor, bFromAbove = S.lowerFloor + 1 == Floor;
+			if (!(bFromBelow || bFromAbove) || FVector2D::Distance(FVector2D(Feet.X, Feet.Y), FVector2D(S.x * 100.0, S.y * 100.0)) > 160.0) { continue; }
+			if (bFound && bFromBelow != bUp) { continue; }
+			OutFeet = FVector(S.x * 100.0, S.y * 100.0, (bFromBelow ? S.lowerFloor + 1 : S.lowerFloor) * static_cast<double>(FloorHeight));
+			bFound = true;
+		}
+	}
+	return bFound;
+}
+
 void UHorizonTownSubsystem::SkipDays(int32 Days) { if (Town && Days > 0) { Town->advance(Days * hz::kDay); } }
+void UHorizonTownSubsystem::SkipToHour(float Hour)
+{
+	if (Town) { Town->advance(hz::minutesUntil(static_cast<int>(Town->now() % hz::kDay), FMath::RoundToInt32(Hour * 60.f) % hz::kDay)); }
+}
+
 int32 UHorizonTownSubsystem::GetResidentCount() const { return Town ? static_cast<int32>(Town->people().size()) : 0; }
 
 FHorizonResident UHorizonTownSubsystem::GetResident(int32 Id) const

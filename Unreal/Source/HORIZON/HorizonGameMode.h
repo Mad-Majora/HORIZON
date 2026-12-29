@@ -5,8 +5,8 @@
 #include "HorizonGameMode.generated.h"
 
 /**
- * Lets the project start from an empty level: it adds a sun, a sky and the town,
- * and puts the player in the air above it. Real levels will replace this.
+ * Lets the project start from an empty level: it adds the sky and the town,
+ * and stands the player outside the tavern. Real levels will replace this.
  */
 UCLASS()
 class HORIZON_API AHorizonGameMode : public AGameModeBase
@@ -14,6 +14,7 @@ class HORIZON_API AHorizonGameMode : public AGameModeBase
 	GENERATED_BODY()
 
 public:
+	AHorizonGameMode();
 	virtual void StartPlay() override;
 	virtual void RestartPlayer(AController* NewPlayer) override;
 };

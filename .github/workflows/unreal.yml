@@ -2,11 +2,14 @@ name: Unreal
 # Compiles the project with the real engine and runs its tests without a window.
 # Needs a repository secret named UNREAL_TOKEN: a GitHub "classic" token with
 # only read:packages, from an account that has joined the EpicGames organization.
+# Runs on pull requests only, because each build uses about 16 free minutes.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ["Unreal/**", "Simulation/include/**", "Simulation/src/**", ".github/workflows/unreal.yml"]
+    inputs:
+      photos:
+        description: Take pictures of the town instead of running the tests (slow, there is no graphics card)
+        type: boolean
+        default: false
   pull_request:
     paths: ["Unreal/**", "Simulation/include/**", "Simulation/src/**", ".github/workflows/unreal.yml"]
 permissions:
@@ -20,7 +23,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: ${{ inputs.photos && 150 || 90 }}
     steps:
       - name: Check for the engine token
         id: token
@@ -55,8 +58,25 @@ jobs:
           sudo Unreal/Tools/in-engine.sh "$ROOT" build
           df -h / "$ROOT"
       - name: Run the tests
-        if: steps.token.outputs.ready
+        if: steps.token.outputs.ready && !inputs.photos
         run: sudo Unreal/Tools/in-engine.sh "$ROOT" test
+      - name: Restore compiled shaders
+        if: steps.token.outputs.ready && inputs.photos
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/shaders
+          key: shaders-${{ github.run_id }}
+          restore-keys: shaders-
+      - name: Take pictures
+        if: steps.token.outputs.ready && inputs.photos
+        timeout-minutes: 110
+        run: sudo Unreal/Tools/photos.sh "$ROOT" /tmp/shaders
+      - name: Keep compiled shaders
+        if: always() && steps.token.outputs.ready && inputs.photos
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/shaders
+          key: shaders-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
         if: always() && steps.token.outputs.ready
         with:
@@ -64,4 +84,5 @@ jobs:
           path: |
             Unreal/Saved/Logs
             Unreal/Saved/TestReport
+            Unreal/Saved/Photos
           if-no-files-found: ignore
