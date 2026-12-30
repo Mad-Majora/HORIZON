@@ -94,6 +94,7 @@ void AHorizonFire::Tick(float DeltaTime)
 		return FTransform(FRotationMatrix::MakeFromZX(Towards, FVector(-Towards.Y, Towards.X, 0)).ToQuat(), At, FVector(Wide, Tall, 1.0));
 	};
 	int32 Burning = 0;
+	const FVector Origin = Sim->GetTownOrigin(Sim->GetTownIndex());
 	for (const hz::Place& Pl : Town->places())
 	{
 		if (Pl.fire <= 0.f || Pl.outdoor || !Pl.built || Burning >= MostBurning) { continue; }
@@ -101,12 +102,12 @@ void AHorizonFire::Tick(float DeltaTime)
 		for (const hz::Room& R : Pl.rooms)
 		{
 			if (R.floor != Pl.floors - 1) { continue; }
-			Plan += FVector2D(R.x, R.y) * 100.0;
-			Plan += FVector2D(R.x + R.w, R.y + R.h) * 100.0;
+			Plan += FVector2D(Origin) + FVector2D(R.x, R.y) * 100.0;
+			Plan += FVector2D(Origin) + FVector2D(R.x + R.w, R.y + R.h) * 100.0;
 		}
 		if (!Plan.bIsValid) { continue; }
 		const FVector2D Size = Plan.GetSize();
-		const double Eaves = Pl.floors * static_cast<double>(UHorizonTownSubsystem::FloorHeight);
+		const double Eaves = Origin.Z + Pl.floors * static_cast<double>(UHorizonTownSubsystem::FloorHeight);
 		const double Strength = Pl.fire;
 
 		// Every flame repeats a short life at its own spot: it swells, licks upwards, leans with the wind and shrinks.
@@ -128,7 +129,7 @@ void AHorizonFire::Tick(float DeltaTime)
 				// Out of the walls, at window height on some floor.
 				const int32 Side = Dice.RandRange(0, 3), Floor = Dice.RandRange(0, Pl.floors - 1);
 				At = Side < 2 ? FVector(Plan.Min.X + U * Size.X, Side == 0 ? Plan.Min.Y - 20 : Plan.Max.Y + 20, 0) : FVector(Side == 2 ? Plan.Min.X - 20 : Plan.Max.X + 20, Plan.Min.Y + U * Size.Y, 0);
-				At.Z = Floor * 300.0 + 150.0;
+				At.Z = Origin.Z + Floor * 300.0 + 150.0;
 			}
 			else
 			{

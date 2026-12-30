@@ -9,6 +9,7 @@
 #include "HorizonCloth.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "HorizonShapes.h"
 #include "HorizonTownSubsystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -34,12 +35,10 @@ AHorizonTownPreview::AHorizonTownPreview()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeAsset(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderAsset(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeAsset(TEXT("/Engine/BasicShapes/Cone.Cone"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereAsset(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> PaintAsset(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	Cube = CubeAsset.Object;
 	Cylinder = CylinderAsset.Object;
-	Cone = ConeAsset.Object;
 	Sphere = SphereAsset.Object;
 	Paint = PaintAsset.Object;
 }
@@ -54,6 +53,9 @@ void AHorizonTownPreview::BeginPlay()
 	ClothPaint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_Cloth.M_Cloth"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!ClothPaint) { ClothPaint = Paint; }
 	if (!Sim->HasTown()) { Sim->CreateTown(Seed, bPeopleAge); }
+	if (TownIndex < 0) { TownIndex = Sim->GetHomeIndex(); }
+	// Everything below is placed from the corner of this settlement's map.
+	SetActorLocation(Sim->GetTownOrigin(TownIndex));
 	for (int32 I = 0; I < LightCount; ++I)
 	{
 		UPointLightComponent* Light = NewObject<UPointLightComponent>(this);
@@ -68,8 +70,21 @@ void AHorizonTownPreview::BeginPlay()
 		Light->RegisterComponent();
 		Lights.Add(Light);
 	}
-	BuildGround(*Sim);
+	BuildGround();
 	BuildTown();
+}
+
+void AHorizonTownPreview::EndPlay(const EEndPlayReason::Type Reason)
+{
+	for (AActor* Prop : Props) { if (IsValid(Prop)) { Prop->Destroy(); } }
+	Props.Reset();
+	Super::EndPlay(Reason);
+}
+
+const hz::Town* AHorizonTownPreview::GetTown() const
+{
+	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
+	return Sim ? Sim->GetTown(TownIndex) : nullptr;
 }
 
 UMaterialInstanceDynamic* AHorizonTownPreview::Mix(UObject* Owner, UMaterialInterface* Base, const FLinearColor& Color, EFinish Finish)
@@ -113,7 +128,7 @@ void AHorizonTownPreview::AddBox(UInstancedStaticMeshComponent* To, double X, do
 
 void AHorizonTownPreview::AddProp(UStaticMesh* Mesh, const FVector& Metres, const FVector& Size, const FLinearColor& Color, float Kilograms, bool bOutside)
 {
-	const FTransform Where(FRotator::ZeroRotator, (Metres + FVector(0, 0, Size.Z / 2 + 0.01)) * 100.0, Size);
+	const FTransform Where(FRotator::ZeroRotator, GetActorLocation() + (Metres + FVector(0, 0, Size.Z / 2 + 0.01)) * 100.0, Size);
 	AStaticMeshActor* Prop = GetWorld()->SpawnActorDeferred<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Where, this);
 	if (!Prop) { return; }
 	UStaticMeshComponent* Body = Prop->GetStaticMeshComponent();
@@ -130,9 +145,9 @@ void AHorizonTownPreview::AddProp(UStaticMesh* Mesh, const FVector& Metres, cons
 	Props.Add(Prop);
 }
 
-void AHorizonTownPreview::BuildGround(const UHorizonTownSubsystem& Sim)
+void AHorizonTownPreview::BuildGround()
 {
-	const hz::Town* Town = Sim.GetTown();
+	const hz::Town* Town = GetTown();
 	if (!Town) { return; }
 	const hz::TownMap& Map = Town->map();
 	UInstancedStaticMeshComponent* Grass = Part(TEXT("Grass"), Cube, FLinearColor(0.08f, 0.17f, 0.04f));
@@ -142,9 +157,13 @@ void AHorizonTownPreview::BuildGround(const UHorizonTownSubsystem& Sim)
 	UInstancedStaticMeshComponent* Bed = Part(TEXT("Riverbed"), Cube, FLinearColor(0.1f, 0.08f, 0.05f));
 	UInstancedStaticMeshComponent* Water = Part(TEXT("Water"), Cube, FLinearColor(0.02f, 0.05f, 0.06f), false, EFinish::Water);
 	UInstancedStaticMeshComponent* Stone = Part(TEXT("Stone"), Cube, FLinearColor(0.23f, 0.23f, 0.24f));
-	UInstancedStaticMeshComponent* Trunk = Part(TEXT("Trunks"), Cylinder, FLinearColor(0.12f, 0.07f, 0.03f), true, EFinish::Swaying);
-	UInstancedStaticMeshComponent* Leaves = Part(TEXT("Leaves"), Cone, FLinearColor(0.03f, 0.11f, 0.03f), false, EFinish::Swaying);
-	UInstancedStaticMeshComponent* Rock = Part(TEXT("Rocks"), Sphere, FLinearColor(0.2f, 0.2f, 0.2f));
+	UInstancedStaticMeshComponent* Trees[2];
+	for (int32 K = 0; K < 2; ++K)
+	{
+		Trees[K] = Part(K == 0 ? TEXT("Broadleaves") : TEXT("Firs"), HorizonShapes::Tree(this, K == 1, true), FLinearColor(0.1f, 0.065f, 0.035f), true, EFinish::Swaying);
+		Trees[K]->SetMaterial(1, Mix(this, Paint, K == 0 ? FLinearColor(0.055f, 0.13f, 0.025f) : FLinearColor(0.022f, 0.07f, 0.03f), EFinish::Swaying));
+	}
+	UInstancedStaticMeshComponent* Rock = Part(TEXT("Rocks"), HorizonShapes::Boulder(this), FLinearColor(0.2f, 0.19f, 0.18f));
 
 	auto Surface = [&](hz::Tile T) -> UInstancedStaticMeshComponent*
 	{
@@ -158,16 +177,6 @@ void AHorizonTownPreview::BuildGround(const UHorizonTownSubsystem& Sim)
 		}
 	};
 	const double Side = hz::kTile;
-	// Open country beyond the edge of the map, so that the land reaches the horizon.
-	UInstancedStaticMeshComponent* Country = Part(TEXT("Country"), Cube, FLinearColor(0.08f, 0.17f, 0.04f));
-	Country->SetCastShadow(false);
-	Country->SetAffectDistanceFieldLighting(false);
-	Country->SetAffectDynamicIndirectLighting(false);
-	const double Far = 3000.0, Wide = Map.w * Side, Deep = Map.h * Side;
-	AddBox(Country, -Far, -Far, Street - 0.45, Wide + 2 * Far, Far, 0.4);
-	AddBox(Country, -Far, Deep, Street - 0.45, Wide + 2 * Far, Far, 0.4);
-	AddBox(Country, -Far, 0, Street - 0.45, Far, Deep, 0.4);
-	AddBox(Country, Wide, 0, Street - 0.45, Far, Deep, 0.4);
 	for (int32 Y = 0; Y < Map.h; ++Y)
 	{
 		for (int32 X = 0; X < Map.w;)
@@ -193,15 +202,14 @@ void AHorizonTownPreview::BuildGround(const UHorizonTownSubsystem& Sim)
 			{
 			case hz::Tile::Tree:
 			{
-				const double H = Dice.FRandRange(6.f, 12.f), R = H * 0.42;
-				Trunk->AddInstance(FTransform(FRotator::ZeroRotator, FVector(Cx, Cy, Street + H * 0.2) * 100.0, FVector(0.4, 0.4, H * 0.4)));
-				Leaves->AddInstance(FTransform(FRotator(0, Dice.FRandRange(0.f, 360.f), 0), FVector(Cx, Cy, Street + H * 0.62) * 100.0, FVector(R, R, H * 0.76)));
+				const double H = Dice.FRandRange(0.6f, 1.2f);
+				Trees[Dice.FRand() < 0.3f ? 1 : 0]->AddInstance(FTransform(FRotator(0, Dice.FRandRange(0.f, 360.f), 0), FVector(Cx, Cy, Street) * 100.0, FVector(H)));
 				break;
 			}
 			case hz::Tile::Rock:
 			{
 				const double R = Dice.FRandRange(0.8f, 2.2f);
-				Rock->AddInstance(FTransform(FRotator(0, Dice.FRandRange(0.f, 360.f), 0), FVector(Cx, Cy, Street + R * 0.2) * 100.0, FVector(R, R * 0.8, R * 0.7)));
+				Rock->AddInstance(FTransform(FRotator(0, Dice.FRandRange(0.f, 360.f), 0), FVector(Cx, Cy, Street) * 100.0, FVector(R)));
 				break;
 			}
 			case hz::Tile::Grave: AddBox(Stone, Cx - 0.3, Cy - 0.06, Street, 0.6, 0.12, 0.9); break;
@@ -214,8 +222,7 @@ void AHorizonTownPreview::BuildGround(const UHorizonTownSubsystem& Sim)
 
 void AHorizonTownPreview::BuildTown()
 {
-	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
-	const hz::Town* Town = Sim ? Sim->GetTown() : nullptr;
+	const hz::Town* Town = GetTown();
 	if (!Town) { return; }
 	UInstancedStaticMeshComponent* Walls = Part(TEXT("Walls"), Cube, FLinearColor(0.42f, 0.37f, 0.29f));
 	UInstancedStaticMeshComponent* Floors = Part(TEXT("Floors"), Cube, FLinearColor(0.17f, 0.1f, 0.05f), true, EFinish::Sheltered);
@@ -341,7 +348,7 @@ void AHorizonTownPreview::BuildTown()
 			case hz::FurnKind::Hearth:
 			case hz::FurnKind::Oven:
 				AddBox(Hearths, F.x, F.y, Z, F.w, F.h, 0.5);
-				Flames.Add({ FVector(F.x + F.w / 2, F.y + F.h / 2, Z + 0.8) * 100.0, false });
+				Flames.Add({ GetActorLocation() + FVector(F.x + F.w / 2, F.y + F.h / 2, Z + 0.8) * 100.0, false });
 				break;
 			case hz::FurnKind::Shelf: AddBox(Furniture, F.x, F.y, Z, F.w, F.h, 1.8); break;
 			case hz::FurnKind::Bed:
@@ -362,7 +369,7 @@ void AHorizonTownPreview::BuildTown()
 			const FVector Out = Pl.facing == 0 ? FVector(0, 1, 0) : Pl.facing == 1 ? FVector(-1, 0, 0) : Pl.facing == 2 ? FVector(0, -1, 0) : FVector(1, 0, 0);
 			const FVector Along(Out.Y, Out.X, 0);
 			const FVector At(D.x, D.y, 0);
-			Flames.Add({ (At + Out * 0.4 + Along * 0.9 + FVector(0, 0, 2.3)) * 100.0, true });
+			Flames.Add({ GetActorLocation() + (At + Out * 0.4 + Along * 0.9 + FVector(0, 0, 2.3)) * 100.0, true });
 			if (Pl.business != hz::None)
 			{
 				AddProp(Cube, At + Out * 0.6 - Along * 1.3 + FVector(0, 0, Street), FVector(0.55), Wood, 12.f, true);
@@ -472,7 +479,7 @@ int32 AHorizonTownPreview::GetLitCount() const
 // A roof falls in once a fire has half ruined the building, and is back when it has been repaired.
 void AHorizonTownPreview::UpdateRoofs()
 {
-	const hz::Town* Town = GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetTown();
+	const hz::Town* Town = GetTown();
 	const TObjectPtr<UInstancedStaticMeshComponent>* Roofs = Parts.Find(TEXT("Roofs"));
 	if (!Town || !Roofs) { return; }
 	for (FRoof& Half : RoofHalves)
@@ -533,8 +540,9 @@ void AHorizonTownPreview::Tick(float DeltaTime)
 
 	TArray<int32> Ids;
 	TArray<FVector> Where;
-	Sim->GetResidentLocations(Ids, Where);
+	Sim->GetResidentLocations(Ids, Where, TownIndex);
 	UpdateWeather(DeltaTime, Where);
+	for (FVector& P : Where) { P -= GetActorLocation(); }
 	auto Draw = [](UInstancedStaticMeshComponent* To, const TArray<FVector>& At, double Height, const FVector& Size)
 	{
 		TArray<FTransform> Transforms;

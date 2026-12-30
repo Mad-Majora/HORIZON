@@ -5,13 +5,16 @@
 #include "Templates/UniquePtr.h"
 #include "HorizonTownSubsystem.generated.h"
 
-namespace hz { class Town; }
+namespace hz { class Town; class Region; class Country; }
 
 UENUM(BlueprintType)
 enum class EHorizonTopic : uint8 { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell };
 
 UENUM(BlueprintType)
 enum class EHorizonDeed : uint8 { Chat, Compliment, Joke, Insult, Gift, Flirt, HelpWork, Threaten, Fight, Rumour, Steal, AskWork, Apologise };
+
+UENUM(BlueprintType)
+enum class EHorizonStance : uint8 { Fight, Run, Hide, Feed };
 
 /** Where one person is and what they are doing, ready to drive a character. */
 USTRUCT(BlueprintType)
@@ -27,7 +30,7 @@ struct HORIZONWORLD_API FHorizonResident
 	UPROPERTY(BlueprintReadOnly, Category = "Horizon") FString Reason;
 	UPROPERTY(BlueprintReadOnly, Category = "Horizon") FString Personality;
 	UPROPERTY(BlueprintReadOnly, Category = "Horizon") float Mood = 0.f;
-	/** Feet position relative to the town origin, in centimetres. */
+	/** Feet position in the world, in centimetres. */
 	UPROPERTY(BlueprintReadOnly, Category = "Horizon") FVector Location = FVector::ZeroVector;
 	UPROPERTY(BlueprintReadOnly, Category = "Horizon") bool bWalking = false;
 	UPROPERTY(BlueprintReadOnly, Category = "Horizon") bool bAsleep = false;
@@ -48,7 +51,11 @@ struct HORIZONWORLD_API FHorizonWeather
 	UPROPERTY(BlueprintReadOnly, Category = "Horizon") float Temperature = 12.f;
 };
 
-/** Owns the simulated town for this world and keeps its clock running. */
+/**
+ * Owns the simulated country for this world, with all its settlements, and keeps its clock running.
+ * The town the player starts in has the corner of its map at the world's origin and its ground floors at height zero.
+ * "The town" in the functions below is the settlement nearest the player.
+ */
 UCLASS(Config = Game)
 class HORIZONWORLD_API UHorizonTownSubsystem : public UTickableWorldSubsystem
 {
@@ -65,6 +72,8 @@ public:
 	 * Speeding it up during play also makes people move faster.
 	 */
 	UPROPERTY(BlueprintReadWrite, Category = "Horizon") float MinutesPerSecond = 0.2f;
+	/** How large the country is drawn. The simulation thinks of one square of its map as 300 metres. */
+	UPROPERTY(Config, BlueprintReadOnly, Category = "Horizon") float MetresPerCell = 100.f;
 	static constexpr int64 DefaultSeed = 7;
 	/** How fast townspeople walk, in centimetres per real second. */
 	static constexpr float WalkSpeed = 140.f;
@@ -72,6 +81,21 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Horizon") void CreateTown(int64 Seed, bool bPeopleAge = true);
 	UFUNCTION(BlueprintPure, Category = "Horizon") bool HasTown() const;
 	UFUNCTION(BlueprintPure, Category = "Horizon") FString GetTownName() const;
+	/** Where the player is, in a few words. */
+	UFUNCTION(BlueprintPure, Category = "Horizon") FString GetWhereabouts() const;
+	UFUNCTION(BlueprintPure, Category = "Horizon") int32 GetTownCount() const;
+	/** The settlement nearest the player, and the one they started in. */
+	UFUNCTION(BlueprintPure, Category = "Horizon") int32 GetTownIndex() const { return Here; }
+	UFUNCTION(BlueprintPure, Category = "Horizon") int32 GetHomeIndex() const { return Home; }
+	/** The corner of a settlement's map, at the height of its ground floors. */
+	UFUNCTION(BlueprintPure, Category = "Horizon") FVector GetTownOrigin(int32 Index) const;
+	/** Centimetres from the edge of the nearest settlement, below zero inside it. */
+	UFUNCTION(BlueprintPure, Category = "Horizon") float GetDistanceToTown(const FVector& At) const;
+	/** The height of the land here, and of the water, which is far below the land where there is none. */
+	UFUNCTION(BlueprintPure, Category = "Horizon") float GetLandHeight(const FVector& At) const;
+	UFUNCTION(BlueprintPure, Category = "Horizon") float GetWaterHeight(const FVector& At) const;
+	/** Keeps a spot within the country. */
+	FVector KeepInside(const FVector& At) const;
 	/** 0 to 24. Drive the sun from this. */
 	UFUNCTION(BlueprintPure, Category = "Horizon") float GetHour() const;
 	UFUNCTION(BlueprintPure, Category = "Horizon") FHorizonWeather GetWeather() const;
@@ -86,7 +110,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Horizon") void StopForcingWeather() { Forced.Reset(); }
 	/** A spot in the street facing the tavern's front door, on the ground. */
 	bool GetStart(FVector& OutFeet, FRotator& OutFacing) const;
-	/** Tells the town where the player stands, so that deeds are seen by whoever is there. Takes no simulated time. */
+	/** Tells the simulation where the player stands, so that deeds are seen by whoever is there. Takes no simulated time. */
 	void PlacePlayer(const FVector& Feet);
 	/** The name of that place. */
 	FString GetPlayerPlace() const;
@@ -103,10 +127,15 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Horizon") int32 GetResidentCount() const;
 	UFUNCTION(BlueprintPure, Category = "Horizon") FHorizonResident GetResident(int32 Id) const;
-	/** Positions only, for everyone alive and in town. Cheap enough to call every frame. */
-	void GetResidentLocations(TArray<int32>& OutIds, TArray<FVector>& OutLocations) const;
+	/** Positions only, for everyone alive and in this town, or in the one nearest the player. Cheap enough to call every frame. */
+	void GetResidentLocations(TArray<int32>& OutIds, TArray<FVector>& OutLocations, int32 Index = -1) const;
 
 	UFUNCTION(BlueprintCallable, Category = "Horizon") FString Talk(int32 Id, EHorizonTopic Topic, int32 About = -1);
+	/** What stands in the player's way out in the country, or empty. */
+	UFUNCTION(BlueprintPure, Category = "Horizon") FString GetThreat() const;
+	UFUNCTION(BlueprintCallable, Category = "Horizon") FString FaceThreat(EHorizonStance Stance);
+	/** Something the player should be told, once. */
+	FString TakeNotice() { return MoveTemp(Notice); }
 	UFUNCTION(BlueprintCallable, Category = "Horizon") FString DoDeed(EHorizonDeed Deed, int32 Target, int32 About = -1, int32 Coins = 0);
 	/** Newest first. */
 	UFUNCTION(BlueprintPure, Category = "Horizon") TArray<FString> GetChronicle(int32 Max = 20) const;
@@ -114,7 +143,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Horizon") void SaveTown(TArray<uint8>& OutBytes) const;
 	UFUNCTION(BlueprintCallable, Category = "Horizon") bool LoadTown(const TArray<uint8>& Bytes);
 
-	const hz::Town* GetTown() const { return Town.Get(); }
+	/** The one nearest the player unless told otherwise. */
+	const hz::Town* GetTown(int32 Index = -1) const;
+	const hz::Region* GetRegion() const { return Region.Get(); }
+	const hz::Country* GetCountry() const { return Country.Get(); }
+	/** Simulated minutes, with the part of a minute. */
+	double GetMinutes() const;
 
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Tick(float DeltaTime) override;
@@ -125,13 +159,19 @@ public:
 	static constexpr float StreetDrop = 15.f;
 
 private:
-	TUniquePtr<hz::Town> Town;
+	TUniquePtr<hz::Region> Region;
+	TUniquePtr<hz::Country> Country;
+	int32 Home = 0, Here = 0;
 	double Fraction = 0.0;
 	int32 PlayerPlace = -1;
+	FString Notice;
 	TOptional<FHorizonWeather> Forced;
 	float GroundWet = 0.f, SnowCover = 0.f;
 
 	void SettleGround();
+	void LayOut();
+	hz::Town* Local() const;
+	FVector ToLocal(const FVector& At) const { return At - GetTownOrigin(Here); }
 	/** Metres walked per simulated minute, so that people look natural at this day length. */
 	float WalkPace() const;
 	void WeatherGround(float Hours);

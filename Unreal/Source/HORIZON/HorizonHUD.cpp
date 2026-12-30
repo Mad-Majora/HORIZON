@@ -27,7 +27,7 @@ void AHorizonHUD::DrawHUD()
 	const FLinearColor Pale(0.95f, 0.9f, 0.8f), Dim(0.7f, 0.68f, 0.62f);
 
 	const int32 Minute = FMath::FloorToInt32(Sim->GetHour() * 60.f);
-	Line(FString::Printf(TEXT("%s   %02d:%02d"), *Sim->GetTownName(), Minute / 60, Minute % 60), 24.f * Unit, Pale, 1.4f * Unit);
+	Line(FString::Printf(TEXT("%s   %02d:%02d"), *Sim->GetWhereabouts(), Minute / 60, Minute % 60), 24.f * Unit, Pale, 1.4f * Unit);
 	Line(TEXT("+"), H / 2.f - 10.f * Unit, Dim, 1.2f * Unit);
 
 	if (Walker->GetFacing() >= 0)
@@ -38,17 +38,25 @@ void AHorizonHUD::DrawHUD()
 		Line(TEXT("E greet   1 themselves   2 work   3 family   4 feelings   5 news   6 dreams   7 town   8 goodbye"), H * 0.6f + 58.f * Unit, Dim, 1.f * Unit);
 	}
 
-	// Break speech into lines of about 80 letters.
-	TArray<FString> Words;
-	Walker->GetHeard().ParseIntoArrayWS(Words);
-	FString Row;
-	float Y = H * 0.72f;
-	for (const FString& Word : Words)
+	// Breaks text into lines of about 80 letters.
+	auto Tell = [&](const FString& Text, float Y, const FLinearColor& Color)
 	{
-		if (Row.Len() + Word.Len() > 80) { Line(Row, Y, FLinearColor::White, 1.5f * Unit); Y += 32.f * Unit; Row.Reset(); }
-		Row += (Row.IsEmpty() ? TEXT("") : TEXT(" ")) + Word;
+		TArray<FString> Words;
+		Text.ParseIntoArrayWS(Words);
+		FString Row;
+		for (const FString& Word : Words)
+		{
+			if (Row.Len() + Word.Len() > 80) { Line(Row, Y, Color, 1.5f * Unit); Y += 32.f * Unit; Row.Reset(); }
+			Row += (Row.IsEmpty() ? TEXT("") : TEXT(" ")) + Word;
+		}
+		if (!Row.IsEmpty()) { Line(Row, Y, Color, 1.5f * Unit); }
+	};
+	Tell(Walker->GetHeard(), H * 0.72f, FLinearColor::White);
+	if (!Walker->GetThreat().IsEmpty())
+	{
+		Tell(Walker->GetThreat(), H * 0.2f, FLinearColor(1.f, 0.75f, 0.5f));
+		Line(TEXT("1 fight   2 run   3 hide   4 throw it food"), H * 0.2f + 100.f * Unit, Pale, 1.2f * Unit);
 	}
-	if (!Row.IsEmpty()) { Line(Row, Y, FLinearColor::White, 1.5f * Unit); }
 
 	Line(TEXT("WASD walk   Shift run   Space jump   E use, lift or climb   Click throw   F lantern   hold T to hurry time"), H - 40.f * Unit, Dim, 1.f * Unit);
 }
