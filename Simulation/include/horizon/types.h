@@ -47,6 +47,8 @@ struct Place {
   float damage = 0;                    // 0 sound .. 1 ruined
   float fire = 0;                      // 0 none .. 1 fully ablaze
   Id business = None, household = None;
+  bool yours = false;                  // the player owns the ground, whatever stands on it
+  float grade = 1, burns = 1;          // how good a house it is, and how fast a fire takes hold
   std::vector<Room> rooms; std::vector<Door> doors; std::vector<Stair> stairs; std::vector<Furn> furniture;
   std::vector<Id> occupants;           // people here or on their way here
   bool usable() const { return built && damage < 0.5f && fire <= 0; }
@@ -83,7 +85,7 @@ enum class Ev : uint8_t { Birth, Death, Wedding, Betrothal, Courting, Breakup, Q
   Delved, Vanished, Perished, Rescued, Returned,
   Wonder, Blessed, Cursed, Accused, Cleared, Banished, CameBack, Haunted, Laid,
   Settled, Evicted, Jilted, Adopted, PassedOn,
-  Crafted, Made, Poisoned, Count };
+  Crafted, Made, Poisoned, Raised, Count };
 
 // Something that really happened (or, for Rumour, something someone made up).
 struct Event {

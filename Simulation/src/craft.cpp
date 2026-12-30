@@ -242,9 +242,15 @@ DeedResult Region::giveThing(int32_t id, Id who) {
   sync(); watchPlayer(); return {true, text};
 }
 
+bool Region::thingSound(const Thing& t) {
+  const auto ok = [](float v, float lo, float hi) { return v >= lo && v <= hi; }; const auto text = [](const std::string& s) { return s.size() <= 400; };
+  if (t.form >= F::Count || t.parts.empty() || t.parts.size() > 8 || t.count < 1 || t.count > 9999 || !ok(t.size, 0.01f, 100) || !ok(t.cooked, 0, 1) || !ok(t.burnt, 0, 1) || !ok(t.dry, 0, 1) || !ok(t.work, 0, 1) || !ok(t.edge, 0, 1) || !ok(t.temper, 0, 1) || !ok(t.polish, 0, 1) || !ok(t.fired, 0, 1) || t.made < -100000 || t.made > 10000000 || t.kept > 10000000 || t.kept < -1 || t.tint < -1 || t.tint > 0xffffff || !text(t.name) || !text(t.how)) return false;
+  float sum = 0; for (const Part& p : t.parts) { if (p.stuff >= S::Count || !ok(p.share, 0, 1.01f)) return false; sum += p.share; } if (!ok(sum, 0.9f, 1.1f)) return false;
+  return true;
+}
 bool Region::craftSound() const {
   const Craft& w = *craft_; const auto ok = [](float v, float lo, float hi) { return v >= lo && v <= hi; }; const auto text = [](const std::string& s) { return s.size() <= 400; }; if (w.things.size() > 200 || w.book.size() > 400 || w.kept.size() > 1000 || w.sales.size() > 5000 || w.picked.size() > sights_->list.size() || !ok(w.forage, 0, 100) || w.next < 1) return false;
-  for (const Thing& t : w.things) { if (t.id < 1 || t.id >= w.next || t.form >= F::Count || t.parts.empty() || t.parts.size() > 8 || t.count < 1 || t.count > 9999 || !ok(t.size, 0.01f, 100) || !ok(t.cooked, 0, 1) || !ok(t.burnt, 0, 1) || !ok(t.dry, 0, 1) || !ok(t.work, 0, 1) || !ok(t.edge, 0, 1) || !ok(t.temper, 0, 1) || !ok(t.polish, 0, 1) || !ok(t.fired, 0, 1) || t.made < -100000 || t.made > 10000000 || t.kept > 10000000 || t.kept < -1 || t.tint < -1 || t.tint > 0xffffff || !text(t.name) || !text(t.how)) return false; float sum = 0; for (const Part& p : t.parts) { if (p.stuff >= S::Count || !ok(p.share, 0, 1.01f)) return false; sum += p.share; } if (!ok(sum, 0.9f, 1.1f)) return false; }
+  for (const Thing& t : w.things) if (t.id < 1 || t.id >= w.next || !thingSound(t)) return false;
   for (const Discovery& d : w.book) if (!text(d.name) || !text(d.how)) return false;
   for (const Kept& k : w.kept) if (!text(k.what) || !ok(k.liked, -1, 1)) return false;
   for (const Sale& s : w.sales) if (s.town < 0 || s.town >= size() || s.business < 0 || s.business >= static_cast<Id>(town(s.town).businesses_.size()) || !ok(s.full, 0, 1000000)) return false;

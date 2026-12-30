@@ -83,7 +83,7 @@ void Town::joinHousehold(Id person, Id household) {
 Id Town::findHome(int size) const {
   Id best = None; int bestFit = 1 << 20;
   for (const Place& pl : places_) {
-    if (pl.kind != PlaceKind::House || !pl.usable() || pl.household >= 0) continue;
+    if (pl.kind != PlaceKind::House || !pl.usable() || pl.household >= 0 || pl.yours) continue;
     int cap = pl.tw * pl.th >= 16 ? 6 : 4, fit = std::abs(cap - size) * 100 + (cap < size ? 1000 : 0);
     if (fit < bestFit) { bestFit = fit; best = pl.id; }
   }

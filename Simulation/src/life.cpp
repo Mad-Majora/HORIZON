@@ -194,7 +194,7 @@ void Town::holdGatherings() {
 void Town::weeklyLife() {
   const int day = today();
   int homesFree = 0, open = 0, idle = 0;
-  for (const Place& pl : places_) if (pl.kind == PlaceKind::House && pl.usable() && pl.household < 0) ++homesFree;
+  for (const Place& pl : places_) if (pl.kind == PlaceKind::House && pl.usable() && pl.household < 0 && !pl.yours) ++homesFree;
   for (const Business& b : businesses_) if (b.open) open += std::max(0, b.slots - static_cast<int>(b.staff.size()));
   const size_t n = people_.size();
   for (size_t i = 0; i < n; ++i) {
@@ -237,7 +237,7 @@ void Town::weeklyLife() {
   int crew = 0; for (const Business& b : businesses_) if (b.kind == BizKind::Builder && b.open) crew += static_cast<int>(b.staff.size());
   for (Place& pl : places_) if (pl.built && pl.damage > 0 && pl.fire <= 0 && crew > 0 && treasury_ > 200) { float fix = std::min(pl.damage, 0.05f * static_cast<float>(crew)); pl.damage -= fix; treasury_ -= fix * 400; --crew; }
   if (homesFree <= 3 && crew > 1 && treasury_ > 1500 * scale_ && rng_.chance(0.12f))
-    for (Place& pl : places_) if (!pl.built) { pl.built = true; treasury_ -= 500; int32_t e = happen(Ev::HouseBuilt, None, None, pl.id, 0, 1); (void)e; break; }
+    for (Place& pl : places_) if (!pl.built && !pl.yours) { pl.built = true; treasury_ -= 500; int32_t e = happen(Ev::HouseBuilt, None, None, pl.id, 0, 1); (void)e; break; }
 }
 
 void Town::immigrate(int count) {

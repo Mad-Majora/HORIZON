@@ -64,7 +64,7 @@ Id Town::addPlace(PlaceKind k, int tx, int ty, int tw, int th, int facing, Rng& 
   return pl.id;
 }
 
-void Town::buildInterior(Place& pl, Rng& rng) {
+void Town::buildInterior(Place& pl, Rng& rng, const Plan* plan) {
   const float X0 = static_cast<float>(pl.tx) * kTile, Y0 = static_cast<float>(pl.ty) * kTile;
   const float X1 = X0 + static_cast<float>(pl.tw) * kTile, Y1 = Y0 + static_cast<float>(pl.th) * kTile;
   const bool ns = pl.facing == 0 || pl.facing == 2;
@@ -128,9 +128,15 @@ void Town::buildInterior(Place& pl, Rng& rng) {
     int16_t f = floorPlan(-1, k, {}, D);
     linkFloors(-1, f, ground); pl.cellar = true;
   };
+  std::vector<Chamber> use;  // what the owner wants each room for, when it is their own design
   switch (pl.kind) {
     case PlaceKind::House:
-      if (pl.tw * pl.th >= 16) {
+      if (plan) {
+        const auto rooms = [&](const std::vector<Chamber>& l) { std::vector<R> out; for (Chamber c : l) out.push_back(c == Chamber::Bedroom ? R::Bedroom : c == Chamber::Kitchen ? R::Kitchen : c == Chamber::Storeroom ? R::Storeroom : c == Chamber::Study ? R::Office : c == Chamber::GuestRoom ? R::GuestRoom : R::Workshop); return out; };
+        ground = floorPlan(0, R::MainRoom, rooms(plan->ground), half); use.assign(1, Chamber::Count); use.insert(use.end(), plan->ground.begin(), plan->ground.end());
+        if (!plan->upper.empty()) { upper(rooms(plan->upper)); use.push_back(Chamber::Count); use.insert(use.end(), plan->upper.begin(), plan->upper.end()); }
+        if (plan->cellar) cellar(R::Cellar);
+      } else if (pl.tw * pl.th >= 16) {
         ground = floorPlan(0, R::MainRoom, {R::Kitchen, R::Storeroom}, half); upper(beds);
         if (rng.chance(0.3f)) cellar(R::Cellar);
       } else {
@@ -203,6 +209,8 @@ void Town::buildInterior(Place& pl, Rng& rng) {
         addFurn(F::Chest, id, bu - 1.1f, bv - 0.7f, 0.9f, 0.5f); break;
       case R::Workshop: {
         F main = F::Workbench;
+        if (i < use.size() && use[i] == Chamber::Forge) { main = F::Anvil; addFurn(F::Hearth, id, bu - 0.9f, r.v + 0.3f, 0.7f, 1.2f); }
+        if (i < use.size() && use[i] == Chamber::Loom) main = F::Loom;
         if (pl.kind == PlaceKind::Smithy) main = F::Anvil;
         if (pl.kind == PlaceKind::Weaver) main = F::Loom;
         if (pl.kind == PlaceKind::Mill) main = F::Millstone;

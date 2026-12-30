@@ -130,6 +130,7 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::Jilted: return {-0.5f, 0.95f, 0.85f}; case Ev::Adopted: return {0.45f, -0.6f, 0.6f};
     case Ev::PassedOn: return {0.1f, -0.2f, 0.6f};
     case Ev::Crafted: return {0.2f, 0, 0.4f};      case Ev::Made: return {0.4f, -0.5f, 0.25f};
+    case Ev::Raised: return {0.25f, 0, 0.5f};
     case Ev::Poisoned: return {-0.9f, 0.95f, 0.85f};
     default: return {0, 0, 0.2f};
   }

@@ -203,7 +203,7 @@ Region::Region(const RegionConfig& cfg) {
   for (int i = 0; i < size(); ++i) at(i).homeCell_ = {static_cast<float>(sites_[static_cast<size_t>(i)].x) + 0.5f, static_cast<float>(sites_[static_cast<size_t>(i)].y) + 0.5f};
   bindFamilies(); tracePeople(); commemorate(); raisePowers(); fillWilds(); openDepths(); wakeMagic();
   life_ = std::make_unique<Life>(); life_->dice = mix64(cfg.seed ^ 0x4c494645ULL); for (auto& t : towns_) t->life_ = life_.get();
-  raiseLandmarks(cfg.seed); craft_ = std::make_unique<Craft>(); craft_->dice = mix64(cfg.seed ^ 0x4352414654ULL); for (auto& t : towns_) t->craft_ = craft_.get();
+  raiseLandmarks(cfg.seed); craft_ = std::make_unique<Craft>(); craft_->dice = mix64(cfg.seed ^ 0x4352414654ULL); for (auto& t : towns_) t->craft_ = craft_.get(); homestead_ = std::make_unique<Homestead>(); homestead_->dice = mix64(cfg.seed ^ 0x484f555345ULL);
 }
 
 void Region::advance(int minutes) {
@@ -246,6 +246,7 @@ void Region::hourly() {
   if (hour == 6) sendCarts();
   if (hour == 7) { visits(); if (d.weekday == kMarketDay) marketDay(); }
   if (hour == 8) movers();
+  if (hour == 17) homesteads();
   if (hour == 1 && d.weekday == 0) for (size_t i = 0; i < towns_.size(); ++i) { if (sites_[i].kind != SiteKind::City) towns_[0]->treasury_ += towns_[i]->crown_; towns_[i]->crown_ = 0; }  // the crown spends in its city
   if (hour == 2 && d.weekday % 3 == 0) for (size_t i = 1; i < towns_.size(); ++i) {  // and sends relief where people go hungry
     const TownStats s = towns_[i]->stats(); if (s.avgFood > 68 || towns_[i]->treasury_ > 1500 * towns_[i]->scale_) continue;

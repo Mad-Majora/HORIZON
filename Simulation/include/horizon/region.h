@@ -179,6 +179,30 @@ class Region {
   DeedResult giveThing(int32_t thing, Id who);
   DeedResult dropThing(int32_t thing);
 
+  // Raising a house on an empty plot: buy it, plan it, bring what it is made of, and put in the hours. house.cpp
+  const Homestead& homestead() const { return *homestead_; }  // after `changes` goes up, some Place has new rooms and must be drawn again
+  int houseAt(int town, Id place) const;                // a number in homestead().houses, or -1
+  float plotPrice(Id place) const;
+  std::string whyNoPlot(Id place) const;
+  DeedResult buyPlot(Id place);
+  int roomsAcross(Id place) const;                      // how many rooms fit side by side behind the main one
+  static std::vector<Stuff> buildingStuff(Need n);      // everything that would do
+  static float houseBurns(const Plan& p);               // 1 is like any other house
+  std::string whyNotPlan(Id place, const Plan& p) const;
+  DeedResult planHouse(Id place, const Plan& p);        // until the first wall goes up
+  float houseNeeds(int house, Need n) const;            // measures, altogether
+  float houseHours(int house) const;
+  Need houseStage(int house) const;                     // what is being worked on; Count when it is finished
+  DeedResult bringStuff(Id place, Need n);              // out of what the player carries
+  float haulPrice(int house, Need n) const;             // to have the rest carted in; 0 when it can't be, or isn't needed
+  DeedResult haulStuff(Id place, Need n);
+  std::string whyNotBuild(Id place) const;
+  DeedResult buildShift(Id place);                      // four hours
+  DeedResult hireHands(Id place, int n);                // every working day until it is done
+  DeedResult changeRoom(Id place, bool upstairs, int room, Chamber to);
+  DeedResult showThing(Id place, int32_t thing);        // put something finished on a shelf
+  DeedResult takeDown(Id place, int n);
+
   // --- outside forces
   void closeRoad(int road, int days);
 
@@ -237,6 +261,14 @@ class Region {
   float armed() const;                                  // how much better a fight goes for what is in their hand
   float turned(float hit) const;                        // what is left of a blow after what they are wearing
   bool craftSound() const;
+  static bool thingSound(const Thing& t);
+  // house.cpp
+  void homesteads();
+  void laid(int house, float hours, float skill);
+  void finishHouse(int house);
+  void layRooms(const Dwelling& h);
+  float houseGrade(const Dwelling& h, int32_t today) const;
+  bool housesSound() const;
   // power.cpp
   void raisePowers();
   void intrigue();
@@ -296,6 +328,7 @@ class Region {
   std::unique_ptr<Life> life_;
   std::unique_ptr<Sights> sights_;
   std::unique_ptr<Craft> craft_;
+  std::unique_ptr<Homestead> homestead_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
   bool outside_ = false; Vec2 cell_{};                  // out in the country, when the game says so

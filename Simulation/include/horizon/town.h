@@ -7,6 +7,7 @@
 #include "horizon/magic.h"
 #include "horizon/landmark.h"
 #include "horizon/matter.h"
+#include "horizon/house.h"
 #include "horizon/own.h"
 #include "horizon/power.h"
 #include "horizon/types.h"
@@ -149,7 +150,7 @@ class Town {
 
   // layout.cpp
   void buildMap(int population);
-  void buildInterior(Place& pl, Rng& rng);
+  void buildInterior(Place& pl, Rng& rng, const Plan* plan = nullptr);
   Id addPlace(PlaceKind k, int tx, int ty, int tw, int th, int facing, Rng& rng);
   void buildRoutes();
   void routeFor(size_t place, const std::vector<uint8_t>& cost);

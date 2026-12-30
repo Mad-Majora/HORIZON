@@ -12,7 +12,7 @@ std::string lowerName(const char* s) { std::string t = s; if (!t.empty() && t[0]
 
 // ---------------------------------------------------------------- a home
 
-float Town::homePrice(Id place) const { const Place& p = L(place); const float size = static_cast<float>(p.tw * p.th); return std::round((60 + size * 11) * (kind_ == SiteKind::City ? 1.5f : kind_ == SiteKind::Town ? 1.15f : 0.8f)); }
+float Town::homePrice(Id place) const { const Place& p = L(place); const float size = static_cast<float>(p.tw * p.th); return std::round((60 + size * 11) * (0.6f + 0.4f * p.grade) * (kind_ == SiteKind::City ? 1.5f : kind_ == SiteKind::Town ? 1.15f : 0.8f)); }
 float Town::homeRent(Id place) const { return std::max(5.0f, std::round(homePrice(place) * 0.035f)); }  // a week
 Id Town::playerHome() const { return player_ >= 0 && P(player_).household >= 0 ? houseOf(P(player_)).home : None; }
 std::string Town::whyNoHome(Id place, bool buy) const {
@@ -25,11 +25,12 @@ std::string Town::whyNoHome(Id place, bool buy) const {
   if (!p.usable()) return "Nobody could live there as it is.";
   if (outcast()) return "Nobody here will sell or let to you.";
   if (!buy && h.members.size() > 1) return "There are too many of you to be lodgers. You would have to buy it.";
+  if (p.yours) return "";
   const float need = buy ? homePrice(place) : homeRent(place) * 2; return h.coin < need ? (buy ? "It costs " : "They want two weeks in advance, which is ") + coinText(need) + "." : "";
 }
 DeedResult Town::takeHome(Id place, bool buy) {
   if (const std::string no = whyNoHome(place, buy); !no.empty()) return {false, no};
-  Household& h = houseOf(P(player_)); const float cost = buy ? homePrice(place) : homeRent(place) * 2; h.coin -= cost; treasury_ += cost; const bool same = h.home == place;
+  Household& h = houseOf(P(player_)); const bool made = L(place).yours; buy = buy || made; const float cost = made ? 0.0f : buy ? homePrice(place) : homeRent(place) * 2; h.coin -= cost; treasury_ += cost; const bool same = h.home == place;
   if (!same) { if (h.home >= 0 && L(h.home).household == h.id) L(h.home).household = None; h.home = place; L(place).household = h.id; }
   hearth_.bought = buy; hearth_.missed = 0; hearth_.rentDue = today() + 14; if (!placed_) goTo(place);
   if (!same) { const int32_t e = happen(Ev::Settled, player_, None, place, buy ? 1 : 0, 1); noteLife(player_, e); for (Id i : L(place).occupants) if (i != player_) learn(P(i), e, player_, None, 0, 0.8f); }
@@ -38,14 +39,14 @@ DeedResult Town::takeHome(Id place, bool buy) {
 DeedResult Town::leaveHome() {
   if (playerHome() < 0) return {false, "You have no home to leave."};
   Household& h = houseOf(P(player_)); if (h.members.size() > 1) return {false, "Your family lives there."};
-  const float back = hearth_.bought && L(h.home).damage < 0.5f ? homePrice(h.home) * 0.7f : 0.0f; h.coin += back; treasury_ -= back; if (L(h.home).household == h.id) L(h.home).household = None; h.home = None; hearth_.bought = false; hearth_.missed = 0;
+  const float back = hearth_.bought && L(h.home).damage < 0.5f ? homePrice(h.home) * 0.7f : 0.0f; h.coin += back; treasury_ -= back; if (hearth_.bought) L(h.home).yours = false; if (L(h.home).household == h.id) L(h.home).household = None; h.home = None; hearth_.bought = false; hearth_.missed = 0;
   return {true, back > 0 ? "You sell it for " + coinText(back) + ", which is less than it was worth to you." : "You leave the key on the table."};
 }
 DeedResult Town::sleepAtHome() {
   const Id home = playerHome(); if (home < 0) return {false, "You have nowhere of your own to sleep."}; if (!L(home).usable()) return {false, "The roof is open to the sky. It has to be mended first."};
   if (placed_) { if (!placePlayer(home)) return {false, "You are not in " + name_ + "."}; } else if (const DeedResult go = goTo(home); !go.ok) return go;
   const int m = static_cast<int>(now_ % kDay); if (m > hm(8) && m < hm(18)) return {false, "It is the middle of the day. You lie there listening to other people work."};
-  advance(minutesUntil(m, hm(7))); Person& me = P(player_); me.rest = 100; me.joy = clampf(me.joy + 10, 0, 100); me.injury = std::max(0.0f, me.injury - 0.08f); me.health = std::min(100.0f, me.health + 6);
+  advance(minutesUntil(m, hm(7))); Person& me = P(player_); me.rest = 100; me.joy = clampf(me.joy + 10 * L(home).grade, 0, 100); me.injury = std::max(0.0f, me.injury - 0.08f); me.health = std::min(100.0f, me.health + 6);
   int others = 0; std::string near; for (Id i : houseOf(me).members) if (i != player_ && present(P(i), home)) { ++others; near = P(i).given; Rel& r = rel(i, player_); r.familiarity = clampf(r.familiarity + 2, 0, 100); r.affection = clampf(r.affection + 1, -100, 100); r.lastMetDay = today(); }
   return {true, others == 0 ? "You sleep in your own bed, and wake when the light gets to it." : others == 1 ? "You wake to the sound of " + near + " being quiet on your account." : "You wake because somebody small, or somebody trying to be quiet, has dropped something."};
 }

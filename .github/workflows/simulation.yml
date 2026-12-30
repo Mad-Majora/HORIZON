@@ -1,7 +1,6 @@
 name: Simulation
 on:
-  push:
-    paths: ["Simulation/**", ".github/workflows/simulation.yml"]
+  # Once for each push to a pull request. Running on both events tests the same commit twice, and minutes are limited.
   pull_request:
     paths: ["Simulation/**", ".github/workflows/simulation.yml"]
 permissions:

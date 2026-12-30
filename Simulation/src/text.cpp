@@ -201,7 +201,7 @@ std::string Town::relationText(Id a, Id b) const {
 
 // reader None: a chronicler. Otherwise the event as that person would tell it to the player.
 std::string Town::describe(const Event& e, Id blamed, Id reader) const {
-  if (!e.tale.empty() && (e.origin >= 0 || e.kind < Ev::Crafted)) return e.tale;  // for these, the tale is only the name of the thing
+  if (!e.tale.empty() && (e.origin >= 0 || e.kind < Ev::Crafted || e.kind > Ev::Poisoned)) return e.tale;  // for these, the tale is only the name of the thing
   if (blamed == -2) blamed = e.a;
   auto nm = [&](Id i, bool subject) -> std::string {
     if (i < 0) return "someone";
@@ -304,6 +304,7 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::Crafted: t = A + " made " + (e.tale.empty() ? "something" : e.tale) + ", as good as any seen here"; break;
     case Ev::Made: t = A + " gave " + B1 + " " + (e.tale.empty() ? "something" : e.tale) + " they had made themselves"; break;
     case Ev::Poisoned: t = blamed < 0 ? B1 + " was poisoned" : A + " poisoned " + B1 + (e.tale.empty() ? "" : " with " + e.tale); break;
+    case Ev::Raised: t = A + " built a house in " + name_ + " with their own hands"; break;
     case Ev::Settled: t = e.amount > 1 ? A + " picked up where somebody else left off" : A + (e.amount > 0 ? " bought a house" : " took a room") + " in " + name_; break;
     case Ev::Evicted: t = A + was(blamed) + "put out for not paying the rent"; break;
     case Ev::Jilted: t = blamed == reader && reader >= 0 ? "I left " + B1 + " standing at the temple" : A + " never came to the temple, and left " + B1 + " standing there"; break;

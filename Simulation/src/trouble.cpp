@@ -82,7 +82,7 @@ void Town::fireStep() {
     if (pl.fire <= 0) continue;
     int hands = 0;
     for (Id o : pl.occupants) if (P(o).act.kind == Act::FightFire && P(o).arriveT <= now_) ++hands;
-    float grow = 0.055f + weather_.wind * 0.03f + weather_.dryness * 0.03f - weather_.rain * 0.06f - static_cast<float>(std::min(hands, 26)) * 0.0044f;
+    float grow = 0.055f * pl.burns + weather_.wind * 0.03f + weather_.dryness * 0.03f - weather_.rain * 0.06f - static_cast<float>(std::min(hands, 26)) * 0.0044f;
     pl.fire = clampf(pl.fire + grow, 0, 1); pl.damage = clampf(pl.damage + pl.fire * 0.028f, 0, 1);
     for (Id o : std::vector<Id>(pl.occupants)) if (P(o).act.kind == Act::FightFire && P(o).arriveT <= now_ && rng_.chance(0.0025f)) P(o).injury = clampf(P(o).injury + 0.35f, 0, 1);
     if (pl.fire > 0.65f && rng_.chance(0.03f + weather_.wind * 0.05f)) {  // sparks on the wind

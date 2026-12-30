@@ -322,7 +322,7 @@ int Region::bestMove(int from, Id household) {
   for (int k = 0; k < size(); ++k) {
     if (k == from || minutesBetween(from, k) < 0) continue;
     const Town& d = town(k); int homes = 0, jobs = 0, coming = 0;
-    for (const Place& pl : d.places()) if (pl.kind == PlaceKind::House && pl.usable() && pl.household < 0) ++homes;
+    for (const Place& pl : d.places()) if (pl.kind == PlaceKind::House && pl.usable() && pl.household < 0 && !pl.yours) ++homes;
     for (const Business& b : d.businesses()) if (b.open) jobs += std::max(0, b.slots - static_cast<int>(b.staff.size()));
     for (const Journey& j : journeys_) if (j.errand == Errand::Moving && j.to == k) ++coming;
     if (homes - coming < 1) continue;
