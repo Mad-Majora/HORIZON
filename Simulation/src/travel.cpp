@@ -38,7 +38,7 @@ Id Region::meetPlayer(int t) {
   Town& w = at(t); if (w.player_ >= 0) return w.player_;
   Person& p = w.newPerson(false, w.today() - 25 * kDaysPerYear, ""); p.player = true; p.soul = kPlayerSoul; p.inTown = false; p.livesIn = -1; p.given = "Traveller";
   for (float& v : p.trait) v = 0;
-  if (player_ >= 0) { const Town& h = town(player_); const Person& me = h.P(h.player_); p.given = me.given; p.family = p.born = me.family; p.house = me.house; p.faction = me.faction; p.rank = me.rank; }
+  if (player_ >= 0) { const Town& h = town(player_); const Person& me = h.P(h.player_); p.given = me.given; p.family = p.born = me.family; p.house = me.house; p.female = me.female; p.birthDay = me.birthDay; p.faction = me.faction; p.rank = me.rank; }
   w.player_ = p.id; w.joinHousehold(p.id, w.newHousehold(None, 0)); p.endT = INT64_MAX; p.act.place = w.findPlace(PlaceKind::Gate, None);
   return w.player_;
 }
@@ -70,8 +70,9 @@ void Region::enterTown(int to) {
   const Id id = meetPlayer(to); Town &a = at(player_), &b = at(to); Person& you = b.P(id);
   if (to != player_) {
     Household &ha = a.houseOf(a.P(a.player_)), &hb = b.houseOf(you);
-    hb.coin = ha.coin; ha.coin = 0; for (int g = 0; g < kGoods; ++g) { hb.pantry[g] = ha.pantry[g]; ha.pantry[g] = 0; }
-    const Person& was = a.P(a.player_); for (int i = 0; i < kBizKinds; ++i) you.skill[i] = was.skill[i];
+    const bool family = ha.members.size() > 1; const float purse = family ? std::min(ha.coin, std::max(40.0f, ha.coin * 0.4f)) : ha.coin;  // the rest stays with whoever is at home
+    ha.coin -= purse; hb.coin += purse; if (!family && ha.home < 0) for (int g = 0; g < kGoods; ++g) { hb.pantry[g] += ha.pantry[g]; ha.pantry[g] = 0; }
+    const Person& was = a.P(a.player_); you.birthDay = was.birthDay; you.female = was.female; you.injury = std::max(you.injury, was.injury); for (int i = 0; i < kBizKinds; ++i) you.skill[i] = was.skill[i];
   }
   you.inTown = true; you.away = false; you.act = {}; you.act.place = b.findPlace(PlaceKind::Gate, None); b.L(you.act.place).occupants.push_back(id); you.from = None; you.departT = you.arriveT = b.now_; you.endT = INT64_MAX; you.settledT = b.now_;
   player_ = to; b.placed_ = a.placed_;

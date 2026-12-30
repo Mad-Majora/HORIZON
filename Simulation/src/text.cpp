@@ -36,7 +36,7 @@ std::string Town::birthName(Id p) const { return p < 0 ? "someone" : P(p).given 
 
 std::string Town::jobTitle(const Person& p) const {
   int a = ageOn(p, today());
-  if (p.player) return p.business >= 0 ? "working at " + B(p.business).name : "traveller";
+  if (p.player) return p.business >= 0 ? (B(p.business).owner == p.id ? "owner of " : "working at ") + B(p.business).name : p.household >= 0 && houseOf(p).home >= 0 ? "of " + name_ : "traveller";
   if (a < 6) return "small child";
   if (a < 14) return "schoolchild";
   if (p.livesIn != index_) return p.visitor ? (p.errand == Errand::Trade ? "carter from " : "visitor from ") + siteName(p.livesIn) : "of " + siteName(p.livesIn);
@@ -301,6 +301,11 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::CameBack: t = A + was(blamed) + "let back into " + name_; break;
     case Ev::Haunted: t = nm(e.b, true) + " has been seen in the house, though we buried them"; if (reader == None) t = Bs + " was seen at home, days after dying"; break;
     case Ev::Laid: t = blamed < 0 ? "The ghost of " + fullName(e.b) + " is at rest" : A + " talked to the ghost of " + fullName(e.b) + ", and it went"; break;
+    case Ev::Settled: t = e.amount > 1 ? A + " picked up where somebody else left off" : A + (e.amount > 0 ? " bought a house" : " took a room") + " in " + name_; break;
+    case Ev::Evicted: t = A + was(blamed) + "put out for not paying the rent"; break;
+    case Ev::Jilted: t = blamed == reader && reader >= 0 ? "I left " + B1 + " standing at the temple" : A + " never came to the temple, and left " + B1 + " standing there"; break;
+    case Ev::Adopted: t = A + " gave a home to " + (e.b >= 0 ? B1 : std::string("a child")) + ", who had nobody"; break;
+    case Ev::PassedOn: t = A + (e.b >= 0 ? " handed everything over to " + B1 : std::string(" laid down their work")); break;
     default: t = "Something happened"; break;
   }
   return upperFirst(t);
@@ -332,6 +337,9 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     case Topic::Power: return powerTalk(p, r.trust > 32 || (powers_ && p.faction >= 0 && powers_->mine == p.faction));
     case Topic::Greeting: {
       if (player_ >= 0 && a >= 14 && r.familiarity < 18) if (const Past* g = grudgeStory(p, P(player_))) { const Teller tl = teller(p); return "A " + P(player_).family + ". You've some nerve. " + past_->tell(*g, &tl) + "."; }
+      if (life_ && !life_->line.empty() && a >= 14 && !cold && r.familiarity < 30) if (const Id before = localOf(life_->line.back().soul); before >= 0 && before != speaker) if (const Rel* old = findRel(speaker, before); old && std::fabs(old->affection) > 25) {
+        const std::string n = P(before).given; const bool gone = !P(before).alive; std::string t = old->affection > 0 ? (gone ? s.pick({"You're %'s, aren't you? You stand the same way.", "I miss %. Come in, if you need anything.", "% did right by me once. I don't forget."}) : s.pick({"You're %'s, aren't you? You stand the same way.", "Tell % I was asking.", "% did right by me once. I don't forget."})) : s.pick({"You're %'s. I'd hoped I was done with your lot.", "I'll say to you what I said to %. Keep walking.", "% owed this town an apology. I suppose that's yours now."});
+        return t.replace(t.find('%'), 1, n); }
       if (p.act.kind == Act::Jail) return s.pick({"Come to stare? Go on, then.", "Unless you've a key, there's not much you can do for me."});
       if (cold) return s.pick({"You. What do you want?", "Hm. Say it and go.", "I was hoping you'd walk past."});
       if (p.visitor) return hiAt() + (r.familiarity > 18 ? ", " + you + ". " : ". ") + s.pick({"I'm not from here either.", "Don't ask me the way, I'm only visiting.", "Long road, but a fine day for it."});

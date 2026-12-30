@@ -213,8 +213,10 @@ void Town::dailyHouseholds() {
     if (wood >= burn) wood -= burn; else { wood = 0; if (d.season == Season::Winter) for (Id q : h.members) P(q).health = std::max(20.0f, P(q).health - 0.4f); }
     if (h.pantry[static_cast<int>(Good::Fish)] > n * 3) h.pantry[static_cast<int>(Good::Fish)] *= 0.93f;  // spoils
     if (h.pantry[static_cast<int>(Good::Vegetables)] > n * 6) h.pantry[static_cast<int>(Good::Vegetables)] *= 0.96f;
-    if (h.coin > 100) { float dues = (h.coin - 100) * 0.022f; h.coin -= dues; treasury_ += dues * 0.4f; }  // rent, dues and small comforts
-    if (h.coin < 8 && treasury_ > 300) { h.coin += 4; treasury_ -= 4; }
+    const bool players = player_ >= 0 && P(player_).household == h.id, gone = players && h.members.size() == 1 && !P(player_).inTown;  // an empty purse kept for them in a town they left
+    const float spared = players ? 400.0f : 100.0f;
+    if (h.coin > spared) { float dues = (h.coin - spared) * 0.022f; h.coin -= dues; treasury_ += dues * 0.4f; }  // rent, dues and small comforts
+    if (h.coin < 8 && treasury_ > 300 && !gone) { h.coin += 4; treasury_ -= 4; }
     bool lost = h.home < 0 || (!L(h.home).usable() && L(h.home).fire <= 0);
     if (lost) { rehome(h); for (Id q : h.members) if (h.home < 0) ++P(q).homelessDays; else P(q).homelessDays = 0; }
   }

@@ -101,7 +101,9 @@ DeedResult Town::deed(Deed d, Id target, Id about, int amount) {
       int32_t e = happen(Ev::Gift, player_, target, me.act.place, g, 1); bump(std::min(18.0f, 2 + g * 0.35f * poor), 3 * poor, 2); int k = seenHere(e);
       out = (poor > 2 ? n + " stares at the coins. \"You don't know what this means.\"" : poor < 1 ? n + " takes it with a raised eyebrow. They hardly need it." : n + " thanks you, a little surprised.") + spread(k); break; }
     case Deed::Flirt: if (!adult) return {false, "No."};
-      if (q.partner >= 0) { bump(-3, -3, -3); out = n + " smiles politely and mentions " + P(q.partner).given + "."; }
+      if (me.partner >= 0 && me.partner != target && awakeHere(P(me.partner), me.act.place)) { Rel& x = rel(me.partner, player_); x.affection = clampf(x.affection - 14, -100, 100); x.trust = clampf(x.trust - 16, -100, 100); advance(2); return {false, P(me.partner).given + " is standing right there."}; }
+      if (q.partner == player_) { bump(2, 1, 0); q.joy = clampf(q.joy + 6, 0, 100); out = n + " tells you not here, and does not move away."; }
+      else if (q.partner >= 0) { bump(-3, -3, -3); out = n + " smiles politely and mentions " + P(q.partner).given + "."; }
       else if (aff0 < 8 || c < -0.1f) { bump(-2, -1, 0); out = n + " pretends not to have heard."; }
       else { bump(3, 1, 0); Rel& x = rel(target, player_); x.attraction = clampf(x.attraction + 6 + c * 8, 0, 100); out = x.attraction > 40 ? n + " holds your gaze a moment longer than they need to." : n + " looks away, smiling."; } break;
     case Deed::HelpWork: {

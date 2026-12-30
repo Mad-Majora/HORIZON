@@ -131,6 +131,43 @@ EMSCRIPTEN_KEEPALIVE const char* hz_about_me() {
   return done(Obj().raw("in", where.end()).raw("ev", l.end()).end());
 }
 
+// ---------- a life of their own
+EMSCRIPTEN_KEEPALIVE const char* hz_own() {
+  Obj o; const int at = R->playerTown(), day = static_cast<int>(R->now() / kDay); const Town& here = home(); const Person& me = here.people()[static_cast<size_t>(here.player())]; const int ht = R->homeTown(), lt = R->loveTown();
+  o.num("age", here.age(me)).num("fem", me.female ? 1 : 0).num("mt", at).num("met", static_cast<int>(me.rels.size())).num("preg", me.pregnantUntil > 0 ? std::max(1, (me.pregnantUntil - day) / 28 + 1) : 0);
+  if (ht >= 0) { const Town& t = R->town(ht); const Hearth& h = t.hearth(); const Id id = t.playerHome(); const Household& hh = t.households()[static_cast<size_t>(t.people()[static_cast<size_t>(t.player())].household)];
+    o.raw("home", Obj().num("t", ht).num("id", id).num("own", h.bought || hh.members.size() > 1 ? 1 : 0).num("rent", t.homeRent(id)).num("price", t.homePrice(id)).num("due", std::max(0, h.rentDue - day)).num("missed", h.missed).num("rooms", static_cast<int>(t.places()[static_cast<size_t>(id)].rooms.size())).num("ok", t.places()[static_cast<size_t>(id)].usable() ? 1 : 0).num("many", static_cast<int>(hh.members.size())).num("coin", hh.coin).end()); }
+  else { std::vector<const Place*> l; for (const Place& p : here.places()) if (p.kind == PlaceKind::House && p.household < 0 && p.usable()) l.push_back(&p); std::stable_sort(l.begin(), l.end(), [&](const Place* a, const Place* b) { return here.homePrice(a->id) < here.homePrice(b->id); }); Arr free; for (size_t k = 0; k < 4 && k < l.size(); ++k) { const size_t i = l.size() <= 4 ? k : k * (l.size() - 1) / 3; free.add("[" + n(l[i]->id) + "," + n(static_cast<int>(l[i]->rooms.size())) + "," + n(here.homeRent(l[i]->id)) + "," + n(here.homePrice(l[i]->id)) + "]"); } o.raw("free", free.end()); }
+  Arr jobs; for (int i = 0; i < R->size(); ++i) { const Town& t = R->town(i); if (t.player() < 0) continue; const Person& p = t.people()[static_cast<size_t>(t.player())]; if (p.business < 0) continue; const Business& b = t.businesses()[static_cast<size_t>(p.business)]; const bool mine = b.owner == p.id && !b.civic;
+    jobs.add(Obj().num("t", i).num("l", b.place).str("name", b.name).num("mine", mine ? 1 : 0).num("skill", p.skill[static_cast<int>(b.kind)]).num("reg", t.hearth().regular ? 1 : 0).num("left", t.hearth().shiftDay == t.today() ? std::max(0, 2 - t.hearth().shifts) : 2).num("box", mine ? b.coin : 0.0f).num("take", b.incomeAvg).num("staff", static_cast<int>(b.staff.size())).num("slots", int(b.slots)).num("bad", int(b.troubledWeeks)).end()); }
+  o.raw("jobs", jobs.end());
+  if (lt >= 0) { const Town& t = R->town(lt); const Person& p = t.people()[static_cast<size_t>(t.player())]; const Person& m = t.people()[static_cast<size_t>(p.partner)]; const Rel* r = t.findRel(m.id, p.id); int wed = -1; for (const Gathering& g : t.gatherings()) if (g.kind == GatherKind::Wedding && (g.a == p.id || g.b == p.id) && !g.held) wed = static_cast<int>(g.start / kDay) - day;
+    o.raw("love", Obj().num("t", lt).num("id", m.id).str("name", t.fullName(m.id)).num("bond", int(p.bond)).num("days", day - p.bondDay).num("aff", r ? r->affection : 0.0f).num("wed", wed).num("preg", m.pregnantUntil > 0 ? std::max(1, (m.pregnantUntil - day) / 28 + 1) : 0).num("hopes", t.hearth().hopes ? 1 : 0).num("can", p.female != m.female ? 1 : 0).num("away", m.inTown ? 0 : 1).end()); }
+  Arr kids, heirs, line; std::vector<int32_t> seen; for (int i = 0; i < R->size(); ++i) { const Town& t = R->town(i); if (t.player() < 0) continue; for (Id c : t.people()[static_cast<size_t>(t.player())].children) { const Person& k = t.people()[static_cast<size_t>(c)]; if (std::find(seen.begin(), seen.end(), k.soul) != seen.end()) continue; seen.push_back(k.soul); const Spot sp = locate(k.soul); if (sp.town < 0) continue; const Town& u = R->town(sp.town); kids.add("[" + n(sp.id) + "," + n(sp.town) + "," + q(u.fullName(sp.id)) + "," + n(u.age(u.people()[static_cast<size_t>(sp.id)])) + "," + q(u.jobTitle(u.people()[static_cast<size_t>(sp.id)])) + "]"); } }
+  const Life& l = R->life(); for (const Heir& h : R->heirs()) { const Town& t = R->town(h.town); heirs.add("[" + n(int(h.soul)) + "," + n(h.who) + "," + n(int(h.town)) + "," + q(t.fullName(h.who)) + "," + q(h.how) + "," + n(t.age(t.people()[static_cast<size_t>(h.who)])) + "," + n(l.chosen == h.soul ? 1 : 0) + "]"); }
+  for (const Forebear& f : l.line) line.add("[" + q(f.name) + "," + n(static_cast<int>(f.born / kDaysPerYear)) + "," + n(static_cast<int>(f.ended / kDaysPerYear)) + "," + n(f.died ? 1 : 0) + "," + q(siteOf(f.town)) + "," + q(f.heir) + "]");
+  return done(o.raw("kids", kids.end()).raw("heirs", heirs.end()).raw("line", line.end()).num("dying", l.dying ? std::max(0, l.dying - day) + 1 : 0).num("tired", here.age(me) >= 45 || l.dying ? 1 : 0).end());
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_between(int id) {  // what the player and this person could be to each other
+  if (!okP(id) || view != R->playerTown()) return done("null"); const Person& p = T->people()[static_cast<size_t>(id)]; const Id me = T->player(); const Person& you = T->people()[static_cast<size_t>(me)]; const Id shop = T->playerShop(); const bool kid = T->playersChild(id); const int a = T->age(p);
+  return done(Obj().num("mate", you.partner == id ? 1 : 0).num("bond", int(you.partner == id ? you.bond : Bond::None)).num("free", you.partner < 0 && R->loveTown() < 0 && a >= 18 && T->age(you) >= 18 && !p.visitor ? 1 : 0).num("hire", shop >= 0 && p.business != shop && a >= 14 && !p.visitor ? 1 : 0).num("staff", shop >= 0 && p.business == shop ? 1 : 0).num("kid", kid ? 1 : 0).num("baby", kid && a < 1 ? 1 : 0).num("teach", kid && a >= 7 ? 1 : 0).end());
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_offer(int place) {  // what it would take to live or trade here
+  if (!okL(place) || view != R->playerTown()) return done("null"); const Place& p = T->places()[static_cast<size_t>(place)]; Obj o; if (p.kind == PlaceKind::House) return done(o.num("house", 1).num("mine", T->playerHome() == place ? 1 : 0).num("own", T->hearth().bought ? 1 : 0).num("empty", p.household < 0 && p.usable() ? 1 : 0).num("rent", T->homeRent(place)).num("price", T->homePrice(place)).raw("noRent", q(T->whyNoHome(place, false))).raw("noBuy", q(T->whyNoHome(place, true))).end());
+  if (p.business < 0) return done("null"); const Business& b = T->businesses()[static_cast<size_t>(p.business)]; if (b.civic) return done("null"); return done(o.num("house", 0).num("mine", b.owner == T->player() ? 1 : 0).num("open", b.open ? 1 : 0).num("price", T->shopPrice(b.id)).num("have", T->playerShop() >= 0 ? 1 : 0).num("take", b.incomeAvg).num("box", b.coin).num("bad", int(b.troubledWeeks)).num("slots", int(b.slots)).num("staff", static_cast<int>(b.staff.size())).end());
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_life(int what, int a, int b) {
+  const bool here = view == R->playerTown(); if (R->depths().inside >= 0) return done(result({false, "Not from in here."})); if (!here && what != 15 && what != 16) return done(result({false, "You are not there."})); Town& t = home(); DeedResult r{true, ""};
+  switch (what) {
+    case 0: case 1: r = R->takeHome(a, what == 1); break;   case 2: r = t.leaveHome(); break;   case 3: r = t.sleepAtHome(); break;   case 4: r = t.workShift(); break;   case 5: r = t.quitWork(); break;
+    case 6: t.setRegularHours(a != 0); break;   case 7: r = okL(a) && T->places()[static_cast<size_t>(a)].business >= 0 ? t.buyShop(T->places()[static_cast<size_t>(a)].business) : DeedResult{false, "There is nothing to buy."}; break;   case 8: r = t.shopMoney(clampi(a, -100000, 100000)); break;
+    case 9: r = t.offerWork(a); break;   case 10: r = t.dismiss(a); break;   case 11: r = R->suit(static_cast<Suit>(clampi(b, 0, 3)), a); break;   case 12: t.setHopes(a != 0); break;   case 13: r = t.adopt(); break;   case 14: r = t.teach(a); break;
+    case 15: r = R->nameHeir(a); break;   case 16: r = R->handOver(a); break;   default: R->setPlayerBody(a != 0); break;
+  }
+  R->sync(); return done(result(r));
+}
+EMSCRIPTEN_KEEPALIVE int hz_name_child(int id, const char* given) { return okP(id) && view == R->playerTown() && home().nameChild(id, given) ? 1 : 0; }
+
 // ---------- the region
 EMSCRIPTEN_KEEPALIVE const char* hz_region() {
   const RegionMap& m = R->map(); std::string land, high, flow; for (size_t i = 0; i < m.land.size(); ++i) { land += static_cast<char>('a' + static_cast<int>(m.land[i])); high += static_cast<char>('0' + m.height[i] / 4); flow += static_cast<char>('0' + std::min(60, m.flow[i] / 4)); }
