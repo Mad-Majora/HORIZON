@@ -91,7 +91,8 @@ DeedResult Region::placePlayer(int to) {
 bool Region::placeOutside(Vec2 cell) {
   const float n = static_cast<float>(map_.n); if (player_ < 0 || depths_->inside >= 0 || !(cell.x >= 0 && cell.x <= n && cell.y >= 0 && cell.y <= n)) return false;
   if (!outside_) { sync(); at(player_).placed_ = true; leaveTown(); outside_ = true; wilds_->facing = -1; wilds_->bound = -1; }
-  cell_ = cell; return true;
+  cell_ = cell; for (Landmark& m : sights_->list) if (std::fabs(static_cast<float>(m.x) + 0.5f - cell.x) < 0.6f && std::fabs(static_cast<float>(m.y) + 0.5f - cell.y) < 0.6f) m.seen = 1;
+  return true;
 }
 
 Vec2 Region::playerCell() const { if (outside_ || player_ < 0) return cell_; const Site& s = sites_[static_cast<size_t>(player_)]; return {static_cast<float>(s.x) + 0.5f, static_cast<float>(s.y) + 0.5f}; }
