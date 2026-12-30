@@ -201,7 +201,7 @@ Region::Region(const RegionConfig& cfg) {
   }
   now_ = towns_[0]->now(); flow_.assign(sites_.size() * sites_.size() * static_cast<size_t>(kGoods), 0);
   for (int i = 0; i < size(); ++i) at(i).homeCell_ = {static_cast<float>(sites_[static_cast<size_t>(i)].x) + 0.5f, static_cast<float>(sites_[static_cast<size_t>(i)].y) + 0.5f};
-  bindFamilies(); tracePeople(); commemorate(); raisePowers(); fillWilds(); openDepths();
+  bindFamilies(); tracePeople(); commemorate(); raisePowers(); fillWilds(); openDepths(); wakeMagic();
 }
 
 void Region::advance(int minutes) {
@@ -230,7 +230,7 @@ void Region::sync() {
 }
 
 void Region::hourly() {
-  wilderness(); underground();
+  wilderness(); underground(); enchantment();
   for (Journey& j : journeys_) {
     if (j.stage == Stage::Out && now_ >= j.arriveT) arrive(j);
     else if (j.stage == Stage::There && now_ >= j.leaveT) turnBack(j);

@@ -4,6 +4,7 @@
 #pragma once
 #include "horizon/deep.h"
 #include "horizon/history.h"
+#include "horizon/magic.h"
 #include "horizon/power.h"
 #include "horizon/types.h"
 #include "horizon/wild.h"
@@ -21,7 +22,7 @@ struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = 412
 
 struct PersonView { Vec2 pos; int8_t floor; bool walking, indoors; };  // metres
 
-enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths };  // for Past, `about` counts how many old stories they have already told
+enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths, Magic };  // for Past, `about` counts how many old stories they have already told
 enum class Deed : uint8_t { Chat, Compliment, Joke, Insult, Gift, Flirt, HelpWork, Threaten, Fight, Rumour, Steal, AskWork, Apologise };
 
 struct DeedResult { bool ok = false; std::string text; };
@@ -37,7 +38,7 @@ class Region;
 constexpr Id kOutsider = -3;  // describe() for the ears of someone from elsewhere
 
 class Town {
-  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving;
+  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave;
  public:
   explicit Town(const TownConfig& cfg);
   Town() = default;  // empty; only useful as a target for load()
@@ -100,6 +101,7 @@ class Town {
   bool playerIsPlaced() const { return placed_; }
   DeedResult deed(Deed d, Id target, Id about = None, int amount = 0);
   int storiesKnown(const Person& p) const;
+  bool outcast() const;                                // the town has driven the player out, and will not speak to them
   std::vector<int32_t> ancestors(const Person& p) const;  // nearest first; -1 for those who are people on record here
   std::string talk(Id target, Topic topic, Id about = None);  // conversation that both remember
 
@@ -222,6 +224,11 @@ class Town {
   std::string markName(int i) const { return past_ && i >= 0 && i < static_cast<int>(past_->marks.size()) ? past_->marks[static_cast<size_t>(i)].name : "the old places"; }
   std::string deepTalk(const Person& p) const;          // deep.cpp
 
+  // magic.cpp
+  float feelsMagic(const Person& p) const;
+  Id mender(const Person& p) const;
+  std::string magicTalk(const Person& p) const;
+
   // people from elsewhere
   Id localOf(int32_t soul) const;                      // this settlement's record of a person, or None
   bool resident(const Person& p) const { return p.alive && p.inTown && !p.visitor && !p.player; }
@@ -244,6 +251,7 @@ class Town {
   const Powers* powers_ = nullptr;        // likewise
   const Wilds* wilds_ = nullptr;          // likewise
   const Depths* depths_ = nullptr;        // likewise
+  const Magic* magic_ = nullptr;          // likewise
   Vec2 homeCell_;                         // where the settlement stands in the region
   std::vector<float> view_;               // the town's opinion of each power; it moves as people see and hear things
   std::string name_;

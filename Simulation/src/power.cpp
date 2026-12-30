@@ -352,7 +352,7 @@ struct Intrigue {
         grievance(f, s.foe, out ? -16.0f : -6.0f, s); feud(f, s.foe, out ? 8.0f : 0.0f); note(f, t, s.foe, a + " left " + b + " of " + foe + " bleeding in " + site, 1, out); break; }
       case Plot::Murder: {
         Person& p = c.P(them); if (!c.resident(p) || p.player || p.act.kind == Act::Jail || p.act.place < 0) break;
-        w.lastKilling = today(); const bool out = seen(0.45f, s); const Id at = p.act.place; const int32_t e = event(t, Ev::Murdered, out ? me : None, them, at, 0, 3, out ? f : -1); c.noteLife(them, e); if (out) gathered(c, e, at);
+        w.lastKilling = today(); const bool out = seen(0.45f, s); const Id at = p.act.place; const int32_t e = event(t, Ev::Murdered, out ? me : None, them, at, out ? 0 : me + 1, 3, out ? f : -1); c.noteLife(them, e); if (out) gathered(c, e, at);
         for (Id q : std::vector<Id>(c.houseOf(p).members)) if (q != them) c.learn(c.P(q), e, out ? me : None, None, 0, 1);
         tellSome(t, e, out ? me : None, 12); const int h1 = F(f).house, h2 = F(s.foe).house >= 0 ? F(s.foe).house : p.house; c.die(c.P(them)); grievance(f, s.foe, out ? -45.0f : -14.0f, s); feud(f, s.foe, out ? 45.0f : 12.0f);
         note(f, t, s.foe, a + " killed " + b + " of " + foe + " in " + site + " for " + us, 3, out); chronicle(out ? a + " of " + us + " murdered " + b + " of " + foe + " in " + site : b + " of " + foe + " was found murdered in " + site + ", and nobody was charged", t, out ? h1 : h2, out && h1 != h2 ? h2 : -1, out ? s.agent : s.target, 3); break; }

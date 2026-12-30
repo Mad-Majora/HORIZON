@@ -121,6 +121,11 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::Delved: return {0.1f, 0, 0.4f};      case Ev::Vanished: return {0, 0.7f, 0.8f};
     case Ev::Perished: return {0, 1.0f, 0.9f};    case Ev::Rescued: return {0.95f, -0.9f, 0.9f};
     case Ev::Returned: return {0.7f, -0.9f, 0.6f};
+    case Ev::Wonder: return {0, 0, 0.75f};        case Ev::Blessed: return {0.15f, 0, 0.2f};
+    case Ev::Cursed: return {-0.9f, 0.9f, 0.8f};  case Ev::Accused: return {-0.15f, 0.7f, 0.85f};
+    case Ev::Cleared: return {0, -0.6f, 0.7f};    case Ev::Banished: return {0, 0.95f, 0.9f};
+    case Ev::CameBack: return {0, 0, 0.65f};      case Ev::Haunted: return {0, 0.4f, 0.7f};
+    case Ev::Laid: return {0.6f, 0, 0.7f};
     default: return {0, 0, 0.2f};
   }
 }
@@ -139,6 +144,7 @@ void Town::feel(Person& p, const Event& e, Id blamed, float strength, bool first
       case Ev::Arrest: feeling = -0.8f; break;   case Ev::Hired: feeling = 0.4f; break;     case Ev::LaidOff: feeling = -0.6f; break;
       case Ev::Opened: feeling = 0.8f; break;    case Ev::Closed: feeling = -0.8f; break;   case Ev::Mastery: feeling = 0.8f; break;
       case Ev::Delved: feeling = 0.3f; break; case Ev::Rescued: feeling = 0.8f; break; case Ev::Returned: feeling = 0.5f; break;
+      case Ev::Laid: feeling = 0.5f; break; case Ev::CameBack: feeling = 0.8f; break; case Ev::Accused: feeling = 0.1f; break;
       case Ev::Slain: feeling = 0.8f; break; case Ev::Faced: feeling = 0.2f; break; case Ev::Fled: feeling = -0.4f; break;
       case Ev::Elected: feeling = 0.9f; break;   case Ev::DreamCameTrue: feeling = 0.9f; break; case Ev::Gift: case Ev::Helped: feeling = 0.2f; break;
       case Ev::FellIll: feeling = -0.2f; break;  case Ev::Recovered: feeling = 0.3f; break; case Ev::Reconciled: feeling = 0.3f; break; case Ev::CameOfAge: feeling = 0.3f; break;
@@ -156,9 +162,14 @@ void Town::feel(Person& p, const Event& e, Id blamed, float strength, bool first
   else if (e.kind == Ev::Vanished || e.kind == Ev::Perished) feeling = -0.2f - std::max(victim, 0.0f) * 0.75f;
   else if (e.kind == Ev::Rescued) feeling = 0.25f + std::max(victim, 0.0f) * 0.7f;
   else if (e.kind == Ev::Slain) feeling = 0.35f;
+  else if (e.kind == Ev::Haunted) feeling = -0.3f - 0.25f * p.trait[Worry];
   else if (e.kind == Ev::Festival || e.kind == Ev::HarvestGood) feeling = 0.3f;
   else if (im.harm > 0) feeling = -victim * im.harm;
   else feeling = 0.5f * aff(e.a) * (im.moral >= 0 ? 1.0f : -1.0f);
+  if (e.kind == Ev::Wonder) {  // the same wonder makes one neighbour kneel and another bar the door
+    const float f = feelsMagic(p) / 100; const bool harm = e.amount >= 16, mine = e.b == p.id; feeling = harm ? (mine ? -0.9f : -0.4f) : mine ? 0.75f : f * 0.45f;
+    if (blamed >= 0 && blamed != p.id) { Rel& r = rel(p.id, blamed); const float k = strength * (firsthand ? 1.0f : 0.5f), v = harm ? -0.8f : mine ? 0.8f : f; r.respect = clampf(r.respect + v * 16 * k, -100, 100); r.trust = clampf(r.trust + v * 14 * k, -100, 100); r.affection = clampf(r.affection + v * 9 * k, -100, 100); r.fear = clampf(r.fear + (harm ? 30.0f : std::max(0.0f, -v) * 28) * k * (1 - 0.5f * p.trait[Courage]), 0, 100); }
+  }
   feeling = clampf(feeling, -1, 1);
   // Judgement of whoever they believe did it.
   if (blamed >= 0 && blamed != p.id && im.moral != 0) {
