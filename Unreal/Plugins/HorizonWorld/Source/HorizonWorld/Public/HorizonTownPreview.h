@@ -61,7 +61,7 @@ private:
 	float ShownWet = -1.f, ShownSnow = -1.f;
 	TArray<FFlame> Flames;
 	TArray<int32> LitFlames;
-	float UntilRelight = 0.f;
+	float UntilRelight = 0.f, LitHour = 0.f;
 
 	void BuildTown();
 	void BuildGround(const class UHorizonTownSubsystem& Sim);

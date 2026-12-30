@@ -25,7 +25,6 @@ setpriv --reuid "$user" --regid "$group" --clear-groups env -i HOME=/home/ue4 US
   VK_ICD_FILENAMES="$icd" "UE-LocalDataCachePath=$cache" \
   timeout 105m /home/ue4/UnrealEngine/Engine/Binaries/Linux/UnrealEditor /horizon/Unreal/HORIZON.uproject \
   -game -RenderOffscreen -vulkan -AllowCPUDevices -ResX=1280 -ResY=720 -ForceRes -UseFixedTimeStep -FPS=30 \
-  -dpcvars=r.LumenScene.DirectLighting.UpdateFactor=1,r.LumenScene.Radiosity.UpdateFactor=1 \
   -unattended -nosound -nosplash -nothreadtimeout -stdout -FullStdOutLogOutput \
   -HorizonPhotos=/horizon/Unreal/Saved/Photos || echo "Unreal ended with code $?"
 chmod -R a+rX "$cache"

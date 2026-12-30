@@ -25,7 +25,7 @@ namespace
 constexpr double Storey = UHorizonTownSubsystem::FloorHeight / 100.0;
 constexpr double Street = -UHorizonTownSubsystem::StreetDrop / 100.0;
 constexpr double Thick = 0.15, DoorWidth = 1.1, DoorHeight = 2.2;
-constexpr int32 LightCount = 16;
+constexpr int32 LightCount = 12;
 }
 
 AHorizonTownPreview::AHorizonTownPreview()
@@ -63,7 +63,7 @@ void AHorizonTownPreview::BeginPlay()
 		Light->SetIntensityUnits(ELightUnits::Lumens);
 		Light->SetAttenuationRadius(900.f);
 		Light->SetSourceRadius(12.f);
-		Light->SetCastShadows(I < 6);  // the nearest few; shadows are the costly part
+		Light->SetCastShadows(true);  // without shadows a hearth shines through the walls into the street
 		Light->SetVisibility(false);
 		Light->RegisterComponent();
 		Lights.Add(Light);
@@ -159,11 +159,15 @@ void AHorizonTownPreview::BuildGround(const UHorizonTownSubsystem& Sim)
 	};
 	const double Side = hz::kTile;
 	// Open country beyond the edge of the map, so that the land reaches the horizon.
+	UInstancedStaticMeshComponent* Country = Part(TEXT("Country"), Cube, FLinearColor(0.08f, 0.17f, 0.04f));
+	Country->SetCastShadow(false);
+	Country->SetAffectDistanceFieldLighting(false);
+	Country->SetAffectDynamicIndirectLighting(false);
 	const double Far = 3000.0, Wide = Map.w * Side, Deep = Map.h * Side;
-	AddBox(Grass, -Far, -Far, Street - 0.45, Wide + 2 * Far, Far, 0.4);
-	AddBox(Grass, -Far, Deep, Street - 0.45, Wide + 2 * Far, Far, 0.4);
-	AddBox(Grass, -Far, 0, Street - 0.45, Far, Deep, 0.4);
-	AddBox(Grass, Wide, 0, Street - 0.45, Far, Deep, 0.4);
+	AddBox(Country, -Far, -Far, Street - 0.45, Wide + 2 * Far, Far, 0.4);
+	AddBox(Country, -Far, Deep, Street - 0.45, Wide + 2 * Far, Far, 0.4);
+	AddBox(Country, -Far, 0, Street - 0.45, Far, Deep, 0.4);
+	AddBox(Country, Wide, 0, Street - 0.45, Far, Deep, 0.4);
 	for (int32 Y = 0; Y < Map.h; ++Y)
 	{
 		for (int32 X = 0; X < Map.w;)
@@ -468,7 +472,8 @@ int32 AHorizonTownPreview::GetLitCount() const
 void AHorizonTownPreview::UpdateLights(float DeltaTime, float Hour)
 {
 	const bool bDark = Hour < 6.5f || Hour > 18.f;
-	UntilRelight -= DeltaTime;
+	UntilRelight = FMath::Abs(Hour - LitHour) > 0.5f ? 0.f : UntilRelight - DeltaTime;
+	LitHour = Hour;
 	if (UntilRelight <= 0.f)
 	{
 		UntilRelight = 0.5f;

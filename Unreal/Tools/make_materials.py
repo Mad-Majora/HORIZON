@@ -2,7 +2,7 @@
 
 M_Paint   everything solid: a colour with grain, which rain darkens and snow covers
 M_Cloth   the same, seen from both sides
-M_Drop    falling rain, slightly see-through
+M_Drop    falling rain and snow, slightly see-through
 """
 import unreal
 
@@ -64,6 +64,7 @@ def make(name, two_sided=False, see_through=False):
     m.set_editor_property("used_with_instanced_static_meshes", True)
     if see_through:
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+        m.set_editor_property("enable_responsive_aa", True)  # or fast drops leave trails of dots
     row = [0]
 
     def node(kind, **values):

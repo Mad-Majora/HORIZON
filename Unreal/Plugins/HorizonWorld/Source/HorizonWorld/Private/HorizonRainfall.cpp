@@ -53,7 +53,7 @@ void AHorizonRainfall::BeginPlay()
 	};
 	Coat(Rain, TEXT("/Game/Horizon/M_Drop.M_Drop"), FLinearColor(0.7f, 0.75f, 0.8f), 0.3f);
 	Coat(Splashes, TEXT("/Game/Horizon/M_Drop.M_Drop"), FLinearColor(0.7f, 0.75f, 0.8f), 0.3f);
-	Coat(Snow, TEXT("/Game/Horizon/M_Paint.M_Paint"), FLinearColor(0.85f, 0.88f, 0.92f), 1.f);
+	Coat(Snow, TEXT("/Game/Horizon/M_Drop.M_Drop"), FLinearColor(0.85f, 0.88f, 0.92f), 0.85f);
 	Dice.Initialize(41);
 	Splashing.SetNum(MostSplashes);
 }
