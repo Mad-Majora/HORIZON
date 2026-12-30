@@ -106,7 +106,7 @@ EMSCRIPTEN_KEEPALIVE const char* hz_news(int max) {
   Arr a; const auto& ev = T->events(); int k = 0; for (size_t i = ev.size(); i-- > 0 && k < max;) { const Event& e = ev[i]; bool mine = T->player() >= 0 && (e.a == T->player() || e.b == T->player()); if (e.weight < 1 && !mine) continue; ++k; const bool secret = e.kind == Ev::Theft && !e.closed && !mine;  /* an unsolved theft stays unsolved */ a.add("[" + n(int(e.id)) + "," + q(when(e.t)) + "," + q(secret ? T->describe(e, None) : T->describe(e)) + "," + n(secret ? -1 : e.a >= 0 ? e.a : e.b) + "," + n(e.place) + "," + n(int(e.weight)) + "," + n(int(e.kind)) + "]"); }
   return done(a.end());
 }
-EMSCRIPTEN_KEEPALIVE const char* hz_talk(int id, int topic, int about) { if (!okP(id) || view != R->playerTown()) return done("\"\""); std::string s = T->talk(id, static_cast<Topic>(clampi(topic, 0, 13)), about); R->sync(); return done(q(s)); }
+EMSCRIPTEN_KEEPALIVE const char* hz_talk(int id, int topic, int about) { if (!okP(id) || view != R->playerTown()) return done("\"\""); std::string s = T->talk(id, static_cast<Topic>(clampi(topic, 0, 14)), about); R->sync(); return done(q(s)); }
 EMSCRIPTEN_KEEPALIVE const char* hz_deed(int d, int target, int about, int amount) { if (view != R->playerTown()) return done(result({false, "You are not there."})); DeedResult r = T->deed(static_cast<Deed>(clampi(d, 0, 12)), target, about, amount); R->sync(); return done(result(r)); }
 EMSCRIPTEN_KEEPALIVE const char* hz_goto(int place) { if (view != R->playerTown()) return done(result({false, "You are not there."})); DeedResult r = T->goTo(place); R->sync(); return done(result(r)); }
 EMSCRIPTEN_KEEPALIVE void hz_fate(int k, int place) { if (k == 0) T->igniteBuilding(place); else if (k == 1) T->failHarvest(); else T->startFever(); }
@@ -295,6 +295,23 @@ EMSCRIPTEN_KEEPALIVE const char* hz_deep() {
 }
 EMSCRIPTEN_KEEPALIVE const char* hz_pack() { Arr a; const Depths& w = R->depths(); for (size_t i = 0; i < w.delves.size(); ++i) for (size_t k = 0; k < w.delves[i].relics.size(); ++k) if (w.delves[i].relics[k].held == Held::Carried && (w.delves[i].relics[k].kind != RelicKind::Key || w.inside == static_cast<int>(i))) a.add(relicRow(relicId(static_cast<int>(i), static_cast<int>(k)), w.delves[i].relics[k])); return done(a.end()); }
 EMSCRIPTEN_KEEPALIVE const char* hz_kin(int house) { Arr a; const Town& t = home(); int k = 0; if (house >= 0) for (const Person& p : t.people()) if (p.alive && p.inTown && !p.visitor && !p.player && p.house == house && t.age(p) > 12 && k++ < 5) a.add("[" + n(p.id) + "," + q(t.fullName(p.id)) + "," + n(t.age(p)) + "," + q(t.jobTitle(p)) + "]"); return done(a.end()); }
+EMSCRIPTEN_KEEPALIVE const char* hz_magic() {
+  const Magic& w = R->magic(); Arr known, hermits, haunts, gifted, out; const int mt = R->playerTown();
+  for (int g = 0; g < kGifts; ++g) known.add("[" + n(w.known[g]) + "," + q(giftName(static_cast<Gift>(g))) + "," + q(giftText(static_cast<Gift>(g))) + "]");
+  for (size_t i = 0; i < w.exiles.size(); ++i) { const Exile& x = w.exiles[i]; if (x.mark < 0) continue; const Town& t = R->town(x.town); Id who = None; for (const Person& p : t.people()) if (p.soul == x.soul) { who = p.id; break; } if (who < 0) continue; const Gifted* g = w.find(x.soul);
+    hermits.add("[" + n(static_cast<int>(i)) + "," + n(int(x.mark)) + "," + n(int(x.town)) + "," + n(who) + "," + q(t.fullName(who)) + "," + q(R->history().marks[static_cast<size_t>(x.mark)].name) + "," + n(R->hermitMinutes(static_cast<int>(i))) + "," + q(g && g->renown == Renown::Known ? giftName(g->gift) : "") + "]"); }
+  for (const Haunting& h : w.haunts) if (h.known && h.town == view) haunts.add("[" + n(int(h.id)) + "," + n(h.who) + "," + q(T->fullName(h.who)) + "," + n(h.place) + "]");
+  for (const Gifted& g : w.gifted) if (g.renown != Renown::Hidden) for (const Person& p : T->people()) if (p.soul == g.soul && p.alive && p.inTown && !p.visitor) gifted.add("[" + n(p.id) + "," + q(T->fullName(p.id)) + "," + q(g.renown == Renown::Known ? "Known for " + std::string(giftName(g.gift)) : "People whisper about them") + "]");
+  Arr charged; for (const Charge& c : w.charges) if (c.town == view && c.soul != kPlayerSoul) for (const Person& p : T->people()) if (p.soul == c.soul) charged.add("[" + n(p.id) + "," + q(T->fullName(p.id)) + "," + q("Accused of witchcraft, to be heard in " + n(std::max(0, c.due - T->today())) + " days") + "]");
+  for (int t = 0; t < R->size(); ++t) if (R->town(t).outcast()) out.add(n(t));
+  return done(Obj().raw("known", known.end()).num("strain", w.strain).str("charge", R->chargeText()).raw("out", out.end()).num("shut", home().outcast() ? 1 : 0).num("blessed", w.blessed > static_cast<int>(R->now() / kDay) ? 1 : 0).raw("hermits", hermits.end()).raw("haunts", haunts.end()).raw("gifted", gifted.end()).raw("charged", charged.end()).str("temper", temperName(w.temper[static_cast<size_t>(view)])).num("mt", mt).end());
+}
+EMSCRIPTEN_KEEPALIVE int hz_teaches(int id) { if (!okP(id) || view != R->playerTown()) return 0; const Gifted* g = R->magic().find(T->people()[static_cast<size_t>(id)].soul); const Rel* k = T->findRel(id, T->player()); return g && (g->renown == Renown::Known || (k && k->affection * 0.6f + k->trust * 0.6f > 38)); }
+EMSCRIPTEN_KEEPALIVE const char* hz_cast(int g, int target) { DeedResult r = R->cast(static_cast<Gift>(clampi(g, 0, kGifts - 1)), target); R->sync(); return done(result(r)); }
+EMSCRIPTEN_KEEPALIVE const char* hz_learn(int id) { DeedResult r = R->learnFrom(id); R->sync(); return done(result(r)); }
+EMSCRIPTEN_KEEPALIVE const char* hz_hermit(int i, int learn) { return done(result(R->visitHermit(i, learn != 0))); }
+EMSCRIPTEN_KEEPALIVE const char* hz_bless() { DeedResult r = R->askBlessing(); R->sync(); return done(result(r)); }
+EMSCRIPTEN_KEEPALIVE const char* hz_plea(int p) { DeedResult r = R->answerCharge(static_cast<Plea>(clampi(p, 0, 2))); R->sync(); return done(result(r)); }
 EMSCRIPTEN_KEEPALIVE const char* hz_enter(int i, int help, int torches) { return done(result(R->enter(i, help, torches))); }
 EMSCRIPTEN_KEEPALIVE const char* hz_step(int to, int careful) { return done(result(R->step(to, careful != 0))); }
 EMSCRIPTEN_KEEPALIVE const char* hz_search() { return done(result(R->search())); }

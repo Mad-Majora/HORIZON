@@ -139,6 +139,7 @@ void Town::decide(Person& p) {
     Why w = p.illness > 0.35f ? Why::Ill : Why::Injured;
     add(Act::RestSick, w, shelter, 120, 84 + p.illness * 20);
     if (m > hm(9) && m < hm(17) && hh.coin > 25 && rng_.chance(0.4f)) add(Act::SeeHealer, w, findPlace(PlaceKind::Apothecary, p.act.place), 40, 104);
+    if (m > hm(8) && m < hm(20)) if (const Id help = mender(p); help >= 0 && rng_.chance(0.5f)) add(Act::SeeHealer, w, houseOf(P(help)).home, 40, 106, help);
   }
   const bool meal = (minutesUntil(up, m + 1) < 110) ? p.food < 82 : inWindow(m, hm(11, 45), hm(13, 45)) ? p.food < 72 : inWindow(m, hm(17, 45), hm(20)) ? p.food < 80 : p.food < 32;
   if (meal && (!night || p.food < 12)) {
@@ -369,6 +370,9 @@ void Town::finishActivity(Person& p, int minutes) {
         Business& b = B(s); float& med = b.stock[static_cast<int>(Good::Medicine)];
         float strength = med >= 1 ? 0.4f : 0.18f; med = std::max(0.0f, med - 1); hh.coin -= cost; b.coin += cost; b.soldToday += cost;
         p.illness = std::max(0.0f, p.illness - strength); p.injury = std::max(0.0f, p.injury - strength);
+      } else if (s < 0 && minutes > 20 && p.act.who >= 0 && awakeHere(P(p.act.who), place)) {  // somebody who can do more than an apothecary
+        Person& who = P(p.act.who); p.illness = std::max(0.0f, p.illness - 0.45f); p.injury = std::max(0.0f, p.injury - 0.45f); who.health = std::max(20.0f, who.health - 2); if (hh.coin > 12 && who.household != p.household) { hh.coin -= 4; houseOf(who).coin += 4; }
+        const int32_t e = happen(Ev::Wonder, who.id, p.id, place, 0, 2); events_.back().closed = true; learn(p, e, who.id, None, 0, 1); witness(e, place);
       }
       break;
     }

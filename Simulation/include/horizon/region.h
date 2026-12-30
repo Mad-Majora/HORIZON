@@ -46,7 +46,7 @@ struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villa
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
-  friend struct Intrigue; friend struct Wildlife; friend struct Delving;
+  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave;
  public:
   explicit Region(const RegionConfig& cfg);
   Region() = default;
@@ -72,6 +72,7 @@ class Region {
   const Powers& powers() const { return *powers_; }
   const Wilds& wilds() const { return *wilds_; }
   const Depths& depths() const { return *depths_; }
+  const Magic& magic() const { return *magic_; }
   Vec2 where(const Venture& v, double t) const;
   Vec2 where(const Band& b, double t) const;            // in cells
   Vec2 where(const Hunt& h, double t) const;
@@ -130,6 +131,16 @@ class Region {
   std::string hallText() const;
   std::string deepFacing() const;
 
+  // Learning what cannot be learned, using it, and answering for it. magic.cpp
+  DeedResult learnFrom(Id teacher);
+  int hermitMinutes(int exile) const;                   // on foot from the player's town; -1 when nobody lives there
+  DeedResult visitHermit(int exile, bool learn);        // there and back
+  std::string castRefusal(Gift g) const;                // why not, or empty
+  DeedResult cast(Gift g, int target);                  // a person for mending, sight and cursing; a haunting's id for the dead; otherwise nothing
+  DeedResult askBlessing();                             // or, for the banished, a way back in
+  std::string chargeText() const;                       // what the player stands accused of, or empty
+  DeedResult answerCharge(Plea plea);
+
   // --- outside forces
   void closeRoad(int road, int days);
 
@@ -171,6 +182,12 @@ class Region {
   int delveWalk(int town, int mark) const;
   std::string goHome();
   bool depthsSound() const;
+  // magic.cpp
+  void wakeMagic();
+  void enchantment();
+  DeedResult lesson(int32_t soul, const std::string& given, const std::string& scene);
+  std::string secretOf(Id who) const;
+  bool magicSound() const;
   // power.cpp
   void raisePowers();
   void intrigue();
@@ -226,6 +243,7 @@ class Region {
   std::unique_ptr<Powers> powers_;
   std::unique_ptr<Wilds> wilds_;
   std::unique_ptr<Depths> depths_;
+  std::unique_ptr<Magic> magic_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
   bool outside_ = false; Vec2 cell_{};                  // out in the country, when the game says so

@@ -60,7 +60,7 @@ enum class Act : uint8_t { Idle, Sleep, Eat, Work, School, Shop, Drink, Visit, S
 
 enum class Why : uint8_t { None, Night, Exhausted, Hungry, FamilySupper, Shift, PantryLow, NeedGoods, Lonely, Friend,
   Bored, Faith, Grief, Romance, Baby, Ill, Injured, Wedding, Funeral, Festival, Jobless, Desperate, Greedy, Sentence,
-  Alarm, Restless, HouseWork, Lessons, Troubled, Market, Player, Naming, Cart, Kin, Meeting, Hunt, Delve, Count };
+  Alarm, Restless, HouseWork, Lessons, Troubled, Market, Player, Naming, Cart, Kin, Meeting, Hunt, Delve, Exile, Count };
 
 enum class Hobby : uint8_t { Fishing, Reading, Gardening, Fiddle, Carving, Stargazing, Dice, Sketching, Foraging, Singing, Count };
 enum class Dream : uint8_t { OwnBusiness, FindLove, RaiseFamily, MasterCraft, Wealth, SeeWorld, BeRespected, QuietLife, Count };
@@ -80,7 +80,8 @@ enum class Ev : uint8_t { Birth, Death, Wedding, Betrothal, Courting, Breakup, Q
   Repaid, HarvestGood, Freed, Caravan, Rumour,
   Joined, Defected, Alms, Feast, Bribed, Extorted, Raided, Bought, Strike, Murdered, Pact, Seized, Toppled,
   Mauled, Preyed, Trampled, Faced, Fled, Bounty, Slain,
-  Delved, Vanished, Perished, Rescued, Returned, Count };
+  Delved, Vanished, Perished, Rescued, Returned,
+  Wonder, Blessed, Cursed, Accused, Cleared, Banished, CameBack, Haunted, Laid, Count };
 
 // Something that really happened (or, for Rumour, something someone made up).
 struct Event {

@@ -32,6 +32,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 `Depths` (`horizon/deep.h`) turn every ruin, barrow, lair, holy house and fort on the map into a place with rooms, laid out by who built it and what happened there. They hold traps, locked doors, belongings of the region's real dead, and whatever moved in since. Townspeople go in too, and do not always come out. `hzdeep [seed] [days]` prints what is down there.
 
+`Magic` (`horizon/magic.h`) gives about one adult in a hundred a gift: mending, the sight, weather-calling, speaking with the dead, cursing or fire. Every use costs them something. Each settlement has a temper of its own, from its past and from what it has seen, and a frightened one accuses people, hears the case and sometimes drives them out, often the wrong ones. The exiles live at old places on the map and may be let back. Some of the dead stay until somebody listens. The player can be taught, can be seen, and can be made to answer for it. `hzmagic [seed] [days]` prints a year of it.
+
 The same seed always gives the same world, on every compiler and in the browser. Keep it that way: take all randomness from the town's own `Rng`, never draw from it twice inside one call or expression (compilers differ on the order), and add any new state to `serialize()` in `save.cpp`.
 
 ## Build the browser viewer

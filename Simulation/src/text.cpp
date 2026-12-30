@@ -72,7 +72,7 @@ std::string Town::activityLine(const Activity& a, const Person& p) const {
     case Act::Chores: return s.pick({"Doing the housework", "Mending and cleaning", "Seeing to the house"}) + " " + at;
     case Act::Childcare: return "Minding the little ones";
     case Act::RestSick: return "Resting in bed " + at;
-    case Act::SeeHealer: return "Being treated at the apothecary";
+    case Act::SeeHealer: return a.who >= 0 ? "Being mended by " + with : std::string("Being treated at the apothecary");
     case Act::Court: return "Spending time with " + with + " " + at;
     case Act::Mourn: return a.who >= 0 ? "At " + with + "'s grave" : "At the graveyard";
     case Act::Attend: return a.why == Why::Meeting ? "At a meeting " + at : a.why == Why::Wedding ? "At a wedding" : a.why == Why::Funeral ? "At " + with + "'s funeral" : "At the festival " + at;
@@ -114,7 +114,7 @@ std::string Town::activityLine(const Activity& a, const Person& p) const {
 
 std::string Town::activityText(const Person& p) const {
   if (!p.alive) return p.livesIn == index_ ? "Buried in " + placeCalled(PlaceKind::Graveyard) : "Dead";
-  if (p.away) return "Away on a journey";
+  if (p.away) { const Exile* x = magic_ && p.act.why == Why::Exile ? magic_->exile(p.soul) : nullptr; return x ? "Driven out. Living alone at " + markName(x->mark) : std::string("Away on a journey"); }
   if (!p.inTown) return p.livesIn != index_ && p.livesIn >= 0 ? "Lives in " + siteName(p.livesIn) : "Left " + name_;
   std::string t = activityLine(p.act, p);
   if (p.arriveT > now_) return "Walking. Next: " + lower(t);
@@ -157,6 +157,7 @@ std::string Town::reasonText(const Person& p) const {
     case Why::Market: return p.visitor ? "Came from " + siteName(p.livesIn) + " for Marketday." : "It is Marketday.";
     case Why::Hunt: return "Out hunting.";
     case Why::Delve: return "Gone to see what is left of the old places.";
+    case Why::Exile: return "Driven out of " + name_ + ".";
     case Why::Cart: return "Drove a cart here from " + siteName(p.livesIn) + ".";
     case Why::Meeting: return secretive(p) ? "Would rather not say." : "Everyone sworn to " + powers_->list[static_cast<size_t>(std::max<int>(0, p.faction))].name + " is expected.";
     case Why::Kin: return "Came from " + siteName(p.livesIn) + " to see family.";
@@ -289,6 +290,17 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::Perished: t = Bs + " died in " + markName(static_cast<int>(e.amount)); break;
     case Ev::Rescued: t = A + " brought " + B1 + " out of " + markName(static_cast<int>(e.amount)) + " alive"; break;
     case Ev::Returned: t = A + " gave " + B1 + " something that belonged to " + (past_ && e.amount >= 0 && e.amount < static_cast<float>(past_->figures.size()) ? past_->nameOf(static_cast<int32_t>(e.amount)) : std::string("their family")); break;
+    case Ev::Wonder: {
+      static const char* const did[] = {" laid hands on ", " saw what nobody could have seen", " called the rain, and it came", " spoke with the dead", "", " told a fire to stop, and it did"}; const int what = static_cast<int>(e.amount), g = clampi(what % 16, 0, 5);
+      t = what >= 16 ? A + " did something to " + (e.b >= 0 ? B1 : std::string("somebody")) + " that nobody can explain" : g == 0 ? A + did[0] + B1 + ", and " + (e.b == reader && reader >= 0 ? "I was" : e.b == player_ && reader != None ? "you were" : "they were") + " well again" : A + did[g]; break; }
+    case Ev::Blessed: t = A + " blessed everyone who came to the temple"; break;
+    case Ev::Cursed: t = blamed < 0 ? (reader == e.b && reader >= 0 ? std::string("somebody has cursed me") : Bs + was(e.b) + "cursed, and nobody knows by whom") : A + " put a curse on " + B1; break;
+    case Ev::Accused: t = A + " stood up in the square and called " + B1 + " a witch"; break;
+    case Ev::Cleared: t = "The town heard the case against " + B1 + ", and let " + (reader == e.b && reader >= 0 ? "me" : e.b == player_ && reader != None ? "you" : "them") + " be"; break;
+    case Ev::Banished: t = "The town drove " + B1 + " out for witchcraft"; break;
+    case Ev::CameBack: t = A + was(blamed) + "let back into " + name_; break;
+    case Ev::Haunted: t = nm(e.b, true) + " has been seen in the house, though we buried them"; if (reader == None) t = Bs + " was seen at home, days after dying"; break;
+    case Ev::Laid: t = blamed < 0 ? "The ghost of " + fullName(e.b) + " is at rest" : A + " talked to the ghost of " + fullName(e.b) + ", and it went"; break;
     default: t = "Something happened"; break;
   }
   return upperFirst(t);
@@ -306,6 +318,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
   auto hiAt = [&]() { int m = static_cast<int>(now_ % kDay); return std::string(m < hm(12) && m > hm(4) ? "Morning" : m < hm(18) && m > hm(4) ? "Good day" : "Evening"); };
   auto worstMemory = [&]() -> const Memory* { const Memory* b = nullptr; float v = 0.22f; for (const Memory& k : p.memories) if (std::fabs(k.feeling) * k.strength > v && findEvent(k.event)) { v = std::fabs(k.feeling) * k.strength; b = &k; } return b; };
   if (a < 3) return s.pick({"(stares at you with enormous eyes)", "(says something that is almost a word)", "(holds out a very damp wooden horse)"});
+  if (outcast() && r.affection < 35 && !p.visitor && topic != Topic::Farewell) return s.pick({"I'm not to speak to you. You know why.", "You were told to go.", "(looks straight through you)", "Not here. Not with people watching.", "The temple might hear you out. I won't."});
   if (cold && topic != Topic::Greeting && topic != Topic::Farewell) {
     // They say why, if they have a reason.
     for (const Memory& k : p.memories) { const Event* e = findEvent(k.event); if (e && k.blamed == player_ && player_ >= 0 && impactOf(e->kind).moral < -0.1f) return (k.firsthand ? "I remember what happened. " : "I heard about you. ") + describe(*e, k.blamed, speaker) + (k.from >= 0 ? ". " + P(k.from).given + " told me." : ".") + s.pick({" We have nothing to talk about.", " So no, I'd rather not.", " Leave me be."}); }
@@ -315,6 +328,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     case Topic::Past: return oldStory(p, about);
     case Topic::Wilds: return wildTalk(p);
     case Topic::Depths: return deepTalk(p);
+    case Topic::Magic: return magicTalk(p);
     case Topic::Power: return powerTalk(p, r.trust > 32 || (powers_ && p.faction >= 0 && powers_->mine == p.faction));
     case Topic::Greeting: {
       if (player_ >= 0 && a >= 14 && r.familiarity < 18) if (const Past* g = grudgeStory(p, P(player_))) { const Teller tl = teller(p); return "A " + P(player_).family + ". You've some nerve. " + past_->tell(*g, &tl) + "."; }
