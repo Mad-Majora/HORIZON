@@ -2,7 +2,6 @@
 
 #include "Engine/StaticMesh.h"
 #include "MeshDescription.h"
-#include "MeshDescriptionBuilder.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "StaticMeshAttributes.h"
 
@@ -87,29 +86,41 @@ struct FShape
 	UStaticMesh* Build(UObject* Owner, int32 Materials) const
 	{
 		FMeshDescription Mesh;
-		FStaticMeshAttributes(Mesh).Register();
-		FMeshDescriptionBuilder Builder;
-		Builder.SetMeshDescription(&Mesh);
-		Builder.SetNumUVLayers(1);
+		FStaticMeshAttributes Has(Mesh);
+		Has.Register();
+		TVertexAttributesRef<FVector3f> Spots = Has.GetVertexPositions();
+		TVertexInstanceAttributesRef<FVector3f> Normals = Has.GetVertexInstanceNormals(), Tangents = Has.GetVertexInstanceTangents();
+		TVertexInstanceAttributesRef<float> Signs = Has.GetVertexInstanceBinormalSigns();
+		TVertexInstanceAttributesRef<FVector2f> Marks = Has.GetVertexInstanceUVs();
+		TPolygonGroupAttributesRef<FName> Slots = Has.GetPolygonGroupMaterialSlotNames();
 		TArray<FName> Names;
 		TArray<FPolygonGroupID> Groups;
 		for (int32 M = 0; M < Materials; ++M)
 		{
 			Names.Add(FName(TEXT("Paint"), M));
-			Groups.Add(Builder.AppendPolygonGroup(Names[M]));
+			Groups.Add(Mesh.CreatePolygonGroup());
+			Slots[Groups[M]] = Names[M];
 		}
 		TArray<FVertexInstanceID> Corners;
 		for (int32 I = 0; I < At.Num(); ++I)
 		{
-			const FVertexInstanceID Corner = Builder.AppendInstance(Builder.AppendVertex(At[I]));
-			Builder.SetInstanceNormal(Corner, Out[I]);
-			Builder.SetInstanceUV(Corner, FVector2D(At[I].X, At[I].Z) / 100.0, 0);
+			const FVertexID Vertex = Mesh.CreateVertex();
+			Spots[Vertex] = FVector3f(At[I]);
+			const FVertexInstanceID Corner = Mesh.CreateVertexInstance(Vertex);
+			FVector Along, Across;
+			Out[I].FindBestAxisVectors(Along, Across);
+			Normals[Corner] = FVector3f(Out[I]);
+			Tangents[Corner] = FVector3f(Along);
+			Signs[Corner] = 1.f;
+			Marks.Set(Corner, 0, FVector2f(static_cast<float>(At[I].X), static_cast<float>(At[I].Z)) / 100.f);
 			Corners.Add(Corner);
 		}
 		for (int32 I = 0; I < Faces.Num(); ++I)
 		{
 			const FIntVector& F = Faces[I];
-			if (F.X != F.Y && F.Y != F.Z && F.X != F.Z) { Builder.AppendTriangle(Corners[F.X], Corners[F.Y], Corners[F.Z], Groups[Paint[I]]); }
+			if (F.X == F.Y || F.Y == F.Z || F.X == F.Z) { continue; }
+			const FVertexInstanceID Three[] = { Corners[F.X], Corners[F.Y], Corners[F.Z] };
+			Mesh.CreateTriangle(Groups[Paint[I]], Three);
 		}
 		UStaticMesh* Made = NewObject<UStaticMesh>(Owner);
 		for (const FName& Name : Names) { Made->GetStaticMaterials().Add(FStaticMaterial(nullptr, Name, Name)); }
