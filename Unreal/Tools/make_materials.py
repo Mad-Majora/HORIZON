@@ -177,7 +177,7 @@ def make_soft(name, glows, lump, rise, strength):
     unreal.log("Made " + path)
 
 
-make_soft("M_Flame", True, 45.0, 260.0, 60.0)
+make_soft("M_Flame", True, 22.0, 260.0, 12.0)
 make_soft("M_Smoke", False, 160.0, 90.0, 0.35)
 make("M_Paint")
 make("M_Cloth", two_sided=True)

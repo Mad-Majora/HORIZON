@@ -33,8 +33,8 @@ FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = fals
 }
 // Offsets are from the start spot in the street: forward to the tavern door, right, and up, in centimetres.
 const FView Views[] = {
-	{ TEXT("1-fire-night"), 21.f, FVector(-700, -1000, 1000), -14.f, 35.f, Sky(0.3f, 0.6f), true },
-	{ TEXT("2-street-night"), 22.f, FVector(0, -500, 170), 3.f, 72.f, Sky(0.3f, 0.5f) },
+	{ TEXT("1-fire-dusk"), 19.f, FVector(-700, -1000, 1150), -14.f, 35.f, Sky(0.3f, 0.6f), true },
+	{ TEXT("2-street-afternoon"), 16.5f, FVector(0, -500, 170), 3.f, 72.f, Sky(0.3f, 0.6f) },
 };
 }
 

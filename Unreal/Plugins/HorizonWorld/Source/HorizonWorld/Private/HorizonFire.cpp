@@ -101,14 +101,14 @@ void AHorizonFire::Tick(float DeltaTime)
 		FRandomStream Dice(Pl.id * 7907 + 13), SparkDice(Pl.id * 6101 + 29), SmokeDice(Pl.id * 4703 + 41);
 		FVector2D Seats[8];
 		for (FVector2D& Seat : Seats) { Seat = FVector2D(Dice.FRand(), Dice.FRand()); }
-		const int32 Tongues = 36 + FMath::RoundToInt32(84 * Strength);
+		const int32 Tongues = 110 + FMath::RoundToInt32(190 * Strength);
 		for (int32 I = 0; I < Tongues; ++I)
 		{
 			const double Life = FMath::Frac(Time * Dice.FRandRange(0.7f, 1.3f) + Dice.FRand());
 			// Flames gather around a few seats of fire, more of them as it grows.
-			const FVector2D Seat = Seats[Dice.RandRange(0, FMath::Clamp(FMath::CeilToInt32(Strength * 8.0), 2, 8) - 1)];
+			const FVector2D Seat = Seats[Dice.RandRange(0, FMath::Clamp(FMath::CeilToInt32(Strength * 8.0) + 2, 4, 8) - 1)];
 			const double U = FMath::Clamp(Seat.X + Dice.FRandRange(-0.11f, 0.11f), 0.0, 1.0), V = FMath::Clamp(Seat.Y + Dice.FRandRange(-0.11f, 0.11f), 0.0, 1.0);
-			const double Big = Dice.FRandRange(0.6f, 1.5f) * (0.8 + 0.7 * Strength);
+			const double Big = Dice.FRandRange(0.4f, 1.2f) * (0.6 + 0.7 * Strength);
 			FVector At;
 			if (I % 3 == 0)
 			{
@@ -122,7 +122,7 @@ void AHorizonFire::Tick(float DeltaTime)
 				// Through the roof, which is highest along its middle.
 				const bool bRidgeX = Size.X >= Size.Y;
 				const double Slope = (1.0 - FMath::Abs((bRidgeX ? V : U) * 2.0 - 1.0)) * FMath::Min(Size.X, Size.Y) * 0.35;
-				At = FVector(Plan.Min.X + U * Size.X, Plan.Min.Y + V * Size.Y, Eaves + Slope);
+				At = FVector(Plan.Min.X + U * Size.X, Plan.Min.Y + V * Size.Y, Eaves + Slope + 40.0);
 			}
 			At += FVector(Wind.X * 0.25, Wind.Y * 0.25, 190.0 * Big) * Life;
 			const double Swell = FMath::Sin(FMath::Sqrt(Life) * UE_DOUBLE_PI) * Big;
