@@ -18,12 +18,12 @@
 namespace
 {
 // Bounced light builds up over many frames, so let each view settle before taking the picture.
-constexpr int32 SettleFrames = 48, SaveFrames = 4;
+constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; };
 // Offsets are from the start spot in the street: forward to the tavern door, right, and up, in centimetres.
 const FView Views[] = {
-	{ TEXT("1-street-afternoon"), 16.5f, FVector(-350, -700, 170), 3.f, 38.f },
+	{ TEXT("1-street-afternoon"), 16.5f, FVector(0, -500, 170), 3.f, 72.f },
 	{ TEXT("2-tavern-night"), 20.5f, FVector(420, 0, 185), -4.f, 12.f },
 	{ TEXT("3-above-morning"), 8.f, FVector(-5500, 0, 3200), -24.f, 0.f },
 };

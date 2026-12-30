@@ -276,6 +276,18 @@ void AHorizonTownPreview::BuildTown()
 				const FRotator Turn(-Tilt, bRidgeX ? S * 90.0 : (S > 0 ? 0.0 : 180.0), 0);
 				Roofs->AddInstance(FTransform(Turn, Centre * 100.0, FVector(Slope, Length, 0.12)));
 			}
+			// Close the triangular ends with courses that narrow towards the ridge.
+			constexpr int32 Courses = 10;
+			const double Wide = Half - 0.4, Tall = Rise * Wide / Half, Course = Tall / Courses, Base = Pl.floors * Storey - 0.1;
+			for (int32 I = 0; I < Courses; ++I)
+			{
+				const double Reach = Wide * (1.0 - (I + 0.5) / Courses);
+				for (const double End : { bRidgeX ? Top.Min.X : Top.Min.Y, bRidgeX ? Top.Max.X : Top.Max.Y })
+				{
+					if (bRidgeX) { AddBox(Walls, End - Thick / 2, Mid.Y - Reach, Base + I * Course, Thick, Reach * 2, Course); }
+					else { AddBox(Walls, Mid.X - Reach, End - Thick / 2, Base + I * Course, Reach * 2, Thick, Course); }
+				}
+			}
 		}
 
 		for (const hz::Furn& F : Pl.furniture)
@@ -370,11 +382,11 @@ void AHorizonTownPreview::Tick(float DeltaTime)
 	TArray<int32> Ids;
 	TArray<FVector> Where;
 	Sim->GetResidentLocations(Ids, Where);
-	auto Draw = [&Where](UInstancedStaticMeshComponent* To, double Height, const FVector& Size)
+	auto Draw = [](UInstancedStaticMeshComponent* To, const TArray<FVector>& At, double Height, const FVector& Size)
 	{
 		TArray<FTransform> Transforms;
-		Transforms.Reserve(Where.Num());
-		for (const FVector& P : Where) { Transforms.Add(FTransform(FRotator::ZeroRotator, P + FVector(0, 0, Height), Size)); }
+		Transforms.Reserve(At.Num());
+		for (const FVector& P : At) { Transforms.Add(FTransform(FRotator::ZeroRotator, P + FVector(0, 0, Height), Size)); }
 		if (To->GetInstanceCount() != Transforms.Num())
 		{
 			To->ClearInstances();
@@ -382,6 +394,11 @@ void AHorizonTownPreview::Tick(float DeltaTime)
 		}
 		else if (Transforms.Num() > 0) { To->BatchUpdateInstancesTransforms(0, Transforms, false, true, true); }
 	};
-	Draw(Part(TEXT("Residents"), Cylinder, FLinearColor(0.1f, 0.13f, 0.3f), false), 72, FVector(0.38, 0.38, 1.44));
-	Draw(Part(TEXT("Heads"), Sphere, FLinearColor(0.55f, 0.33f, 0.22f), false), 158, FVector(0.25, 0.25, 0.29));
+	// Everyone keeps the same colour of clothes.
+	static const FLinearColor Dyes[] = { FLinearColor(0.08f, 0.12f, 0.26f), FLinearColor(0.27f, 0.07f, 0.05f), FLinearColor(0.09f, 0.18f, 0.08f), FLinearColor(0.31f, 0.21f, 0.07f), FLinearColor(0.22f, 0.19f, 0.16f) };
+	static const FName Names[] = { TEXT("Residents0"), TEXT("Residents1"), TEXT("Residents2"), TEXT("Residents3"), TEXT("Residents4") };
+	TArray<FVector> Dressed[UE_ARRAY_COUNT(Dyes)];
+	for (int32 I = 0; I < Ids.Num(); ++I) { Dressed[Ids[I] % UE_ARRAY_COUNT(Dyes)].Add(Where[I]); }
+	for (int32 I = 0; I < UE_ARRAY_COUNT(Dyes); ++I) { Draw(Part(Names[I], Cylinder, Dyes[I], false), Dressed[I], 72, FVector(0.38, 0.38, 1.44)); }
+	Draw(Part(TEXT("Heads"), Sphere, FLinearColor(0.55f, 0.33f, 0.22f), false), Where, 158, FVector(0.25, 0.25, 0.29));
 }

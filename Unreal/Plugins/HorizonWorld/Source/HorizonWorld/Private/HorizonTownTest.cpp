@@ -50,7 +50,7 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 			TestNotNull(FString::Printf(TEXT("%s has a mesh"), *Part->GetName()), Part->GetStaticMesh().Get());
 			if (Part->GetName() == TEXT("Rocks")) { continue; }  // not every town has any
 			TestTrue(FString::Printf(TEXT("%s are drawn (%d)"), *Part->GetName(), Part->GetInstanceCount()), Part->GetInstanceCount() > 0);
-			if (Part->GetName() == TEXT("Residents")) { TestEqual(TEXT("Everyone in town has a marker"), Part->GetInstanceCount(), Ids.Num()); }
+			if (Part->GetName() == TEXT("Heads")) { TestEqual(TEXT("Everyone in town has a marker"), Part->GetInstanceCount(), Ids.Num()); }
 		}
 
 		TestTrue(FString::Printf(TEXT("There are loose things to pick up (%d)"), Preview->GetPropCount()), Preview->GetPropCount() > 50);
