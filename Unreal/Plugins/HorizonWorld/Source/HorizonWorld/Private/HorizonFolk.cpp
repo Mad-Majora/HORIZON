@@ -1,0 +1,246 @@
+#include "HorizonFolk.h"
+
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "HorizonTownSubsystem.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInterface.h"
+#include "horizon/town.h"
+
+using namespace hz::figure;
+
+namespace
+{
+constexpr double NearReach = 6500.0, FarReach = 45000.0, FaceReach = 1600.0;  // centimetres
+
+const FLinearColor Dyes[] = { FLinearColor(0.09f, 0.14f, 0.27f), FLinearColor(0.27f, 0.07f, 0.05f), FLinearColor(0.1f, 0.18f, 0.08f), FLinearColor(0.31f, 0.21f, 0.07f), FLinearColor(0.24f, 0.2f, 0.16f), FLinearColor(0.16f, 0.09f, 0.05f), FLinearColor(0.2f, 0.09f, 0.18f), FLinearColor(0.38f, 0.34f, 0.27f), FLinearColor(0.07f, 0.17f, 0.17f) };
+const FLinearColor Trousers[] = { FLinearColor(0.12f, 0.09f, 0.06f), FLinearColor(0.09f, 0.085f, 0.08f), FLinearColor(0.2f, 0.16f, 0.11f), FLinearColor(0.07f, 0.08f, 0.1f) };
+const FLinearColor Hairs[] = { FLinearColor(0.02f, 0.015f, 0.012f), FLinearColor(0.07f, 0.035f, 0.015f), FLinearColor(0.16f, 0.08f, 0.03f), FLinearColor(0.36f, 0.24f, 0.09f), FLinearColor(0.27f, 0.08f, 0.02f), FLinearColor(0.045f, 0.025f, 0.015f) };
+const FLinearColor Skins[] = { FLinearColor(0.6f, 0.36f, 0.25f), FLinearColor(0.52f, 0.3f, 0.2f), FLinearColor(0.42f, 0.23f, 0.14f), FLinearColor(0.64f, 0.41f, 0.3f), FLinearColor(0.28f, 0.14f, 0.08f) };
+
+Doing WorkOf(hz::BizKind Kind, int32 Id)
+{
+	using K = hz::PlaceKind;
+	switch (Kind)
+	{
+	case K::Farm: case K::Pasture: return Doing::Dig;
+	case K::Smithy: case K::Carpenter: case K::Builder: case K::Mine: case K::Woodcutter: return Doing::Hammer;
+	case K::Mill: case K::Bakery: case K::Butcher: case K::Fishery: case K::Weaver: case K::Tailor: case K::Apothecary: return Doing::Knead;
+	case K::Tavern: return Id % 2 ? Doing::Sweep : Doing::Talk;
+	case K::Store: case K::Hall: case K::School: return Doing::Talk;
+	default: return Doing::Stand;
+	}
+}
+
+Doing DoingOf(const hz::Town& Town, const hz::Person& P, int32 Age)
+{
+	using A = hz::Act;
+	switch (P.act.kind)
+	{
+	case A::Sleep: case A::RestSick: return Doing::Lie;
+	case A::Eat: return Doing::Eat;
+	case A::Drink: return Doing::Drink;
+	case A::Jail: return Doing::Sit;
+	case A::School: return Doing::Read;
+	case A::Work: return P.business >= 0 ? WorkOf(Town.businesses()[static_cast<size_t>(P.business)].kind, P.id) : Doing::Stand;
+	case A::Shop: case A::Visit: case A::Chat: case A::Court: case A::SeekWork: return Doing::Talk;
+	case A::Worship: return Doing::Pray;
+	case A::Mourn: return Doing::Mourn;
+	case A::Play: return Age < 14 ? Doing::Play : Doing::Talk;
+	case A::Chores: return P.id % 2 ? Doing::Sweep : Doing::Knead;
+	case A::FightFire: return Doing::Throw;
+	case A::Hobby:
+		switch (P.hobby)
+		{
+		case hz::Hobby::Reading: case hz::Hobby::Sketching: case hz::Hobby::Dice: return Doing::Read;
+		case hz::Hobby::Gardening: case hz::Hobby::Foraging: return Doing::Dig;
+		case hz::Hobby::Carving: return Doing::Knead;
+		default: return Doing::Stand;
+		}
+	default: return Doing::Stand;
+	}
+}
+bool Seated(Doing D) { return D == Doing::Sit || D == Doing::Eat || D == Doing::Drink || D == Doing::Read; }
+uint32 Mixed(int32 Id, uint32 Salt) { return HashCombine(::GetTypeHash(static_cast<uint32>(Id) * 7919u), ::GetTypeHash(Salt * 104729u)); }
+}
+
+AHorizonFolk::AHorizonFolk()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void AHorizonFolk::BeginPlay()
+{
+	Super::BeginPlay();
+	UMaterialInterface* Skin = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_Folk.M_Folk"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Skin) { Skin = UMaterial::GetDefaultMaterial(MD_Surface); }
+	for (int32 I = 0; I < Bits; ++I) { Parts[I].Make(this, shape(static_cast<Bit>(I)), Skin, static_cast<Bit>(I) != Bit::Eyes); }
+}
+
+void AHorizonFolk::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
+	const hz::Town* Here = Sim ? Sim->GetTown() : nullptr;
+	if (!Here) { return; }
+	if (Town != Sim->GetTownIndex()) { Town = Sim->GetTownIndex(); Souls.Reset(); }
+	const FVector Origin = Sim->GetTownOrigin(Town);
+	FVector Eye = GetActorLocation();
+	const APawn* Player = nullptr;
+	if (const APlayerController* Mind = GetWorld()->GetFirstPlayerController())
+	{
+		FRotator Unused;
+		Mind->GetPlayerViewPoint(Eye, Unused);
+		Player = Mind->GetPawn();
+	}
+	const float Time = static_cast<float>(GetWorld()->GetTimeSeconds());
+	Near = Far = 0;
+	for (int32& N : Doings) { N = 0; }
+	const TArray<FHorizonStanding>& Everyone = Sim->GetStanding();
+
+	for (const FHorizonStanding& Now : Everyone)
+	{
+		const double Away = FVector::Dist(Now.Location, Eye);
+		if (Away > FarReach) { continue; }
+		const hz::Person& P = Here->people()[static_cast<size_t>(Now.Id)];
+		FSoul& Soul = Souls.FindOrAdd(Now.Id);
+		Soul.Seen = GFrameCounter;
+		const int32 Age = Here->age(P);
+		const float Seed = (Mixed(Now.Id, 1) % 1000) * 0.0137f;
+		const float Grown = Age >= 18 ? 1.f : 0.42f + 0.58f * Age / 18.f;
+		const float Tall = Grown * (P.female ? 0.95f : 1.01f) * (0.96f + 0.08f * (Mixed(Now.Id, 2) % 100) / 100.f);
+		const bool bSkirt = P.female;
+		Doing Does = Now.bWalking ? Doing::Walk : DoingOf(*Here, P, Age);
+		if (Age < 1) { Does = Doing::Lie; }
+		FVector At = Now.Location;
+
+		// Which way they face: where they walk, else whatever or whoever is beside them.
+		const FVector Went = Soul.bNew ? FVector::ZeroVector : At - Soul.At;
+		if (Now.bWalking) { if (Went.SizeSquared2D() > 0.01) { Soul.Rest = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Went.Y, Went.X))); } }
+		else if (Soul.Arrived != P.arriveT)
+		{
+			Soul.Arrived = P.arriveT;
+			Soul.Rest = static_cast<float>(Mixed(Now.Id, 3) % 360);
+			double Closest = Does == Doing::Talk ? 0.0 : 160.0;
+			if (P.act.place >= 0)
+			{
+				const hz::Place& Pl = Here->places()[static_cast<size_t>(P.act.place)];
+				const float Floor = static_cast<float>(FMath::RoundToInt32((At.Z - Origin.Z) / UHorizonTownSubsystem::FloorHeight));
+				for (const hz::Furn& F : Pl.furniture)
+				{
+					if (static_cast<float>(Pl.rooms[static_cast<size_t>(F.room)].floor) != Floor) { continue; }
+					const FVector Middle = Origin + FVector(F.x + F.w / 2, F.y + F.h / 2, 0) * 100.0;
+					const double Off = FVector::Dist2D(Middle, At);
+					if (Off < Closest) { Closest = Off; Soul.Rest = static_cast<float>((Middle - At).Rotation().Yaw); }
+				}
+			}
+			if (Does == Doing::Talk || Does == Doing::Stand || Does == Doing::Play)
+			{
+				double Beside = 350.0;
+				for (const FHorizonStanding& Other : Everyone)
+				{
+					const double Off = FVector::Dist(Other.Location, At);
+					if (Other.Id != Now.Id && Off < Beside && Off > 20.0) { Beside = Off; Soul.Rest = static_cast<float>((Other.Location - At).Rotation().Yaw); }
+				}
+			}
+		}
+		float Seat = 45.f, Wanted = Soul.Rest;
+		if (Does == Doing::Lie)
+		{
+			// Along the bed, with the head at its near end.
+			Seat = 6.f;
+			const FVector In = (At - Origin) / 100.0;
+			if (P.act.place >= 0)
+			{
+				for (const hz::Furn& F : Here->places()[static_cast<size_t>(P.act.place)].furniture)
+				{
+					if ((F.kind != hz::FurnKind::Bed && F.kind != hz::FurnKind::DoubleBed) || In.X < F.x || In.Y < F.y || In.X > F.x + F.w || In.Y > F.y + F.h) { continue; }
+					Seat = 45.f;
+					Wanted = F.w < F.h ? 90.f : 0.f;
+					if (F.w < F.h) { At.Y = Origin.Y + (F.y + F.h * 0.46) * 100.0; } else { At.X = Origin.X + (F.x + F.w * 0.46) * 100.0; }
+				}
+			}
+			Soul.Yaw = Wanted;
+		}
+		// People turn to someone who comes up to them.
+		const FVector ToPlayer = Player ? Player->GetActorLocation() - At : FVector(UE_BIG_NUMBER);
+		const bool bMet = Player && ToPlayer.Size2D() < 230.0 && FMath::Abs(ToPlayer.Z) < 200.0;
+		if (bMet && (Does == Doing::Stand || Does == Doing::Talk)) { Wanted = static_cast<float>(ToPlayer.Rotation().Yaw); }
+		const float Quick = 1.f - FMath::Exp(-DeltaTime * 6.f);
+		Soul.Yaw = Soul.bNew ? Wanted : FRotator::NormalizeAxis(Soul.Yaw + FRotator::NormalizeAxis(Wanted - Soul.Yaw) * Quick);
+		if (Went.Size2D() < 300.0) { Soul.Stride = FMath::Frac(Soul.Stride + static_cast<float>(Went.Size2D()) / (StrideLength * Tall * (bSkirt ? SkirtStride : 1.f))); }
+		Soul.At = Now.Location;
+		Soul.bNew = false;
+
+		const FLinearColor Cloth = Dyes[Mixed(Now.Id, 4) % UE_ARRAY_COUNT(Dyes)];
+		const FTransform Whole(FRotator(0, Soul.Yaw, 0), At, FVector(Tall));
+		if (Away > NearReach)
+		{
+			Soul.bPosed = false;
+			if (Does == Doing::Lie) { continue; }  // indoors and out of sight
+			Parts[static_cast<int32>(Bit::Far)].Add(Whole, Cloth);
+			++Far;
+			continue;
+		}
+		++Near;
+		++Doings[static_cast<int32>(Does)];
+
+		Pose Target = pose(Does, Soul.Stride, Time, Seed);
+		if (bSkirt && Does == Doing::Walk) { shorten(Target); }
+		if (Player && ToPlayer.Size() < 420.0 && Does != Doing::Lie && Does != Doing::Pray && Does != Doing::Walk)
+		{
+			const float Turn = FRotator::NormalizeAxis(static_cast<float>(ToPlayer.Rotation().Yaw) - Soul.Yaw);
+			if (FMath::Abs(Turn) < 85.f) { Target.v[Pose::Turn] = FMath::Clamp(Turn, -60.f, 60.f) - Target.v[Pose::Twist]; Target.v[Pose::Nod] *= 0.3f; }
+		}
+		// Bodies ease from one thing into the next.
+		if (Soul.bPosed) { Soul.Pose.towards(Target, 1.f - FMath::Exp(-DeltaTime * (Does == Doing::Walk ? 14.f : 7.f))); }
+		else { Soul.Pose = Target; Soul.bPosed = true; }
+		const bool bDown = Soul.Pose.v[Pose::Drop] > 0.5f, bLies = Soul.Pose.v[Pose::Recline] > 45.f;
+		const Body B = assemble(Soul.Pose, Seat / Tall);
+
+		auto Put = [&](Bit Which, const Joint& J, const FLinearColor& Color) { Parts[static_cast<int32>(Which)].Add(FHorizonCrowd::Place(J, Whole), Color); };
+		const FLinearColor Skin = Skins[Mixed(P.house >= 0 ? P.house : Now.Id, 5) % 16 < 15 ? Mixed(P.house >= 0 ? P.house : Now.Id, 5) % 4 : 4];
+		const float Grey = FMath::Clamp((Age - 42 - static_cast<int32>(Mixed(Now.Id, 6) % 12)) / 18.f, 0.f, 1.f);
+		const FLinearColor Hair = FMath::Lerp(Hairs[P.hair % UE_ARRAY_COUNT(Hairs)], FLinearColor(0.42f, 0.41f, 0.4f), Grey);
+		const FLinearColor Legs = Trousers[Mixed(Now.Id, 7) % UE_ARRAY_COUNT(Trousers)], Leather(0.07f, 0.04f, 0.022f), Wood(0.23f, 0.12f, 0.05f);
+		Put(Bit::Torso, B.torso, Cloth);
+		Put(Bit::Head, B.head, Skin);
+		if (Away < FaceReach) { Put(Bit::Eyes, B.head, Skin); }
+		if (Age >= 1) { Put(P.female && Age > 3 ? Bit::LongHair : Bit::Hair, B.head, Hair); }
+		if (!P.female && Age > 21 && Mixed(Now.Id, 8) % 5 < 2) { Put(Bit::Beard, B.head, Hair); }
+		if (bLies) { Put(Bit::Blanket, Joint::make({ 0, 0, B.hips.at.z }), Dyes[Mixed(P.household, 9) % UE_ARRAY_COUNT(Dyes)]); }
+		else if (bSkirt) { Put(bDown ? Bit::Lap : Bit::Skirt, B.hips, Cloth); }
+		else if (!bDown) { Put(Bit::Hem, B.hips, Cloth); }
+		for (int32 S = 0; S < 2; ++S)
+		{
+			Put(Bit::UpperArm, B.upperArm[S], Cloth);
+			Put(Bit::Forearm, B.forearm[S], Cloth);
+			Put(Bit::Hand, B.hand[S], Skin);
+			if (bLies) { continue; }
+			if (!bSkirt || bDown) { Put(Bit::Thigh, B.thigh[S], bSkirt ? Cloth : Legs); }
+			Put(Bit::Shin, B.shin[S], Legs);
+			Put(Bit::Shoe, B.shoe[S], Leather);
+		}
+		if (P.business >= 0 && P.act.kind == hz::Act::Work && !Now.bWalking)
+		{
+			const hz::BizKind Trade = Here->businesses()[static_cast<size_t>(P.business)].kind;
+			using K = hz::PlaceKind;
+			if (Trade == K::Smithy) { Put(Bit::Apron, B.torso, Leather * 1.6f); }
+			else if (Trade == K::Bakery || Trade == K::Butcher || Trade == K::Tavern || Trade == K::Apothecary || Trade == K::Mill) { Put(Bit::Apron, B.torso, FLinearColor(0.5f, 0.46f, 0.38f)); }
+			else if (Trade == K::Farm || Trade == K::Pasture || Trade == K::Fishery) { Put(Bit::Hat, B.head, FLinearColor(0.5f, 0.38f, 0.17f)); }
+		}
+		switch (Does)
+		{
+		case Doing::Hammer: Put(Bit::Hammer, B.hand[1], Wood); break;
+		case Doing::Drink: Put(Bit::Mug, B.hand[1], Wood); break;
+		case Doing::Sweep: case Doing::Dig: Put(Bit::Broom, B.hand[1], Wood); break;
+		case Doing::Throw: Put(Bit::Bucket, B.hand[1], Wood); break;
+		default: break;
+		}
+		if (Seated(Does)) { Put(Bit::Stool, Joint::make({ 0, 0, 45.f / Tall }), Wood); }
+	}
+	for (FHorizonCrowd& Part : Parts) { Part.Flush(); }
+	for (auto It = Souls.CreateIterator(); It; ++It) { if (It.Value().Seen != GFrameCounter) { It.RemoveCurrent(); } }
+}

@@ -36,6 +36,9 @@ struct HORIZONWORLD_API FHorizonResident
 	UPROPERTY(BlueprintReadOnly, Category = "Horizon") bool bAsleep = false;
 };
 
+/** Someone alive and in town, and where. */
+struct FHorizonStanding { int32 Id = -1; FVector Location = FVector::ZeroVector; bool bWalking = false; };
+
 USTRUCT(BlueprintType)
 struct HORIZONWORLD_API FHorizonWeather
 {
@@ -130,10 +133,15 @@ public:
 	/** Positions only, for everyone alive and in this town, or in the one nearest the player. Cheap enough to call every frame. */
 	void GetResidentLocations(TArray<int32>& OutIds, TArray<FVector>& OutLocations, int32 Index = -1) const;
 
+	/** The same, with who is walking. Worked out once for each moment, however often it is asked for. */
+	const TArray<FHorizonStanding>& GetStanding(int32 Index = -1) const;
+
 	UFUNCTION(BlueprintCallable, Category = "Horizon") FString Talk(int32 Id, EHorizonTopic Topic, int32 About = -1);
 	/** What stands in the player's way out in the country, or empty. */
 	UFUNCTION(BlueprintPure, Category = "Horizon") FString GetThreat() const;
 	UFUNCTION(BlueprintCallable, Category = "Horizon") FString FaceThreat(EHorizonStance Stance);
+	/** Where the nearest band of one kind of beast is, in the order of hz::Beast. */
+	bool FindBeasts(int32 Kind, const FVector& Near, FVector& Out) const;
 	/** Something the player should be told, once. */
 	FString TakeNotice() { return MoveTemp(Notice); }
 	UFUNCTION(BlueprintCallable, Category = "Horizon") FString DoDeed(EHorizonDeed Deed, int32 Target, int32 About = -1, int32 Coins = 0);
@@ -165,6 +173,9 @@ private:
 	double Fraction = 0.0;
 	int32 PlayerPlace = -1;
 	FString Notice;
+	struct FGlance { double When = -1.0; int64 Changes = -1; TArray<FHorizonStanding> People; };
+	mutable TMap<int32, TUniquePtr<FGlance>> Glances;
+	int64 Changes = 0;  // counts whatever may move people without the clock moving
 	TOptional<FHorizonWeather> Forced;
 	float GroundWet = 0.f, SnowCover = 0.f;
 

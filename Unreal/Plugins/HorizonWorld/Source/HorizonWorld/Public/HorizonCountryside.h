@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "HorizonCrowd.h"
 #include "HorizonCountryside.generated.h"
 
 class AHorizonTownPreview;
@@ -46,7 +47,7 @@ private:
 		friend uint32 GetTypeHash(const FPatchKey& K) { return HashCombine(HashCombine(::GetTypeHash(K.Level), ::GetTypeHash(K.X)), ::GetTypeHash(K.Y)); }
 	};
 	struct FGrove { TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Parts; bool bNear = false; int32 Trees = 0; };
-	struct FKind { TObjectPtr<UInstancedStaticMeshComponent> Bodies, Legs; float Hip = 0, Track = 0, Stance = 0, Scale = 1; bool bUpright = false; };
+	struct FBeast { FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Stride = 0.f, Pace = 0.f, Graze = 0.f, Rest = 0.f; uint64 Seen = 0; bool bNew = true; };
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Cube;
 	UPROPERTY() TObjectPtr<UStaticMesh> Plane;
@@ -62,12 +63,12 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Blades;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Stone;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Timber;
-	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> BeastParts;
 	UPROPERTY() TMap<int32, TObjectPtr<AHorizonTownPreview>> Towns;
 	TMap<FPatchKey, TWeakObjectPtr<UProceduralMeshComponent>> Patches;
 	TMap<FIntPoint, FGrove> Groves;
 	TMap<FIntPoint, FGrove> Swards;
-	TArray<FKind> Kinds;
+	TArray<FHorizonCrowd> Kinds[hz::figure::Limbs];  // for each limb, one for each kind of beast
+	TMap<int64, FBeast> Beasts;
 	int32 Drawn = 0;
 	FVector LastEye = FVector(UE_BIG_NUMBER);
 	float ShownWet = -1.f, ShownSnow = -1.f, UntilLook = 0.f;
@@ -85,6 +86,6 @@ private:
 	void SowSward(const FIntPoint& Where, FGrove& Out);
 	static void Fell(FGrove& Grove);
 	void UpdateTowns(const FVector& Eye);
-	void UpdateBeasts(const FVector& Eye);
+	void UpdateBeasts(const FVector& Eye, float DeltaTime);
 	void UpdateWeather();
 };

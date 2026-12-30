@@ -9,6 +9,7 @@
 #include "HorizonShapes.h"
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
+#include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
@@ -27,31 +28,6 @@ constexpr double TownIn = 1100.0, TownOut = 1500.0, BeastReach = 700.0;
 double Square(int32 Level) { return Biggest / static_cast<double>(1 << Level); }
 float F(double V) { return static_cast<float>(V); }
 
-// In the order of hz::Beast.
-const HorizonShapes::FBeastPlan Plans[] = {
-	{ 42, 26, 9, 14, 7, 4, 0, false, false, FLinearColor(0.2f, 0.13f, 0.07f) },      // hare
-	{ 125, 105, 21, 66, 13, 42, 38, false, false, FLinearColor(0.22f, 0.1f, 0.045f) },  // deer
-	{ 125, 85, 27, 38, 21, 2, 0, false, false, FLinearColor(0.05f, 0.04f, 0.03f) },     // boar
-	{ 105, 78, 20, 42, 11, 22, 26, false, false, FLinearColor(0.3f, 0.27f, 0.22f) },   // goat
-	{ 230, 170, 45, 88, 27, 14, 42, false, false, FLinearColor(0.07f, 0.04f, 0.025f) }, // aurochs
-	{ 115, 80, 18, 48, 14, 14, 0, false, false, FLinearColor(0.12f, 0.12f, 0.12f) },    // wolf
-	{ 190, 125, 41, 55, 24, 10, 0, false, false, FLinearColor(0.08f, 0.045f, 0.025f) }, // bear
-	{ 0, 330, 75, 120, 34, 0, 0, true, false, FLinearColor(0.12f, 0.15f, 0.1f) },       // troll
-	{ 260, 180, 44, 95, 26, 46, 0, false, true, FLinearColor(0.25f, 0.16f, 0.07f) },   // gryphon
-	{ 0, 185, 26, 82, 14, 0, 0, true, false, FLinearColor(0.16f, 0.19f, 0.2f) },        // wight
-	{ 900, 330, 95, 150, 60, 150, 90, false, true, FLinearColor(0.12f, 0.03f, 0.02f) }, // wyrm
-};
-static_assert(UE_ARRAY_COUNT(Plans) == hz::kBeasts);
-
-void Draw(UInstancedStaticMeshComponent* To, const TArray<FTransform>& At)
-{
-	if (To->GetInstanceCount() != At.Num())
-	{
-		To->ClearInstances();
-		if (At.Num() > 0) { To->AddInstances(At, false, true); }
-	}
-	else if (At.Num() > 0) { To->BatchUpdateInstancesTransforms(0, At, true, true, true); }
-}
 }
 
 AHorizonCountryside::AHorizonCountryside()
@@ -184,25 +160,12 @@ void AHorizonCountryside::BuildBridges()
 
 void AHorizonCountryside::BuildBeasts()
 {
-	UStaticMesh* Leg = HorizonShapes::Leg(this);
-	for (const HorizonShapes::FBeastPlan& Plan : Plans)
+	UMaterialInterface* Skin = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_Folk.M_Folk"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Skin) { Skin = UMaterial::GetDefaultMaterial(MD_Surface); }
+	for (int32 L = 0; L < hz::figure::Limbs; ++L)
 	{
-		UMaterialInstanceDynamic* Hide = Coat(Paint, Plan.Color, 0.f);
-		FKind Kind;
-		Kind.Bodies = Part(HorizonShapes::Beast(this, Plan), false);
-		Kind.Legs = Part(Leg, false);
-		for (UInstancedStaticMeshComponent* C : { Kind.Bodies.Get(), Kind.Legs.Get() })
-		{
-			C->SetMaterial(0, Hide);
-			C->RegisterComponent();
-			BeastParts.Add(C);
-		}
-		Kind.Hip = Plan.bUpright ? Plan.Legs + 10.f : FMath::Max(Plan.Legs, Plan.Tall - Plan.Thick * 1.1f);
-		Kind.Track = Plan.Thick * (Plan.bUpright ? 0.45f : 0.5f);
-		Kind.Stance = Plan.bUpright ? 0.f : Plan.Long * 0.34f;
-		Kind.Scale = Plan.Thick / (Plan.bUpright ? 32.f : 28.f);
-		Kind.bUpright = Plan.bUpright;
-		Kinds.Add(Kind);
+		Kinds[L].SetNum(hz::kBeasts);
+		for (int32 K = 0; K < hz::kBeasts; ++K) { Kinds[L][K].Make(this, hz::figure::shape(K, static_cast<hz::figure::Limb>(L)), Skin); }
 	}
 }
 
@@ -489,20 +452,20 @@ void AHorizonCountryside::UpdateTowns(const FVector& Eye)
 }
 
 // The simulation says where each band is. Its members wander about there on their own.
-void AHorizonCountryside::UpdateBeasts(const FVector& Eye)
+void AHorizonCountryside::UpdateBeasts(const FVector& Eye, float DeltaTime)
 {
 	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
 	const hz::Country& Land = *Sim->GetCountry();
 	const hz::Region& Region = *Sim->GetRegion();
 	const double Time = GetWorld()->GetTimeSeconds(), Now = Sim->GetMinutes();
-	TArray<FTransform> Bodies[hz::kBeasts], Legs[hz::kBeasts];
 	Drawn = 0;
 	for (const hz::Band& B : Region.wilds().bands)
 	{
 		const hz::Vec2 Middle = Land.place(Region.where(B, Now));
 		if (B.count <= 0 || FVector2D::Distance(FVector2D(Middle.x, Middle.y), FVector2D(Eye) / 100.0) > BeastReach) { continue; }
 		const int32 K = static_cast<int32>(B.kind);
-		const FKind& Kind = Kinds[K];
+		const hz::figure::Frame& Build = hz::figure::frame(K);
+		const FLinearColor Coat(Build.colour.x, Build.colour.y, Build.colour.z);
 		const double Room = 5.0 + 3.0 * FMath::Sqrt(double(B.count)) + (K == 0 ? 8.0 : 0.0);
 		const bool bStill = B.act == hz::Roam::Rest || B.act == hz::Roam::Den;
 		for (int32 I = 0; I < FMath::Min(B.count, 14); ++I)
@@ -518,33 +481,47 @@ void AHorizonCountryside::UpdateBeasts(const FVector& Eye)
 				if (K <= 3 && Near < 30.0) { P += From.GetSafeNormal() * FMath::Square(30.0 - Near) / 30.0; }
 				return P;
 			};
-			const FVector2D P = Spot(Time), Went = P - Spot(Time - 0.25);
+			const FVector2D P = Spot(Time);
 			const float X = F(P.X), Y = F(P.Y);
 			if (Land.toSettlement(X, Y) < 4.f || Land.toWater(X, Y) < 0.5f) { continue; }
 			const float Z = Land.height(X, Y);
 			if (Z < Land.sea + 0.3f) { continue; }
-			const double Pace = Went.Size() / 0.25;
-			const float Turn = Pace > 0.02 ? F(FMath::RadiansToDegrees(FMath::Atan2(Went.Y, Went.X))) : Seed * 100.f;
-			const double Size = 0.85 + 0.3 * FMath::Frac(Seed * 3.3f);
-			const FVector Feet = FVector(X, Y, Z) * 100.0;
-			const FTransform Whole(FRotator(0, Turn, 0), Feet, FVector(Size));
-			Bodies[K].Add(Whole);
-			// Legs swing in time with the ground covered.
-			const double Swing = FMath::Min(1.0, Pace / 0.8) * 24.0, Beat = Time * FMath::Clamp(Pace / FMath::Max(0.1, Kind.Hip / 100.0), 0.0, 4.0) * 2.5 + Seed;
-			for (int32 L = 0; L < (Kind.bUpright ? 2 : 4); ++L)
+			FBeast& Self = Beasts.FindOrAdd((static_cast<int64>(B.id) << 8) | I);
+			Self.Seen = GFrameCounter;
+			const FVector2D Went = Self.bNew ? FVector2D::ZeroVector : P - Self.At;
+			const float Size = 0.88f + 0.24f * FMath::Frac(Seed * 3.3f), Far = F(Went.Size()) * 100.f / Size, Speed = DeltaTime > 0.f && Far < 500.f ? Far / DeltaTime : 0.f;
+			// A walk takes about one full step a second. Faster than two and a half times that, they run.
+			const float Stroll = hz::figure::strideOf(K, 1.f) * 0.9f;
+			const float Pace = Speed < Stroll * 1.5f ? FMath::Min(1.f, Speed / (Stroll * 0.6f)) : 1.f + FMath::Clamp((Speed / Stroll - 1.5f) / 1.5f, 0.f, 1.f);
+			const bool bEats = Pace < 0.6f && (B.act == hz::Roam::Graze || K <= 4) && FMath::PerlinNoise1D(F(Time) * 0.05f + Seed * 3.f) > -0.15f && FVector2D::Distance(P, FVector2D(Eye) / 100.0) > 14.0;
+			const float Quick = Self.bNew ? 1.f : 1.f - FMath::Exp(-DeltaTime * 3.f);
+			if (Self.bNew) { Self.Yaw = FRotator::NormalizeAxis(Seed * 100.f); }
+			else if (Went.SizeSquared() > 1e-6) { Self.Yaw = FRotator::NormalizeAxis(Self.Yaw + FRotator::NormalizeAxis(F(FMath::RadiansToDegrees(FMath::Atan2(Went.Y, Went.X))) - Self.Yaw) * Quick); }
+			Self.Pace += (Pace - Self.Pace) * Quick;
+			Self.Graze += ((bEats && !bStill ? 1.f : 0.f) - Self.Graze) * Quick;
+			Self.Rest += ((bStill ? 1.f : 0.f) - Self.Rest) * Quick;
+			if (Far < 500.f) { Self.Stride = FMath::Frac(Self.Stride + Far / FMath::Max(1.f, hz::figure::strideOf(K, Self.Pace))); }
+			Self.At = P;
+			Self.bNew = false;
+
+			using hz::figure::Limb;
+			const hz::figure::BeastBody Body = hz::figure::assemble(K, Self.Stride, Self.Pace, Self.Graze, Self.Rest, F(Time), Seed);
+			const FTransform Whole(FRotator(0, Self.Yaw, 0), FVector(X, Y, Z) * 100.0, FVector(Size));
+			auto Put = [&](Limb Which, const hz::figure::Joint& J) { Kinds[static_cast<int32>(Which)][K].Add(FHorizonCrowd::Place(J, Whole), Coat); };
+			Put(Limb::Trunk, Body.trunk);
+			Put(Limb::Head, Body.head);
+			if (!Build.upright) { Put(Limb::Tail, Body.tail); }
+			for (int32 L = 0; L < 4; ++L)
 			{
-				const double Phase = Beat + (L == 0 || L == 3 ? 0.0 : UE_DOUBLE_PI);
-				const FVector Hip(L < 2 ? Kind.Stance : -Kind.Stance, L % 2 ? Kind.Track : -Kind.Track, Kind.Hip);
-				Legs[K].Add(FTransform(FRotator(Swing * FMath::Sin(Phase), 0, 0), Hip, FVector(Kind.Scale, Kind.Scale, Kind.Hip / 100.0)) * Whole);
+				Put(L < 2 ? Limb::Fore : Limb::Hind, Body.leg[L]);
+				Put(L < 2 ? Limb::ForeShin : Limb::HindShin, Body.shin[L]);
 			}
+			if (Build.wings) { Put(Limb::Wing, Body.wing[0]); Put(Limb::Wing, Body.wing[1]); }
 			++Drawn;
 		}
 	}
-	for (int32 K = 0; K < hz::kBeasts; ++K)
-	{
-		Draw(Kinds[K].Bodies, Bodies[K]);
-		Draw(Kinds[K].Legs, Legs[K]);
-	}
+	for (TArray<FHorizonCrowd>& Limb : Kinds) { for (FHorizonCrowd& Part : Limb) { Part.Flush(); } }
+	for (auto It = Beasts.CreateIterator(); It; ++It) { if (It.Value().Seen != GFrameCounter) { It.RemoveCurrent(); } }
 }
 
 void AHorizonCountryside::UpdateWeather()
@@ -593,7 +570,7 @@ void AHorizonCountryside::Tick(float DeltaTime)
 		Look(Eye, false);
 		UpdateTowns(Eye);
 	}
-	UpdateBeasts(Eye);
+	UpdateBeasts(Eye, DeltaTime);
 	UpdateWeather();
 }
 
