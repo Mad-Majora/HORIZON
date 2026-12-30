@@ -115,6 +115,7 @@ Country::Country(const Region& region, int home, float metresPerCell) : map_(reg
 	traceRivers();
 	townStreams(region);
 	traceRoads(region);
+	placeLandmarks(region);
 }
 
 // The simulation's heights, smoothly joined, with detail of its own: gentle on the plains, ragged in the mountains.
@@ -130,10 +131,24 @@ float Country::natural(float x, float y) const
 		const int cy = std::clamp(static_cast<int>(fy) + j - 1, 0, n - 1);
 		for (int i = 0; i < 4; ++i) { h += wx[i] * wy[j] * static_cast<float>(map_.height[idx(cy * n + std::clamp(static_cast<int>(fx) + i - 1, 0, n - 1))]); }
 	}
-	const float part = h / 255.0f, metres = h * rise_, wild = ease(0.5f, 0.85f, part), dry = ease(0.17f, 0.26f, part);
+	const float part = h / 255.0f, wild = ease(0.5f, 0.85f, part), dry = ease(0.17f, 0.26f, part), hilly = ease(0.34f, 0.55f, part);
 	const float bx = x + rough(seed_ + 6, x / 160, y / 160, 3) * 90, by = y + rough(seed_ + 7, x / 160, y / 160, 3) * 90;
-	const float ridge = 1 - std::fabs(rough(seed_ + 5, (bx * 0.8f + by * 0.6f) / 260, (by * 0.8f - bx * 0.6f) / 260, 3)) * 2;
-	return metres - base_ + wild * wild * 120 + dry * (rough(seed_, x / 120, y / 120, 5) * mix(5, 26, wild) + wild * wild * std::max(0.0f, ridge) * std::max(0.0f, ridge) * 48 + rough(seed_ + 9, x / 11, y / 11, 2) * mix(0.15f, 0.7f, wild));
+	const float ridge = std::max(0.0f, 1 - std::fabs(rough(seed_ + 5, (bx * 0.8f + by * 0.6f) / 260, (by * 0.8f - bx * 0.6f) / 260, 3)) * 2);
+	// Great crests that carry the skyline, with small ridges running down from them.
+	const float crest = std::max(0.0f, 1 - std::fabs(rough(seed_ + 8, (bx * 0.6f - by * 0.8f) / 900, (by * 0.6f + bx * 0.8f) / 900, 3)) * 2.2f);
+	float z = h * rise_ + wild * wild * (110 + crest * crest * 360 + ridge * ridge * 60) + dry * rough(seed_, x / 120, y / 120, 5) * mix(5, 26, wild);
+	// Old layers of rock: shelves of grass with cliffs between them, in some places and not in others.
+	const float layered = ease(-0.05f, 0.22f, rough(seed_ + 11, x / 520, y / 520, 2)) * hilly;
+	if (layered > 0)
+	{
+		const float thick = mix(13, 26, wild), tilt = rough(seed_ + 12, x / 300, y / 300, 2) * 22 + rough(seed_ + 13, x / 40, y / 40, 3) * 5;
+		const float s = (z + tilt) / thick, floor = std::floor(s), up = s - floor;
+		z = mix(z, (floor + up * 0.25f + 0.75f * ease(0.36f, 0.6f, up)) * thick - tilt, layered);
+	}
+	// Lone crags that stand out of the fields.
+	const float crag = rough(seed_ + 14, bx / 105, by / 105, 3), some = ease(0.0f, 0.25f, rough(seed_ + 15, x / 700, y / 700, 2)) * dry * (1 - wild);
+	z += some * (ease(0.25f, 0.32f, crag) * 6 + ease(0.33f, 0.4f, crag + rough(seed_ + 16, x / 22, y / 22, 2) * 0.05f) * 9 + ease(0.42f, 0.5f, crag) * 10);
+	return z - base_ + dry * rough(seed_ + 9, x / 11, y / 11, 2) * mix(0.15f, 0.9f, wild);
 }
 
 float Country::settled(float x, float y) const
@@ -420,7 +435,67 @@ float Country::banked(float x, float y, const Near& river) const
 	return z;
 }
 
+// A landmark in sight from nearly everywhere: first the places the chronicle tells of, then works of nature where there are none.
+void Country::placeLandmarks(const Region& region)
+{
+	enum { Keep, Ring, Ribs, Obelisk, Arch, Needles, GreatTree };
+	std::vector<Landmark> found;
+	auto far = [&](float x, float y) { float d = 1e9f; for (const Landmark& l : found) { d = std::min(d, std::hypot(l.x - x, l.y - y)); } return d; };
+	// The best spot nearby: high, level, and out of the way of roads, rivers and houses.
+	auto settle = [&](Vec2 about, float reach, int kind, int mark)
+	{
+		float best = -1e9f;
+		Landmark l;
+		for (int k = 0; k < 90; ++k)
+		{
+			const float a = static_cast<float>(k) * 2.39996f, r = reach * std::sqrt((static_cast<float>(k) + 0.5f) / 90), x = about.x + std::cos(a) * r, y = about.y + std::sin(a) * r, z = graded(x, y);
+			if (x < left + 60 || y < top + 60 || x > left + size - 60 || y > top + size - 60 || z < sea + 5 || toRoad(x, y) < 75 || toWater(x, y) < 80 || toSettlement(x, y) < 150) { continue; }
+			float uneven = 0, about8 = 0;
+			for (int e = 0; e < 8; ++e) { const float t = Tau * static_cast<float>(e) / 8, o = graded(x + std::cos(t) * 32, y + std::sin(t) * 32); uneven += std::fabs(o - z) / 8; about8 += graded(x + std::cos(t) * 140, y + std::sin(t) * 140) / 8; }
+			const float good = std::clamp(z - about8, -15.0f, 25.0f) - uneven * 1.6f - r / reach * 4;
+			if (good > best) { best = good; l = {kind, x, y, z - uneven * 0.3f, corner(seed_ + 61, k, mark + static_cast<int>(found.size())) * Tau, static_cast<uint32_t>(found.size()) * 7u + 3u, mark}; }
+		}
+		if (best > -1e8f) { found.push_back(l); }
+	};
+	const std::vector<Mark>& marks = region.history().marks;
+	for (size_t i = 0; i < marks.size(); ++i)
+	{
+		const Vec2 at = place({static_cast<float>(marks[i].x) + 0.5f, static_cast<float>(marks[i].y) + 0.5f});
+		int kind = Obelisk;
+		switch (marks[i].kind) { case MarkKind::Ruin: case MarkKind::Fort: kind = Keep; break; case MarkKind::Shrine: kind = Ring; break; case MarkKind::Lair: kind = Ribs; break; default: break; }
+		if (far(at.x, at.y) > 330) { settle(at, 170, kind, static_cast<int>(i)); }
+	}
+	constexpr float Every = 900;
+	const int across = static_cast<int>(size / Every);
+	for (int i = 0; i < across * across; ++i)
+	{
+		const float x = left + (static_cast<float>(i % across) + 0.3f + 0.4f * corner(seed_ + 62, i, 0)) * Every, y = top + (static_cast<float>(i / across) + 0.3f + 0.4f * corner(seed_ + 62, i, 1)) * Every;
+		if (far(x, y) < 650 || graded(x, y) < sea + 5) { continue; }
+		const Land l = land(x, y);
+		const float luck = corner(seed_ + 62, i, 2);
+		const bool high = l == Land::Hill || l == Land::Mountain;
+		settle({x, y}, 260, high ? (luck < 0.5f ? Arch : Needles) : luck < 0.6f ? GreatTree : luck < 0.8f ? Needles : Arch, -1);
+	}
+	landmarks = std::move(found);
+	sights_.assign(idx(map_.n * map_.n), {});
+	for (size_t i = 0; i < landmarks.size(); ++i)
+	{
+		auto cell = [&](float v, float from) { return std::clamp(static_cast<int>(std::floor((v - from) / scale_)), 0, map_.n - 1); };
+		for (int cy = cell(landmarks[i].y - 85, top); cy <= cell(landmarks[i].y + 85, top); ++cy) { for (int cx = cell(landmarks[i].x - 85, left); cx <= cell(landmarks[i].x + 85, left); ++cx) { sights_[idx(cy * map_.n + cx)].push_back(static_cast<int>(i)); } }
+	}
+}
+
+// With the ground made level under each landmark. Those stand too far from roads, rivers and houses to disturb them.
 float Country::height(float x, float y) const
+{
+	float z = graded(x, y);
+	const int cx = static_cast<int>(std::floor((x - left) / scale_)), cy = static_cast<int>(std::floor((y - top) / scale_));
+	if (sights_.empty() || cx < 0 || cy < 0 || cx >= map_.n || cy >= map_.n) { return z; }
+	for (int i : sights_[idx(cy * map_.n + cx)]) { const Landmark& l = landmarks[idx(i)]; z = mix(l.z, z, ease(34, 80, std::hypot(x - l.x, y - l.y))); }
+	return z;
+}
+
+float Country::graded(float x, float y) const
 {
 	const Near river = nearest(riverIndex_, x, y), road = nearest(roadIndex_, x, y);
 	float z = banked(x, y, river);
@@ -469,6 +544,8 @@ float Country::trees(float x, float y) const
 {
 	if (toSettlement(x, y) < 25 || toRoad(x, y) < 4 || toWater(x, y) < 2) { return 0; }
 	const float clump = rough(seed_ + 31, x / 45, y / 45, 3);
+	const int cx = static_cast<int>(std::floor((x - left) / scale_)), cy = static_cast<int>(std::floor((y - top) / scale_));
+	if (cx >= 0 && cy >= 0 && cx < map_.n && cy < map_.n && !sights_.empty()) { for (int i : sights_[idx(cy * map_.n + cx)]) { if (std::hypot(x - landmarks[idx(i)].x, y - landmarks[idx(i)].y) < 42) { return 0; } } }
 	float chance = 0;
 	switch (land(x, y))
 	{
@@ -482,24 +559,49 @@ float Country::trees(float x, float y) const
 	return std::clamp(chance, 0.0f, 0.95f);
 }
 
+int Country::treeKind(float x, float y, float z, float luck) const
+{
+	enum { Oak, Birch, Pine, Fir, Snag };
+	if (luck < 0.012f) { return Snag; }
+	const float high = ease(60, 260, z - sea), group = rough(seed_ + 32, x / 210, y / 210, 2);  // each kind keeps to its own woods
+	if (luck < 0.1f + 0.9f * high) { return Fir; }
+	if (z - sea < 14 || group > 0.16f) { return Pine; }
+	return group < -0.1f || luck > 0.92f ? Birch : Oak;
+}
+
+Country::Colour Country::leaves(int kind, float x, float y, float luck) const
+{
+	const Colour green[5] = {{0.1f, 0.19f, 0.035f}, {0.23f, 0.24f, 0.05f}, {0.055f, 0.13f, 0.05f}, {0.035f, 0.095f, 0.045f}, {0.1f, 0.1f, 0.05f}}, turned[5] = {{0.3f, 0.2f, 0.035f}, {0.42f, 0.28f, 0.035f}, {0.1f, 0.15f, 0.05f}, {0.05f, 0.11f, 0.06f}, {0.1f, 0.1f, 0.05f}};
+	const float gold = std::clamp(ease(0.12f, 0.45f, rough(seed_ + 33, x / 130, y / 130, 3) + (luck - 0.5f) * 0.5f), 0.0f, 0.85f), light = 0.85f + 0.3f * luck;
+	const Colour &a = green[std::clamp(kind, 0, 4)], &b = turned[std::clamp(kind, 0, 4)];
+	return {mix(a.r, b.r, gold) * light, mix(a.g, b.g, gold) * light, mix(a.b, b.b, gold) * light, 0};
+}
+
 Country::Colour Country::colour(float x, float y, float z, float steepness) const
 {
 	auto blend = [](Colour a, Colour b, float t) { return Colour{mix(a.r, b.r, t), mix(a.g, b.g, t), mix(a.b, b.b, t), mix(a.white, b.white, t)}; };
-	const Colour grass{0.08f, 0.17f, 0.04f}, meadow{0.12f, 0.2f, 0.05f}, wood{0.05f, 0.09f, 0.03f}, heath{0.13f, 0.14f, 0.06f}, rock{0.2f, 0.19f, 0.18f}, sand{0.4f, 0.33f, 0.2f}, mud{0.13f, 0.1f, 0.06f}, dirt{0.21f, 0.15f, 0.09f};
+	const Colour grass{0.085f, 0.17f, 0.035f}, meadow{0.15f, 0.2f, 0.045f}, wood{0.06f, 0.1f, 0.03f}, heath{0.17f, 0.145f, 0.06f}, gold{0.27f, 0.215f, 0.06f}, deep{0.05f, 0.125f, 0.04f}, sand{0.42f, 0.34f, 0.2f}, mud{0.13f, 0.1f, 0.06f}, dirt{0.24f, 0.165f, 0.095f};
+	// Rock is warm in one part of the country and blue-grey in another, and its layers show.
+	const float bands = rough(seed_ + 44, (z + rough(seed_ + 45, x / 60, y / 60, 2) * 8) / 4.5f, 0.5f, 2);
+	Colour rock = blend(Colour{0.185f, 0.19f, 0.205f}, Colour{0.33f, 0.235f, 0.16f}, ease(-0.15f, 0.2f, rough(seed_ + 46, x / 1500, y / 1500, 2)));
+	rock = blend(rock, Colour{rock.r * 0.6f, rock.g * 0.6f, rock.b * 0.66f}, ease(0.0f, 0.25f, bands));
 	Colour c = grass;
 	switch (land(x, y))
 	{
 	case Land::Meadow: c = meadow; break;
 	case Land::Forest: c = wood; break;
 	case Land::Hill: c = heath; break;
-	case Land::Mountain: c = blend(heath, rock, 0.6f); break;
+	case Land::Mountain: c = blend(heath, rock, 0.5f); break;
 	default: break;
 	}
 	c = blend(grass, c, ease(0, 60, toSettlement(x, y)));
-	c = blend(c, heath, ease(-0.1f, 0.6f, rough(seed_ + 41, x / 60, y / 60, 3)) * 0.5f);
-	c = blend(c, rock, ease(0.22f, 0.42f, steepness));
+	// Broad strokes of gold and deep green, and smaller ones within them.
+	const float stroke = rough(seed_ + 41, x / 95, y / 95, 4), dab = rough(seed_ + 42, x / 17, y / 17, 2);
+	c = blend(c, gold, ease(0.08f, 0.4f, stroke + dab * 0.35f) * 0.75f);
+	c = blend(c, deep, ease(0.08f, 0.4f, -stroke + dab * 0.35f) * 0.7f);
+	c = blend(c, rock, ease(0.16f, 0.3f, steepness + dab * 0.08f));
 	const float above = z + base_;
-	c.white = ease(0.97f, 1.14f, above / (255 * rise_) + rough(seed_ + 43, x / 80, y / 80, 3) * 0.06f) * (1 - ease(0.35f, 0.6f, steepness));
+	c.white = ease(1.12f, 1.4f, above / (255 * rise_) + rough(seed_ + 43, x / 80, y / 80, 3) * 0.14f) * (1 - ease(0.25f, 0.42f, steepness));
 	c = blend(sand, c, ease(1.0f, 2.8f, z - sea));
 	c = blend(mud, c, ease(0, 2.5f, toWater(x, y)));
 	c = blend(dirt, c, ease(-0.4f, 1.2f, toRoad(x, y)));

@@ -8,6 +8,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
 #include "EngineUtils.h"
+#include "HorizonCountry.h"
 #include "HorizonCountryside.h"
 #include "HorizonTownSubsystem.h"
 #include "Misc/CommandLine.h"
@@ -24,7 +25,8 @@ namespace
 constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs };
+// For a landmark that is in metres, and the second number is its kind.
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -39,10 +41,12 @@ FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = fals
 // Offsets are from the start spot in the street: forward to the tavern door, right, and up, in centimetres.
 // Out in the country they are metres east and south of the middle of town, and centimetres above the ground there.
 const FView Views[] = {
-	{ TEXT("1-people"), 11.f, FVector(480, 0, 165), -4.f, 0.f, Sky(0.25f, 0.4f), false, false, 0.f, EFind::Street },
-	{ TEXT("2-evening"), 19.5f, FVector(330, 0, 165), -8.f, 0.f, Sky(0.3f, 0.3f), false, false, 0.f, EFind::Indoors },
-	{ TEXT("3-deer"), 9.5f, FVector(1900, 0, 170), -2.f, 0.f, Sky(0.25f, 0.3f), false, false, 0.f, EFind::Deer },
-	{ TEXT("4-aurochs"), 16.5f, FVector(1700, 0, 200), -3.f, 0.f, Sky(0.3f, 0.3f), false, false, 0.f, EFind::Aurochs },
+	{ TEXT("1-peaks"), 8.5f, FVector(-2766, -6366, 1200), 1.f, 0.f, Sky(0.35f, 0.3f), false, true, -120.f },
+	{ TEXT("2-crags"), 17.f, FVector(-1566, -1666, 900), -2.f, 0.f, Sky(0.3f, 0.3f), false, true, -40.f },
+	{ TEXT("3-keep"), 17.8f, FVector(95, 0, 180), 8.f, 0.f, Sky(0.35f, 0.3f), false, false, 0.f, EFind::Sight },
+	{ TEXT("4-great-tree"), 10.f, FVector(62, 6, 170), 9.f, 0.f, Sky(0.25f, 0.4f), false, false, 0.f, EFind::Sight },
+	{ TEXT("5-columns"), 15.5f, FVector(110, 5, 180), 7.f, 0.f, Sky(0.4f, 0.4f), false, false, 0.f, EFind::Sight },
+	{ TEXT("6-woods-at-dawn"), 7.2f, FVector(-900, -1100, 170), 0.f, 0.f, Sky(0.2f, 0.1f), false, true, 60.f },
 };
 }
 
@@ -102,6 +106,30 @@ bool AHorizonPhotographer::SetUpShot()
 				Aim.Yaw = Turn + 180.0;
 				break;
 			}
+		}
+	}
+	else if (View.Find == EFind::Sight)
+	{
+		const hz::Country::Landmark* Best = nullptr;
+		double Least = 1e12;
+		for (const hz::Country::Landmark& L : Sim->GetCountry()->landmarks)
+		{
+			const double Away = FVector2D::Distance(FVector2D(L.x, L.y) * 100.0, FVector2D(Feet));
+			if (L.kind == FMath::RoundToInt32(View.Offset.Y) && Away < Least) { Least = Away; Best = &L; }
+		}
+		if (Best)
+		{
+			// Somewhere a little higher than its foot, with the sun not behind it.
+			const FVector Foot = FVector(Best->x, Best->y, Best->z) * 100.0;
+			double Good = -1e12;
+			for (int32 Turn = 0; Turn < 360; Turn += 15)
+			{
+				FVector Stand = Foot + FRotator(0, Turn, 0).Vector() * View.Offset.X * 100.0;
+				Stand.Z = Sim->GetLandHeight(Stand) + View.Offset.Z;
+				const double Side = FMath::Cos(FMath::DegreesToRadians(Turn - (View.Hour < 12.f ? 40.0 : 140.0))) * 500.0, Score = FMath::Min(Stand.Z - Foot.Z, 900.0) + Side;
+				if (Score > Good) { Good = Score; Where = Stand; Aim.Yaw = Turn + 180.0; }
+			}
+			for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
 		}
 	}
 	else if (View.Find != EFind::Nothing && Sim->FindBeasts(View.Find == EFind::Deer ? 1 : 4, Feet, Where))

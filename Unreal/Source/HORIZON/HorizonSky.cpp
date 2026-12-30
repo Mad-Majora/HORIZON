@@ -11,6 +11,7 @@
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "HorizonTownSubsystem.h"
 
 AHorizonSky::AHorizonSky()
@@ -42,11 +43,13 @@ void AHorizonSky::BeginPlay()
 	Sun = MakeLight(0, FLinearColor::White);
 	Moon = MakeLight(1, FLinearColor(0.55f, 0.68f, 1.f));
 
-	World->SpawnActor<ASkyAtmosphere>();
+	// Distance turns things blue sooner than it really would, so that hills stand in layers behind each other.
+	World->SpawnActor<ASkyAtmosphere>()->FindComponentByClass<USkyAtmosphereComponent>()->SetAerialPespectiveViewDistanceScale(2.6f);
 	World->SpawnActor<AVolumetricCloud>();
 	ASkyLight* Ambient = World->SpawnActor<ASkyLight>();
 	Ambient->GetLightComponent()->SetMobility(EComponentMobility::Movable);
 	Ambient->GetLightComponent()->SetRealTimeCaptureEnabled(true);
+	Ambient->GetLightComponent()->SetIntensity(1.7f);  // soft shadows full of sky
 	Haze = World->SpawnActor<AExponentialHeightFog>();
 	Haze->GetComponent()->SetVolumetricFog(true);  // shafts of light through windows and between trees
 
@@ -58,6 +61,14 @@ void AHorizonSky::BeginPlay()
 	Look.AutoExposureBias = 0.f;
 	Look.bOverride_AutoExposureMinBrightness = true;
 	Look.AutoExposureMinBrightness = 1.f;
+	// A painter's light: richer colours, gentler contrast, and a glow about whatever is bright.
+	Look.bOverride_ColorSaturation = Look.bOverride_ColorContrast = Look.bOverride_ColorGainHighlights = Look.bOverride_ColorGainShadows = true;
+	Look.ColorSaturation = FVector4(1.0, 1.0, 1.0, 1.1);
+	Look.ColorContrast = FVector4(1.0, 1.0, 1.0, 0.93);
+	Look.ColorGainHighlights = FVector4(1.05, 1.0, 0.94, 1.0);
+	Look.ColorGainShadows = FVector4(0.95, 1.0, 1.08, 1.0);
+	Look.bOverride_BloomIntensity = true;
+	Look.BloomIntensity = 0.9f;
 	Tick(0.f);
 }
 
@@ -90,5 +101,20 @@ void AHorizonSky::Tick(float DeltaTime)
 	UExponentialHeightFogComponent* Fog = Haze->GetComponent();
 	Fog->SetFogDensity(0.003f + 0.025f * Overcast);
 	Fog->SetFogHeightFalloff(FMath::Lerp(0.2f, 0.012f, FMath::SmoothStep(0.3f, 0.8f, Overcast)));
+	// Mist lies in the low ground at dawn and dusk, wherever the player is.
+	if (const APlayerController* Player = GetWorld()->GetFirstPlayerController())
+	{
+		FVector Eyes;
+		FRotator Unused;
+		Player->GetPlayerViewPoint(Eyes, Unused);
+		float Low = Sim->GetLandHeight(Eyes);
+		for (int32 I = 0; I < 16; ++I) { Low = FMath::Min(Low, Sim->GetLandHeight(Eyes + FRotator(0, I * 22.5, 0).Vector() * (I % 2 ? 25000.0 : 60000.0))); }
+		Valley = bSteady ? FMath::FInterpTo(Valley, Low, DeltaTime, 0.15f) : Low;
+	}
+	const float Early = FMath::Max(0.f, 1.f - FMath::Abs(Hour - 6.7f) / 2.6f), Late = FMath::Max(0.f, 1.f - FMath::Abs(Hour - 19.f) / 2.f) * 0.45f;
+	Haze->SetActorLocation(FVector(0, 0, Valley));
+	Fog->SetSecondFogDensity(FMath::Max(Early, Late) * 0.06f * (1.f - 0.6f * Weather.Wind));
+	Fog->SetSecondFogHeightFalloff(0.9f);
+	Fog->SetSecondFogHeightOffset(0.f);
 	Fog->SetFogInscatteringColor(FLinearColor(0.86f, 0.93f, 1.f) * (Noon * (0.008f + 0.12f * High) * Day * Overcast));
 }

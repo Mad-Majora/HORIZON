@@ -60,30 +60,6 @@ struct FShape
 		}
 	}
 
-	/** A tapering tube without ends. */
-	void Tube(const FVector& From, const FVector& To, double Wide, double Narrow, int32 Around, int32 Material, float Ragged = 0.f, int32 Dice = 0)
-	{
-		const FVector Way = (To - From).GetSafeNormal();
-		const FQuat Turn = FRotationMatrix::MakeFromZ(Way).ToQuat();
-		const double Slope = (Wide - Narrow) / FMath::Max(1.0, FVector::Dist(From, To));
-		FRandomStream Random(Dice);
-		const int32 First = At.Num();
-		for (int32 A = 0; A < Around; ++A)
-		{
-			const double Angle = 2.0 * UE_DOUBLE_PI * A / Around;
-			const FVector Side = Turn.RotateVector(FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0));
-			const double Reach = Wide * (1.0 + Ragged * Random.FRandRange(-1.f, 1.f));
-			Point(From + Side * Reach - Way * (Ragged * Random.FRandRange(0.f, 1.f) * Wide * 0.8), Side + Way * Slope);
-			Point(To + Side * Narrow, Side + Way * Slope);
-		}
-		for (int32 A = 0; A < Around; ++A)
-		{
-			const int32 I = First + A * 2, J = First + (A + 1) % Around * 2;
-			Face(I, J, I + 1, Material);
-			Face(J, J + 1, I + 1, Material);
-		}
-	}
-
 	UStaticMesh* Build(UObject* Owner, int32 Materials) const
 	{
 		FMeshDescription Mesh;
@@ -147,64 +123,27 @@ void Solid(UStaticMesh* Mesh, const FVector& Middle, const FVector& Size)
 }
 }
 
-UStaticMesh* HorizonShapes::Tree(UObject* Owner, bool bConifer, bool bDetailed)
+UStaticMesh* HorizonShapes::Planted(UObject* Owner, const hz::plants::Plant& Plant, bool bSolid)
 {
 	FShape S;
-	const int32 Around = bDetailed ? 7 : 4;
-	if (bConifer)
+	for (const hz::figure::Mesh* Part : { &Plant.wood, &Plant.leaf })
 	{
-		S.Tube(FVector(0, 0, -40), FVector(0, 0, 700), 22, 6, Around, 0);
-		const int32 Skirts = bDetailed ? 6 : 3;
-		for (int32 I = 0; I < Skirts; ++I)
+		const int32 First = S.At.Num();
+		for (size_t I = 0; I < Part->at.size(); ++I)
 		{
-			const double Low = 130.0 + 800.0 * I / Skirts, Wide = 230.0 * (1.0 - 0.86 * I / Skirts);
-			S.Tube(FVector(0, 0, Low), FVector(0, 0, FMath::Min(1000.0, Low + (bDetailed ? 270.0 : 420.0))), Wide, 4, bDetailed ? 13 : 7, 1, bDetailed ? 0.2f : 0.1f, I + 3);
-			// Something dark to see from below.
-			S.Tube(FVector(0, 0, Low + 6), FVector(0, 0, Low - 4), Wide * 0.8, 8, bDetailed ? 9 : 5, 1);
+			S.At.Add(FVector(Part->at[I].x, Part->at[I].y, Part->at[I].z) * 100.0);
+			S.Out.Add(FVector(Part->out[I].x, Part->out[I].y, Part->out[I].z));
+			S.Tints.Add(FVector4f(Part->colour[I].x / 8.f, Part->colour[I].y / 8.f, Part->colour[I].z / 8.f, Part == &Plant.leaf ? 1.f : 0.f));
+		}
+		for (size_t I = 0; I + 2 < Part->faces.size(); I += 3)
+		{
+			S.Faces.Add(FIntVector(First + Part->faces[I], First + Part->faces[I + 1], First + Part->faces[I + 2]));
+			S.Paint.Add(0);
 		}
 	}
-	else
-	{
-		S.Tube(FVector(0, 0, -40), FVector(12, 6, 560), 27, 14, Around, 0);
-		if (bDetailed)
-		{
-			S.Tube(FVector(6, 4, 330), FVector(170, 60, 600), 11, 5, 5, 0);
-			S.Tube(FVector(6, 4, 390), FVector(-130, -110, 640), 10, 5, 5, 0);
-			S.Ball(FVector(10, 0, 760), FVector(235, 235, 225), 3, 0.5f, 1, 1);
-			S.Ball(FVector(170, 70, 640), FVector(165, 160, 135), 2, 0.5f, 1, 2);
-			S.Ball(FVector(-150, -120, 660), FVector(170, 165, 140), 2, 0.5f, 1, 3);
-			S.Ball(FVector(-70, 170, 620), FVector(165, 155, 130), 2, 0.5f, 1, 4);
-			S.Ball(FVector(80, -165, 600), FVector(155, 160, 125), 2, 0.5f, 1, 5);
-		}
-		else { S.Ball(FVector(0, 0, 690), FVector(300, 290, 270), 1, 0.5f, 1, 1); }
-	}
-	UStaticMesh* Mesh = S.Build(Owner, 2);
-	if (bDetailed) { Solid(Mesh, FVector(0, 0, 150), FVector(44, 44, 300)); }
+	UStaticMesh* Mesh = S.Build(Owner, 1);
+	if (bSolid) { Solid(Mesh, FVector(0, 0, 150), FVector(50, 50, 300)); }
 	return Mesh;
-}
-
-UStaticMesh* HorizonShapes::Grass(UObject* Owner)
-{
-	FShape S;
-	FRandomStream Dice(11);
-	for (int32 I = 0; I < 16; ++I)
-	{
-		const FVector Root(Dice.FRandRange(-48.f, 48.f), Dice.FRandRange(-48.f, 48.f), -4);
-		const double Tall = Dice.FRandRange(16.f, 40.f);
-		const FVector Side = FRotator(0, Dice.FRandRange(0.f, 360.f), 0).Vector(), Lean = FVector(-Side.Y, Side.X, 0) * Dice.FRandRange(-0.45f, 0.45f);
-		const FVector Mid = Root + (FVector(0, 0, 0.6) + Lean * 0.35) * Tall, Tip = Root + (FVector(0, 0, 1) + Lean) * Tall;
-		// Blades take their light from the sky, like the ground they stand on. Each is there twice, to be seen from both sides.
-		for (int32 Back = 0; Back < 2; ++Back)
-		{
-			const int32 A = S.Point(Root - Side * 1.6, FVector::UpVector), B = S.Point(Root + Side * 1.6, FVector::UpVector);
-			const int32 C = S.Point(Mid - Side * 1.1, FVector::UpVector), D = S.Point(Mid + Side * 1.1, FVector::UpVector), E = S.Point(Tip, FVector::UpVector);
-			auto Both = [&](int32 X, int32 Y, int32 Z) { if (Back) { Swap(Y, Z); } S.Faces.Add(FIntVector(X, Y, Z)); S.Paint.Add(0); };
-			Both(A, B, C);
-			Both(B, D, C);
-			Both(C, D, E);
-		}
-	}
-	return S.Build(Owner, 1);
 }
 
 UStaticMesh* HorizonShapes::Boulder(UObject* Owner)

@@ -22,8 +22,9 @@ namespace
 // All in metres.
 constexpr double Biggest = 1600.0, Margin = 3200.0;       // the largest squares of land, and how far land is drawn beyond the map
 constexpr int32 Finest = 6, Steps = 32, SolidFrom = 5;    // squares of 50 m and less can be walked on
-constexpr double GroveSize = 96.0, GroveReach = 900.0, GroveNear = 170.0, TreeEvery = 8.0;
-constexpr double SwardSize = 12.0, SwardReach = 44.0;
+constexpr double GroveSize = 96.0, GroveReach = 1200.0, GroveNear = 130.0, TreeEvery = 8.0;
+constexpr double SwardSize = 12.0, SwardReach = 52.0;
+constexpr double SightReach = 4500.0, SightSolid = 450.0;
 constexpr double TownIn = 1100.0, TownOut = 1500.0, BeastReach = 700.0;
 
 double Square(int32 Level) { return Biggest / static_cast<double>(1 << Level); }
@@ -73,14 +74,19 @@ void AHorizonCountryside::BeginPlay()
 	Water = Coat(Paint, FLinearColor(0.02f, 0.05f, 0.06f), 0.f);
 	Water->SetScalarParameterValue(TEXT("Rough"), 0.08f);
 	Water->SetScalarParameterValue(TEXT("Ripple"), 0.05f);
-	Bark = Coat(Paint, FLinearColor(0.1f, 0.065f, 0.035f), 0.8f, 0.06f);
-	Leaves = Coat(Paint, FLinearColor(0.055f, 0.13f, 0.025f), 1.f, 0.06f);
-	Needles = Coat(Paint, FLinearColor(0.022f, 0.07f, 0.03f), 1.f, 0.06f);
-	Blades = { Coat(Paint, FLinearColor(0.09f, 0.2f, 0.045f), 0.6f, 13.f), Coat(Paint, FLinearColor(0.19f, 0.2f, 0.08f), 0.6f, 13.f) };
+	UMaterialInterface* Leafy = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_Leaf.M_Leaf"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Leafy) { Leafy = Paint; }
+	Leaves = Coat(Leafy, FLinearColor::White, 0.f, 0.06f);
+	Shrubs = Coat(Leafy, FLinearColor::White, 0.f, 1.5f);
+	Blades = Coat(Leafy, FLinearColor::White, 0.f, 13.f);
+	Ancient = Coat(Leafy, FLinearColor::White, 0.f, 0.003f);
 	Stone = Coat(Paint, FLinearColor(0.2f, 0.19f, 0.18f), 1.f);
 	Timber = Coat(Paint, FLinearColor(0.23f, 0.13f, 0.06f), 0.8f);
-	TreeShapes = { HorizonShapes::Tree(this, false, true), HorizonShapes::Tree(this, true, true), HorizonShapes::Tree(this, false, false), HorizonShapes::Tree(this, true, false) };
-	GrassShape = HorizonShapes::Grass(this);
+	for (const bool bFar : { false, true })
+	{
+		for (int32 I = 0; I < hz::plants::Trees * hz::plants::Shapes; ++I) { TreeShapes.Add(HorizonShapes::Planted(this, hz::plants::tree(static_cast<hz::plants::Tree>(I / hz::plants::Shapes), I % hz::plants::Shapes, bFar), !bFar)); }
+	}
+	for (int32 I = 0; I < hz::plants::Herbs * hz::plants::Shapes; ++I) { HerbShapes.Add(HorizonShapes::Planted(this, hz::plants::herb(static_cast<hz::plants::Herb>(I / hz::plants::Shapes), I % hz::plants::Shapes))); }
 	BoulderShape = HorizonShapes::Boulder(this);
 	BuildWater();
 	BuildBridges();
@@ -181,7 +187,7 @@ FBox2D AHorizonCountryside::Bounds(const FPatchKey& Key) const
 void AHorizonCountryside::Want(const FPatchKey& Key, const FVector2D& Eye, TSet<FPatchKey>& Out) const
 {
 	const FBox2D Box = Bounds(Key);
-	if (Key.Level < Finest && FMath::Sqrt(Box.ComputeSquaredDistanceToPoint(Eye)) < 1.1 * Square(Key.Level))
+	if (Key.Level < Finest && FMath::Sqrt(Box.ComputeSquaredDistanceToPoint(Eye)) < 1.5 * Square(Key.Level))
 	{
 		for (int32 I = 0; I < 4; ++I) { Want({ Key.Level + 1, Key.X * 2 + I % 2, Key.Y * 2 + I / 2 }, Eye, Out); }
 	}
@@ -255,45 +261,57 @@ UProceduralMeshComponent* AHorizonCountryside::BuildPatch(const FPatchKey& Key)
 	return Mesh;
 }
 
+void AHorizonCountryside::Sow(FGrove& Out, UStaticMesh* Shape, UMaterialInterface* Dress, const TArray<FTransform>& Where, const TArray<FLinearColor>& Dyes, bool bSolid, bool bShadow)
+{
+	if (Where.IsEmpty()) { return; }
+	UInstancedStaticMeshComponent* C = Part(Shape, bSolid);
+	C->SetNumCustomDataFloats(3);
+	C->SetMaterial(0, Dress);
+	C->SetCastShadow(bShadow);
+	C->RegisterComponent();
+	C->AddInstances(Where, false);
+	for (int32 I = 0; I < Dyes.Num(); ++I)
+	{
+		const float Dye[] = { Dyes[I].R, Dyes[I].G, Dyes[I].B };
+		C->SetCustomData(I, MakeArrayView(Dye), I + 1 == Dyes.Num());
+	}
+	Out.Parts.Add(C);
+}
+
 void AHorizonCountryside::PlantGrove(const FIntPoint& Where, bool bNear, FGrove& Out)
 {
 	const hz::Country& Land = *GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetCountry();
-	TArray<FTransform> Trees[2], Rocks;
+	constexpr int32 Sorts = hz::plants::Trees * hz::plants::Shapes;
+	TArray<FTransform> Trees[Sorts], Rocks;
+	TArray<FLinearColor> Dyes[Sorts];
+	Out.Trees = 0;
 	const int32 Across = FMath::RoundToInt32(GroveSize / TreeEvery);
 	for (int32 I = 0; I < Across * Across; ++I)
 	{
 		FRandomStream Dice(static_cast<int32>(HashCombine(HashCombine(::GetTypeHash(Where.X), ::GetTypeHash(Where.Y)), ::GetTypeHash(I))));
 		Dice.FRand();
 		const float X = F(Where.X * GroveSize + (I % Across + Dice.FRand()) * TreeEvery), Y = F(Where.Y * GroveSize + (I / Across + Dice.FRand()) * TreeEvery);
-		const float Chance = Dice.FRand(), Yaw = Dice.FRandRange(0.f, 360.f), Big = Dice.FRandRange(0.65f, 1.35f), Kind = Dice.FRand(), Rocky = Dice.FRand();
+		const float Chance = Dice.FRand(), Yaw = Dice.FRandRange(0.f, 360.f), Big = Dice.FRandRange(0.65f, 1.5f), Which = Dice.FRand(), Rocky = Dice.FRand();
 		const hz::Land Soil = Land.land(X, Y);
 		const bool bHigh = Soil == hz::Land::Hill || Soil == hz::Land::Mountain;
 		if (Chance < Land.trees(X, Y))
 		{
 			const float Z = Land.height(X, Y);
 			if (Z < Land.sea + 1.5f) { continue; }
-			// Firs take over with height.
-			const int32 Fir = Kind < FMath::GetMappedRangeValueClamped(FVector2f(20.f, 170.f), FVector2f(0.15f, 0.95f), Z - Land.sea) ? 1 : 0;
-			Trees[Fir].Add(FTransform(FRotator(0, Yaw, 0), FVector(X, Y, Z) * 100.0, FVector(Big, Big, Big * (0.9f + 0.2f * Rocky))));
+			const int32 Kind = Land.treeKind(X, Y, Z, Which), Sort = Kind * hz::plants::Shapes + I % hz::plants::Shapes;
+			const hz::Country::Colour Green = Land.leaves(Kind, X, Y, Rocky);
+			Trees[Sort].Add(FTransform(FRotator(0, Yaw, 0), FVector(X, Y, Z) * 100.0, FVector(Big, Big, Big * (0.9f + 0.2f * Rocky))));
+			Dyes[Sort].Add(FLinearColor(Green.r, Green.g, Green.b));
+			++Out.Trees;
 		}
 		else if (Rocky < (bHigh ? 0.07f : 0.006f) && Land.toRoad(X, Y) > 3.f && Land.toSettlement(X, Y) > 6.f)
 		{
-			const float R = 0.6f + 5.f * FMath::Pow(Kind, 5.f);
+			const float R = 0.6f + 5.f * FMath::Pow(Which, 5.f);
 			Rocks.Add(FTransform(FRotator(Big * 14, Yaw, 0), FVector(X, Y, Land.height(X, Y)) * 100.0, FVector(R, R, R * 0.9f)));
 		}
 	}
 	Out.bNear = bNear;
-	Out.Trees = Trees[0].Num() + Trees[1].Num();
-	for (int32 K = 0; K < 2; ++K)
-	{
-		if (Trees[K].IsEmpty()) { continue; }
-		UInstancedStaticMeshComponent* C = Part(TreeShapes[K + (bNear ? 0 : 2)], bNear);
-		C->SetMaterial(0, Bark);
-		C->SetMaterial(1, K == 0 ? Leaves : Needles);
-		C->RegisterComponent();
-		C->AddInstances(Trees[K], false);
-		Out.Parts.Add(C);
-	}
+	for (int32 K = 0; K < Sorts; ++K) { Sow(Out, TreeShapes[K + (bNear ? 0 : Sorts)], Leaves, Trees[K], Dyes[K], bNear, true); }
 	if (!Rocks.IsEmpty())
 	{
 		UInstancedStaticMeshComponent* C = Part(BoulderShape, bNear);
@@ -308,13 +326,22 @@ void AHorizonCountryside::SowSward(const FIntPoint& Where, FGrove& Out)
 {
 	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
 	const hz::Country& Land = *Sim->GetCountry();
-	TArray<FTransform> Tufts[2];
 	FRandomStream Dice(static_cast<int32>(HashCombine(::GetTypeHash(Where.X), ::GetTypeHash(Where.Y))));
-	for (int32 I = 0; I < 330; ++I)
+	Dice.FRand();
+	using hz::plants::Herb;
+	constexpr int32 Sorts = hz::plants::Herbs * hz::plants::Shapes;
+	TArray<FTransform> Plants[Sorts];
+	TArray<FLinearColor> Dyes[Sorts];
+	Out.Trees = 0;
+	const FLinearColor Petals[] = { FLinearColor(0.75f, 0.72f, 0.62f), FLinearColor(0.75f, 0.5f, 0.05f), FLinearColor(0.55f, 0.06f, 0.05f), FLinearColor(0.2f, 0.16f, 0.6f), FLinearColor(0.55f, 0.2f, 0.45f) };
+	const FLinearColor Petal = Petals[Dice.RandHelper(UE_ARRAY_COUNT(Petals))];  // flowers of a kind grow together
+	const bool bFlowers = Dice.FRand() < 0.6f;
+	for (int32 I = 0; I < 420; ++I)
 	{
 		const float X = F((Where.X + Dice.FRand()) * SwardSize), Y = F((Where.Y + Dice.FRand()) * SwardSize), Yaw = Dice.FRandRange(0.f, 360.f), Luck = Dice.FRand(), Tint = Dice.FRand();
 		float Z = 0.f, Tall = Dice.FRandRange(0.6f, 1.3f);
-		bool bDry = false;
+		Herb Kind = Herb::Grass;
+		FLinearColor Dye(0.085f, 0.17f, 0.035f);
 		if (Land.toSettlement(X, Y) < 0.f)
 		{
 			// Lawns and yards in town are short.
@@ -333,31 +360,40 @@ void AHorizonCountryside::SowSward(const FIntPoint& Where, FGrove& Out)
 		}
 		else
 		{
-			if (Land.toRoad(X, Y) < 0.6f + Luck || Land.toWater(X, Y) < 0.6f) { continue; }
+			const float Shore = Land.toWater(X, Y);
+			if (Land.toRoad(X, Y) < 0.6f + Luck || Shore < 0.2f) { continue; }
 			Z = Land.height(X, Y);
 			const float Steep = FMath::Abs(Land.height(X + 1.f, Y) - Z) + FMath::Abs(Land.height(X, Y + 1.f) - Z);
 			if (Z < Land.sea + 2.f || Steep > 1.1f) { continue; }
-			switch (Land.land(X, Y))
+			const hz::Country::Colour Soil = Land.colour(X, Y, Z, 0.f);
+			if (Soil.white > 0.3f) { continue; }
+			Dye = FLinearColor(Soil.r, Soil.g, Soil.b);
+			const hz::Land Lie = Land.land(X, Y);
+			if (Shore < 2.2f) { if (Luck > 0.3f) { continue; } Kind = Herb::Reed; Dye = FLinearColor(0.16f, 0.19f, 0.06f); }
+			else if (Lie == hz::Land::Forest)
 			{
-			case hz::Land::Forest: if (Luck > 0.35f) { continue; } Tall *= 0.8f; break;
-			case hz::Land::Meadow: Tall *= 1.25f; bDry = Tint < 0.25f; break;
-			case hz::Land::Hill: if (Luck > 0.7f) { continue; } bDry = Tint < 0.7f; break;
-			case hz::Land::Mountain: if (Luck > 0.25f || Land.colour(X, Y, Z, 0.f).white > 0.3f) { continue; } bDry = true; break;
-			default: bDry = Tint < 0.1f; break;
+				if (Luck < 0.09f) { Kind = Herb::Fern; Dye = FLinearColor(0.075f, 0.16f, 0.035f); }
+				else if (Luck < 0.1f) { Kind = Herb::Bush; }
+				else if (Luck > 0.5f) { continue; }
+				Dye *= 1.25f;
+				Tall *= 0.85f;
 			}
+			else if (Lie == hz::Land::Mountain && Luck > 0.45f) { continue; }
+			else if (Lie == hz::Land::Hill && Luck > 0.85f) { continue; }
+			else if (Luck < 0.004f) { Kind = Herb::Bush; Dye = FLinearColor(0.08f, 0.14f, 0.035f); }
+			else if (bFlowers && Luck < (Lie == hz::Land::Meadow ? 0.1f : 0.04f)) { Kind = Herb::Flower; Dye = Tint < 0.8f ? Petal : Petals[0]; }
+			else if (Lie == hz::Land::Meadow) { Tall *= 1.3f; }
 		}
-		Tufts[bDry ? 1 : 0].Add(FTransform(FRotator(0, Yaw, 0), FVector(X, Y, Z) * 100.0, FVector(1.f, 1.f, Tall)));
+		const int32 Sort = static_cast<int32>(Kind) * hz::plants::Shapes + I % hz::plants::Shapes;
+		Plants[Sort].Add(FTransform(FRotator(0, Yaw, 0), FVector(X, Y, Z) * 100.0, FVector(1.f, 1.f, Tall)));
+		Dyes[Sort].Add(Dye * (0.9f + 0.2f * Tint));
+		++Out.Trees;
 	}
-	Out.Trees = Tufts[0].Num() + Tufts[1].Num();
-	for (int32 K = 0; K < 2; ++K)
+	for (int32 K = 0; K < Sorts; ++K)
 	{
-		if (Tufts[K].IsEmpty()) { continue; }
-		UInstancedStaticMeshComponent* C = Part(GrassShape, false);
-		C->SetMaterial(0, Blades[K]);
-		C->SetCastShadow(false);
-		C->RegisterComponent();
-		C->AddInstances(Tufts[K], false);
-		Out.Parts.Add(C);
+		const Herb Kind = static_cast<Herb>(K / hz::plants::Shapes);
+		const bool bStiff = Kind == Herb::Bush || Kind == Herb::Reed;
+		Sow(Out, HerbShapes[K], bStiff ? Shrubs : Blades, Plants[K], Dyes[K], false, Kind == Herb::Bush);
 	}
 }
 
@@ -425,6 +461,67 @@ void AHorizonCountryside::Look(const FVector& Eye, bool bAll)
 	Tend(Swards, SwardSize, SwardReach, 4,
 		[&](const FIntPoint& P, double, FGrove& Plot) { SowSward(P, Plot); },
 		[](const FGrove&, double) { return false; });
+}
+
+void AHorizonCountryside::BuildSight(int32 Index, bool bSolid)
+{
+	const hz::Country& Land = *GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetCountry();
+	const hz::Country::Landmark& L = Land.landmarks[static_cast<size_t>(Index)];
+	const uint32 Variant = L.dice % 3;
+	TSharedPtr<hz::plants::Plant>& Shape = SightShapes.FindOrAdd(L.kind * 3 + static_cast<int32>(Variant));
+	if (!Shape) { Shape = MakeShared<hz::plants::Plant>(hz::plants::sight(static_cast<hz::plants::Sight>(L.kind), Variant * 11 + 7)); }
+	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this);
+	Mesh->SetupAttachment(RootComponent);
+	Mesh->SetRelativeLocationAndRotation(FVector(L.x, L.y, L.z) * 100.0, FRotator(0, FMath::RadiansToDegrees(L.turn), 0));
+	Mesh->SetCollisionProfileName(bSolid ? TEXT("BlockAll") : TEXT("NoCollision"));
+	Mesh->RegisterComponent();
+	const hz::Country::Colour Green = Land.leaves(0, L.x, L.y, 0.5f);
+	int32 Section = 0;
+	for (const hz::figure::Mesh* Half : { &Shape->wood, &Shape->leaf })
+	{
+		if (Half->faces.empty()) { continue; }
+		const bool bLeaf = Half == &Shape->leaf;
+		TArray<FVector> At, Up;
+		TArray<FColor> Colours;
+		for (size_t I = 0; I < Half->at.size(); ++I)
+		{
+			const hz::figure::V3 &P = Half->at[I], &N = Half->out[I], &C = Half->colour[I];
+			At.Add(FVector(P.x, P.y, P.z) * 100.0);
+			Up.Add(FVector(N.x, N.y, N.z));
+			FLinearColor Dyed(C.x / 8.f, C.y / 8.f, C.z / 8.f);
+			if (bLeaf) { Dyed *= FLinearColor(Green.r, Green.g, Green.b); }
+			Dyed.A = 0.f;
+			Colours.Add(Dyed.ToFColor(true));
+		}
+		TArray<int32> Order(Half->faces.data(), static_cast<int32>(Half->faces.size()));
+		Mesh->CreateMeshSection(Section, At, Order, Up, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), bSolid && !bLeaf);
+		Mesh->SetMaterial(Section, Ancient);
+		++Section;
+	}
+	Sights.Add(Index, { Mesh, bSolid });
+}
+
+// Landmarks are drawn from far beyond the last trees. Only near ones can be touched.
+void AHorizonCountryside::UpdateSights(const FVector& Eye, bool bAll)
+{
+	const hz::Country& Land = *GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetCountry();
+	int32 Made = 0;
+	for (int32 I = 0; I < static_cast<int32>(Land.landmarks.size()); ++I)
+	{
+		const hz::Country::Landmark& L = Land.landmarks[static_cast<size_t>(I)];
+		const double Away = FVector2D::Distance(FVector2D(L.x, L.y), FVector2D(Eye) / 100.0);
+		const FSight* Old = Sights.Find(I);
+		const bool bWanted = Away < SightReach + (Old ? 300.0 : 0.0), bSolid = Away < SightSolid + (Old && Old->bSolid ? 100.0 : 0.0);
+		if (Old && bWanted && Old->bSolid == bSolid) { continue; }
+		if (!Old && !bWanted) { continue; }
+		if (bWanted && !bAll && ++Made > 1) { continue; }  // one at a time while playing
+		if (Old)
+		{
+			if (UProceduralMeshComponent* Gone = Old->Mesh.Get()) { Gone->DestroyComponent(); }
+			Sights.Remove(I);
+		}
+		if (bWanted) { BuildSight(I, bSolid); }
+	}
 }
 
 void AHorizonCountryside::UpdateTowns(const FVector& Eye)
@@ -529,7 +626,7 @@ void AHorizonCountryside::UpdateWeather()
 {
 	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
 	const FVector Wind = Sim->GetWind();
-	TArray<UMaterialInstanceDynamic*> Growing = { Bark, Leaves, Needles, Blades[0], Blades[1] };
+	TArray<UMaterialInstanceDynamic*> Growing = { Leaves, Shrubs, Blades, Ancient };
 	for (UMaterialInstanceDynamic* M : Growing) { M->SetVectorParameterValue(TEXT("Wind"), FLinearColor(F(Wind.X), F(Wind.Y), 0.f)); }
 	const float Wet = Sim->GetGroundWet(), White = Sim->GetSnowCover();
 	if (FMath::Abs(Wet - ShownWet) < 0.01f && FMath::Abs(White - ShownSnow) < 0.01f) { return; }
@@ -548,6 +645,7 @@ void AHorizonCountryside::Settle(const FVector& Eye)
 	LastEye = Eye;
 	UntilLook = 0.2f;
 	Look(Eye, true);
+	UpdateSights(Eye, true);
 	UpdateTowns(Eye);
 }
 
@@ -569,6 +667,7 @@ void AHorizonCountryside::Tick(float DeltaTime)
 		UntilLook = 0.03f;
 		LastEye = Eye;
 		Look(Eye, false);
+		UpdateSights(Eye, false);
 		UpdateTowns(Eye);
 	}
 	UpdateBeasts(Eye, DeltaTime);

@@ -4,6 +4,7 @@ M_Paint   everything solid: a colour with grain, which rain darkens and snow cov
 M_Cloth   the same, seen from both sides
 M_Land    the same, with a colour for each corner of the ground and snow that never melts
 M_Folk    skin, cloth and fur: a colour for each person or beast, times the colours sculpted into the shape
+M_Leaf    whatever grows: the same for leaves, which let light through and give way to the wind. Wood keeps its own colour
 M_Flame   a tongue of fire
 M_Smoke   a puff of smoke
 M_Drop    falling rain and snow, slightly see-through
@@ -29,6 +30,10 @@ struct FGrain {
 COLOUR = NOISE + """
 float g = z.f(Pos / 28), big = z.n(Pos / 410);
 float3 c = Tint * lerp(1.0, 0.7 + 0.6 * (0.6 * g + 0.4 * big), Grain);
+// Broad brush strokes: warm where the light would fall and cool in between.
+float3 b = Pos / 95 + 1.4 * float3(z.n(Pos / 230), z.n(Pos / 230 + 17), z.n(Pos / 230 + 41));
+float stroke = smoothstep(0.36, 0.64, z.n(b * float3(1, 1, 1.6)) * 0.65 + z.n(b * 2.3 + 9) * 0.35);
+c *= lerp(float3(1, 1, 1), lerp(float3(0.84, 0.92, 1.05), float3(1.14, 1.06, 0.9), stroke), saturate(Grain));
 c *= 1 - 0.45 * Wet * smoothstep(0.1, 0.7, Nrm.z) - 0.12 * Wet;
 return lerp(c, float3(0.78, 0.81, 0.86), z.snow(Nrm, g, Snow));
 """
@@ -77,7 +82,7 @@ tools = unreal.AssetToolsHelpers.get_asset_tools()
 FLOAT1, FLOAT3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
 
 
-def make(name, two_sided=False, see_through=False, land=False, folk=False):
+def make(name, two_sided=False, see_through=False, land=False, folk=False, leaf=False):
     path = "/Game/Horizon/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         unreal.EditorAssetLibrary.delete_asset(path)
@@ -88,6 +93,8 @@ def make(name, two_sided=False, see_through=False, land=False, folk=False):
     if see_through:
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
         m.set_editor_property("enable_responsive_aa", True)  # or fast drops leave trails of dots
+    if leaf:
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     row = [0]
 
     def node(kind, **values):
@@ -118,10 +125,13 @@ def make(name, two_sided=False, see_through=False, land=False, folk=False):
         source["Corner"] = node(unreal.MaterialExpressionVertexColor)
         source["White"], outputs["White"] = source["Corner"], "A"
 
-    if folk:
+    if folk or leaf:
         # Shapes hold their colours at an eighth of their strength, so that some can be brighter than the dye.
         source["Corner"] = node(unreal.MaterialExpressionVertexColor)
-        source["Dye"] = node(unreal.MaterialExpressionPerInstanceCustomData3Vector, data_index=0, const_default_value=unreal.LinearColor(0.5, 0.5, 0.5, 1))
+        source["Dye"] = node(unreal.MaterialExpressionPerInstanceCustomData3Vector, data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))
+
+    if leaf:
+        source["Leaf"], outputs["Leaf"] = source["Corner"], "A"
 
     def write(code, gives, target, *names):
         inputs = []
@@ -141,6 +151,11 @@ def make(name, two_sided=False, see_through=False, land=False, folk=False):
     if land:
         write(COLOUR.replace("Tint", "Corner * Corner").replace("Snow)", "max(Snow, White))"), FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Corner", "White", "Grain", "Wet", "Snow")
         write(ROUGH.replace("Snow)", "max(Snow, White))"), FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "White", "Wet", "Snow")
+    elif leaf:
+        paint = "min(lerp(1, Dye, Leaf) * pow(max(Corner, 0.0001), 2.2) * 8, 0.9)"
+        write(COLOUR.replace("Tint", paint), FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Corner", "Dye", "Leaf", "Grain", "Wet", "Snow")
+        write(ROUGH, FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "Wet", "Snow")
+        write("return %s * float3(1.1, 1.05, 0.5) * Leaf * 0.7 * (1 - Snow);" % paint, FLOAT3, P.MP_SUBSURFACE_COLOR, "Corner", "Dye", "Leaf", "Snow")
     elif folk:
         write(COLOUR.replace("Tint", "min(Dye * pow(max(Corner, 0.0001), 2.2) * 8, 0.9)"), FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Corner", "Dye", "Grain", "Wet", "Snow")
         write(ROUGH, FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "Wet", "Snow")
@@ -210,5 +225,6 @@ make("M_Paint")
 make("M_Cloth", two_sided=True)
 make("M_Land", land=True)
 make("M_Folk", folk=True)
+make("M_Leaf", two_sided=True, leaf=True)
 make("M_Drop", see_through=True)
 unreal.log("MATERIALS DONE")
