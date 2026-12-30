@@ -39,6 +39,9 @@ struct HORIZONWORLD_API FHorizonResident
 /** Someone alive and in town, and where. */
 struct FHorizonStanding { int32 Id = -1; FVector Location = FVector::ZeroVector; bool bWalking = false; };
 
+/** One list of things the player can do now, numbered from 0. */
+struct FHorizonSheet { FString Title, Note; TArray<FString> Labels; TArray<bool> Dark; };
+
 USTRUCT(BlueprintType)
 struct HORIZONWORLD_API FHorizonWeather
 {
@@ -145,6 +148,12 @@ public:
 	/** Something the player should be told, once. */
 	FString TakeNotice() { return MoveTemp(Notice); }
 	UFUNCTION(BlueprintCallable, Category = "Horizon") FString DoDeed(EHorizonDeed Deed, int32 Target, int32 About = -1, int32 Coins = 0);
+	/** Everything the player can do with the person in front of them, or with nobody there when Id is -1. Other is somebody else they may speak of. */
+	TArray<FHorizonSheet> GetDoings(int32 Id, int32 Other, const FVector& At);
+	/** Does one of the things last listed, and says how it went. It may take hours. */
+	FString DoThis(int32 Sheet, int32 Which);
+	/** The great landmark the player stands at, or -1. */
+	int32 GetLandmark(const FVector& At) const;
 	/** Newest first. */
 	UFUNCTION(BlueprintPure, Category = "Horizon") TArray<FString> GetChronicle(int32 Max = 20) const;
 
@@ -171,6 +180,9 @@ private:
 	TUniquePtr<hz::Country> Country;
 	int32 Home = 0, Here = 0;
 	double Fraction = 0.0;
+	struct FOffered;
+	TUniquePtr<FOffered> Offered;
+	int32 Lives = 0;  // how many people the player has been
 	int32 PlayerPlace = -1;
 	FString Notice;
 	struct FGlance { double When = -1.0; int64 Changes = -1; TArray<FHorizonStanding> People; };

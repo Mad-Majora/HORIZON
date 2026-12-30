@@ -4,15 +4,18 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonCountry.h"
+#include "HorizonDoings.h"
 #include "Stats/Stats.h"
 #include "horizon/region.h"
+
+struct UHorizonTownSubsystem::FOffered { std::vector<hz::Sheet> Sheets; };
 
 // The generated code destroys the TUniquePtr members, so it has to be compiled here, where their types are complete.
 #include UE_INLINE_GENERATED_CPP_BY_NAME(HorizonTownSubsystem)
 
 namespace
 {
-FString ToF(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); }
+FString ToF(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())).Replace(TEXT("  "), TEXT(" ")); }
 bool IsPerson(const hz::Town& T, int32 Id) { return Id >= 0 && Id < static_cast<int32>(T.people().size()); }
 FVector ToUnreal(const hz::PersonView& V) { return FVector(V.pos.x * 100.0, V.pos.y * 100.0, V.indoors ? V.floor * static_cast<double>(UHorizonTownSubsystem::FloorHeight) : -static_cast<double>(UHorizonTownSubsystem::StreetDrop)); }
 }
@@ -26,6 +29,7 @@ void UHorizonTownSubsystem::CreateTown(int64 Seed, bool bPeopleAge)
 	Config.seed = static_cast<uint64_t>(Seed);
 	Config.aging = bPeopleAge;
 	Config.walkMetresPerMinute = WalkPace();
+	Offered.Reset();
 	Region = MakeUnique<hz::Region>(Config);
 	LayOut();
 	Here = Home;
@@ -48,6 +52,7 @@ void UHorizonTownSubsystem::LayOut()
 	{
 		if (Region->sites()[static_cast<size_t>(I)].kind == hz::SiteKind::Town) { Home = I; break; }
 	}
+	Lives = static_cast<int32>(Region->life().line.size());
 	Country = MakeUnique<hz::Country>(*Region, Home, FMath::Clamp(MetresPerCell, 60.f, 300.f));
 }
 
@@ -69,16 +74,20 @@ FString UHorizonTownSubsystem::GetWhereabouts() const
 {
 	const APlayerController* Player = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	const APawn* Body = Player ? Player->GetPawn() : nullptr;
-	if (Body && Region && Country)
-	{
-		const FVector Feet = Body->GetActorLocation();
-		for (size_t I = 0; I < Country->landmarks.size(); ++I)
-		{
-			const hz::Country::Landmark& L = Country->landmarks[I];
-			if (FVector::DistSquared2D(Feet, FVector(L.x, L.y, 0.0) * 100.0) < FMath::Square((L.flat + 40.0) * 100.0)) { return ToF(Region->landmarks()[I].name); }
-		}
-	}
+	const int32 Mark = Body ? GetLandmark(Body->GetActorLocation()) : -1;
+	if (Mark >= 0) { return ToF(Region->landmarks()[static_cast<size_t>(Mark)].name); }
 	return Body && GetDistanceToTown(Body->GetActorLocation()) > 1000.f ? FString::Printf(TEXT("Near %s"), *GetTownName()) : GetTownName();
+}
+
+int32 UHorizonTownSubsystem::GetLandmark(const FVector& At) const
+{
+	if (!Region || !Country) { return -1; }
+	for (size_t I = 0; I < Country->landmarks.size(); ++I)
+	{
+		const hz::Country::Landmark& L = Country->landmarks[I];
+		if (FVector::DistSquared2D(At, FVector(L.x, L.y, 0.0) * 100.0) < FMath::Square((L.flat + 40.0) * 100.0)) { return static_cast<int32>(I); }
+	}
+	return -1;
 }
 
 float UHorizonTownSubsystem::GetDistanceToTown(const FVector& At) const { return Country ? Country->toSettlement(static_cast<float>(At.X / 100.0), static_cast<float>(At.Y / 100.0)) * 100.f : 0.f; }
@@ -382,6 +391,38 @@ FString UHorizonTownSubsystem::DoDeed(EHorizonDeed Deed, int32 Target, int32 Abo
 	return Told;
 }
 
+TArray<FHorizonSheet> UHorizonTownSubsystem::GetDoings(int32 Id, int32 Other, const FVector& At)
+{
+	TArray<FHorizonSheet> Out;
+	Offered.Reset();
+	if (!Region || Region->playerTown() < 0) { return Out; }
+	Offered = MakeUnique<FOffered>();
+	if (Id < 0) { Offered->Sheets = hz::doingsHere(*Region, GetLandmark(At)); }
+	else if (Region->playerTown() == Here && !Region->playerOutside()) { Offered->Sheets = hz::doingsWith(*Region, Id, Other); }
+	for (const hz::Sheet& Sheet : Offered->Sheets)
+	{
+		FHorizonSheet& Shown = Out.AddDefaulted_GetRef();
+		Shown.Title = ToF(Sheet.title);
+		Shown.Note = ToF(Sheet.note);
+		for (const hz::Doing& Each : Sheet.list) { Shown.Labels.Add(ToF(Each.label)); Shown.Dark.Add(Each.dark); }
+	}
+	return Out;
+}
+
+FString UHorizonTownSubsystem::DoThis(int32 Sheet, int32 Which)
+{
+	if (!Region || !Offered || Sheet < 0 || Which < 0 || Sheet >= static_cast<int32>(Offered->Sheets.size())) { return FString(); }
+	const std::vector<hz::Doing>& List = Offered->Sheets[static_cast<size_t>(Sheet)].list;
+	if (Which >= static_cast<int32>(List.size())) { return FString(); }
+	const std::function<hz::DeedResult()> Act = List[static_cast<size_t>(Which)].act;
+	Offered.Reset();  // what is possible may be different afterwards
+	++Changes;
+	const FString Told = ToF(Act().text);
+	Region->sync();
+	PlayerPlace = -1;
+	return Told;
+}
+
 TArray<FString> UHorizonTownSubsystem::GetChronicle(int32 Max) const
 {
 	TArray<FString> Out;
@@ -407,6 +448,8 @@ bool UHorizonTownSubsystem::LoadTown(const TArray<uint8>& Bytes)
 {
 	TUniquePtr<hz::Region> Loaded = MakeUnique<hz::Region>();
 	if (!Loaded->load(std::vector<uint8_t>(Bytes.GetData(), Bytes.GetData() + Bytes.Num()))) { return false; }
+	Offered.Reset();
+	++Changes;
 	Region = MoveTemp(Loaded);
 	LayOut();
 	Here = Region->playerTown() >= 0 ? Region->playerTown() : Home;
@@ -440,6 +483,11 @@ void UHorizonTownSubsystem::Tick(float DeltaTime)
 		Region->advance(Whole);
 		Fraction = FMath::Frac(Fraction);
 		WeatherGround(static_cast<float>(Whole) / 60.f);
+	}
+	if (const std::vector<hz::Forebear>& Line = Region->life().line; static_cast<int32>(Line.size()) > Lives)
+	{
+		Lives = static_cast<int32>(Line.size());
+		Notice = FString::Printf(TEXT("%s %s. You are %s now."), *ToF(Line.back().name), Line.back().died ? TEXT("has died") : TEXT("has stepped aside"), *ToF(Line.back().heir));
 	}
 }
 

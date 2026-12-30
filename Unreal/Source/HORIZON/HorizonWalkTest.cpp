@@ -140,6 +140,46 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				if (bSpoke) { AddInfo(FString::Printf(TEXT("%s: %s"), *Sim->GetResident(Me->GetFacing()).Name, *Me->GetHeard())); }
 			}
 			TestTrue(TEXT("Someone can be spoken to"), bSpoke);
+
+			// Look through everything that can be done with them, and do one thing from each page.
+			const int32 Friend = Me->GetFacing();
+			Me->TurnPage();
+			const int32 Lists = Me->GetPages().Num();
+			TestTrue(FString::Printf(TEXT("There are lists of things to do with someone (%d)"), Lists), Friend >= 0 && Me->GetPage() == 0 && Lists >= 4);
+			for (int32 I = 0; I < Lists && Me->GetPage() >= 0; ++I)
+			{
+				const FHorizonSheet Sheet = Me->GetPages()[Me->GetPage()];
+				Me->Choose(0);
+				AddInfo(FString::Printf(TEXT("%s, %s: %s"), *Sheet.Title, *Sheet.Labels[0], *Me->GetHeard()));
+				TestFalse(FString::Printf(TEXT("Something comes of \"%s\""), *Sheet.Labels[0]), Me->GetHeard().IsEmpty());
+				Wait(0.1f);
+				Me->TurnPage();
+			}
+			while (Me->GetPage() >= 0) { Me->TurnPage(); }
+
+			// With nobody there, the list is about the place and the player.
+			Mind->SetControlRotation(FRotator(-80, 0, 0));
+			Wait(0.2f);
+			if (Me->GetFacing() < 0)
+			{
+				Me->TurnPage();
+				TestTrue(TEXT("There are things to do alone"), Me->GetPages().Num() >= 1);
+				for (const FHorizonSheet& Sheet : Me->GetPages()) { AddInfo(FString::Printf(TEXT("%s: %s [%s]"), *Sheet.Title, *Sheet.Note, *FString::Join(Sheet.Labels, TEXT(", ")))); }
+			}
+
+			// Save, live a little, and come back.
+			const FVector Kept = Me->GetActorLocation();
+			const double Then = Sim->GetMinutes();
+			if (TestTrue(TEXT("The game can be saved"), Me->SaveGame()))
+			{
+				Sim->SkipDays(1);
+				Me->TeleportTo(Kept + FVector(0, 0, 500), FRotator::ZeroRotator, false, true);
+				TestTrue(TEXT("The saved game opens"), Me->LoadGame());
+				TestTrue(FString::Printf(TEXT("It is the same moment (%.1f minutes away)"), Sim->GetMinutes() - Then), FMath::Abs(Sim->GetMinutes() - Then) < 1.01);
+				TestTrue(TEXT("The player is back in the same spot"), FVector::Dist(Me->GetActorLocation(), Kept) < 5.0);
+				Wait(1.f);
+				TestTrue(TEXT("The ground still holds after opening a saved game"), FMath::Abs(Me->GetActorLocation().Z - Kept.Z) < 60.0);
+			}
 		}
 
 		TActorIterator<AHorizonSky> Sky(World);
