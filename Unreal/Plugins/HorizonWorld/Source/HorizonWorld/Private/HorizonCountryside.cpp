@@ -9,6 +9,7 @@
 #include "HorizonShapes.h"
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
+#include "MaterialDomain.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"

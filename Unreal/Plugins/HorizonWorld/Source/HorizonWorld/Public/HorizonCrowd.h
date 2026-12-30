@@ -2,7 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "HorizonFigure.h"
+#include "UObject/WeakObjectPtr.h"
 
+class AActor;
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 
