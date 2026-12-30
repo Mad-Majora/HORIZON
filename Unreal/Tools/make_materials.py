@@ -2,6 +2,8 @@
 
 M_Paint   everything solid: a colour with grain, which rain darkens and snow covers
 M_Cloth   the same, seen from both sides
+M_Flame   glowing fire with soft edges
+M_Smoke   dark puffs with soft edges
 M_Drop    falling rain and snow, slightly see-through
 """
 import unreal
@@ -47,6 +49,13 @@ SWAY = """
 float up = max(Pos.z + 15, 0) / 1000, phase = dot(Pos.xy, float2(0.0021, 0.0017));
 float s = 0.6 + 0.4 * sin(Tim * 1.7 + phase) + 0.15 * sin(Tim * 4.3 + phase * 3.1);
 return float3(Wnd.xy * (Sway * up * up * s), 0);
+"""
+
+# Bright where the ball faces the viewer and gone at its rim, so that many overlapping balls read as one fire or cloud.
+SOFT = NOISE + """
+float face = saturate(abs(dot(normalize(Nrm), Cam)));
+float churn = z.f((Pos - float3(0, 0, Rise * Tim)) / Lump);
+return pow(face, 2.2) * smoothstep(0.25, 0.75, churn * 0.7 + face * 0.4);
 """
 
 lib = unreal.MaterialEditingLibrary
@@ -114,6 +123,62 @@ def make(name, two_sided=False, see_through=False):
     unreal.log("Made " + path)
 
 
+def make_soft(name, glows, lump, rise, strength):
+    path = "/Game/Horizon/" + name
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        unreal.EditorAssetLibrary.delete_asset(path)
+    m = tools.create_asset(name, "/Game/Horizon", unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE if glows else unreal.BlendMode.BLEND_TRANSLUCENT)
+    if glows:
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+
+    def node(kind, y, **values):
+        e = lib.create_material_expression(m, kind, -900, y)
+        for key, value in values.items():
+            e.set_editor_property(key, value)
+        return e
+
+    def scalar(called, value, y):
+        return node(unreal.MaterialExpressionScalarParameter, y, parameter_name=called, default_value=value)
+
+    source = {
+        "Pos": node(unreal.MaterialExpressionWorldPosition, 0), "Nrm": node(unreal.MaterialExpressionVertexNormalWS, 120),
+        "Cam": node(unreal.MaterialExpressionCameraVectorWS, 240), "Tim": node(unreal.MaterialExpressionTime, 360),
+        "Lump": scalar("Lump", lump, 480), "Rise": scalar("Rise", rise, 600),
+    }
+    soft = lib.create_material_expression(m, unreal.MaterialExpressionCustom, -500, 200)
+    inputs = []
+    for n in source:
+        i = unreal.CustomInput()
+        i.set_editor_property("input_name", n)
+        inputs.append(i)
+    soft.set_editor_property("inputs", inputs)
+    soft.set_editor_property("output_type", FLOAT1)
+    soft.set_editor_property("code", SOFT)
+    for n, e in source.items():
+        assert lib.connect_material_expressions(e, "", soft, n), "%s: could not connect %s" % (name, n)
+
+    def times(a, b, y):
+        e = lib.create_material_expression(m, unreal.MaterialExpressionMultiply, -200, y)
+        assert lib.connect_material_expressions(a, "", e, "A") and lib.connect_material_expressions(b, "", e, "B")
+        return e
+
+    P = unreal.MaterialProperty
+    tint = node(unreal.MaterialExpressionVectorParameter, 720, parameter_name="Color", default_value=unreal.LinearColor(1, 1, 1, 1))
+    shown = times(soft, scalar("Strength", strength, 840), 200)
+    if glows:
+        assert lib.connect_material_property(times(tint, shown, 400), "", P.MP_EMISSIVE_COLOR)
+    else:
+        assert lib.connect_material_property(tint, "", P.MP_BASE_COLOR)
+        assert lib.connect_material_property(shown, "", P.MP_OPACITY)
+    lib.recompile_material(m)
+    assert unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False), "could not save " + path
+    unreal.log("Made " + path)
+
+
+make_soft("M_Flame", True, 45.0, 260.0, 60.0)
+make_soft("M_Smoke", False, 160.0, 90.0, 0.5)
 make("M_Paint")
 make("M_Cloth", two_sided=True)
 make("M_Drop", see_through=True)

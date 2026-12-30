@@ -60,6 +60,8 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> ClothPaint;
 	float ShownWet = -1.f, ShownSnow = -1.f;
 	TArray<FFlame> Flames;
+	struct FRoof { int32 Place; int32 Instance; FTransform Whole; bool bFallen = false; };
+	TArray<FRoof> RoofHalves;
 	TArray<int32> LitFlames;
 	float UntilRelight = 0.f, LitHour = 0.f;
 
@@ -67,6 +69,7 @@ private:
 	void BuildGround(const class UHorizonTownSubsystem& Sim);
 	void HangCloth(const FVector& Metres, double Yaw, float Width, float Height, const FLinearColor& Color, bool bLaundry);
 	void UpdateWeather(float DeltaTime, const TArray<FVector>& People);
+	void UpdateRoofs();
 	void UpdateLights(float DeltaTime, float Hour);
 	UInstancedStaticMeshComponent* Part(FName Name, UStaticMesh* Mesh, const FLinearColor& Color, bool bSolid = true, EFinish Finish = EFinish::Open);
 	/** Metres in, with X, Y the corner and Z the base. */

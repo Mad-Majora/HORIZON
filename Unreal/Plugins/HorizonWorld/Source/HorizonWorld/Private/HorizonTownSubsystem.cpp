@@ -165,6 +165,21 @@ bool UHorizonTownSubsystem::FindStairs(const FVector& Feet, bool bUp, FVector& O
 	return bFound;
 }
 
+void UHorizonTownSubsystem::Ignite(const FVector& Near)
+{
+	if (!Town) { return; }
+	hz::Id Best = hz::None;
+	double Nearest = TNumericLimits<double>::Max();
+	for (const hz::Place& Pl : Town->places())
+	{
+		if (Pl.outdoor || !Pl.built) { continue; }
+		const FVector2D Middle((Pl.tx + Pl.tw / 2.0) * hz::kTile * 100.0, (Pl.ty + Pl.th / 2.0) * hz::kTile * 100.0);
+		const double Away = FVector2D::DistSquared(Middle, FVector2D(Near));
+		if (Away < Nearest) { Nearest = Away; Best = Pl.id; }
+	}
+	if (Best != hz::None) { Town->igniteBuilding(Best); }
+}
+
 void UHorizonTownSubsystem::SkipDays(int32 Days) { if (Town && Days > 0) { Town->advance(Days * hz::kDay); SettleGround(); } }
 void UHorizonTownSubsystem::SkipToHour(float Hour)
 {

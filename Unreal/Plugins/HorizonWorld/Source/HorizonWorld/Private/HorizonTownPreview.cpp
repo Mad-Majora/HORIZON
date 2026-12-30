@@ -309,7 +309,8 @@ void AHorizonTownPreview::BuildTown()
 				const FVector Centre(Mid.X + (bRidgeX ? 0 : S * Half / 2), Mid.Y + (bRidgeX ? S * Half / 2 : 0), Pl.floors * Storey + Rise / 2);
 				// Local X runs down the slope, away from the ridge.
 				const FRotator Turn(-Tilt, bRidgeX ? S * 90.0 : (S > 0 ? 0.0 : 180.0), 0);
-				Roofs->AddInstance(FTransform(Turn, Centre * 100.0, FVector(Slope, Length, 0.12)));
+				const FTransform Whole(Turn, Centre * 100.0, FVector(Slope, Length, 0.12));
+				RoofHalves.Add({ Pl.id, Roofs->AddInstance(Whole), Whole });
 			}
 			// Close the triangular ends.
 			const double Wide = Half - 0.4, Tall = Rise * Wide / Half, Base = Pl.floors * Storey - 0.1;
@@ -468,6 +469,24 @@ int32 AHorizonTownPreview::GetLitCount() const
 	return Count;
 }
 
+// A roof falls in once a fire has half ruined the building, and is back when it has been repaired.
+void AHorizonTownPreview::UpdateRoofs()
+{
+	const hz::Town* Town = GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetTown();
+	const TObjectPtr<UInstancedStaticMeshComponent>* Roofs = Parts.Find(TEXT("Roofs"));
+	if (!Town || !Roofs) { return; }
+	for (FRoof& Half : RoofHalves)
+	{
+		if (Half.Place >= static_cast<int32>(Town->places().size())) { continue; }
+		const bool bFallen = Town->places()[static_cast<size_t>(Half.Place)].damage >= 0.5f;
+		if (bFallen == Half.bFallen) { continue; }
+		Half.bFallen = bFallen;
+		FTransform Shape = Half.Whole;
+		if (bFallen) { Shape.SetScale3D(FVector(0.001)); }
+		(*Roofs)->UpdateInstanceTransform(Half.Instance, Shape, false, true, true);
+	}
+}
+
 // Hundreds of flames burn in a town, but only those nearest the player need to be real lights.
 void AHorizonTownPreview::UpdateLights(float DeltaTime, float Hour)
 {
@@ -477,6 +496,7 @@ void AHorizonTownPreview::UpdateLights(float DeltaTime, float Hour)
 	if (UntilRelight <= 0.f)
 	{
 		UntilRelight = 0.5f;
+		UpdateRoofs();
 		FVector Eye = GetActorLocation();
 		if (const APlayerController* Player = GetWorld()->GetFirstPlayerController())
 		{

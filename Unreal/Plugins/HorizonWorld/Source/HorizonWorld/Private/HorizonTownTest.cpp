@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HorizonCloth.h"
+#include "HorizonFire.h"
 #include "HorizonRainfall.h"
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
@@ -103,7 +104,7 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 		TestEqual(FString::Printf(TEXT("No doorway of %d is blocked by furniture"), Doors), Cluttered, 0);
 
 		// Weather. Stand in the middle of the tavern, where a leak would show.
-		for (const TCHAR* Path : { TEXT("/Game/Horizon/M_Paint.M_Paint"), TEXT("/Game/Horizon/M_Cloth.M_Cloth"), TEXT("/Game/Horizon/M_Drop.M_Drop") })
+		for (const TCHAR* Path : { TEXT("/Game/Horizon/M_Paint.M_Paint"), TEXT("/Game/Horizon/M_Cloth.M_Cloth"), TEXT("/Game/Horizon/M_Drop.M_Drop"), TEXT("/Game/Horizon/M_Flame.M_Flame"), TEXT("/Game/Horizon/M_Smoke.M_Smoke") })
 		{
 			TestNotNull(FString::Printf(TEXT("%s loads"), Path), LoadObject<UMaterialInterface>(nullptr, Path));
 		}
@@ -160,6 +161,18 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 		Sim->ForceWeather(Mild);
 		Pass(2);
 		TestTrue(TEXT("Rain and snow stop"), (Leaks(Falling), Falling) == 0);
+
+		// Fire: nothing burns until something does, and then it can be seen.
+		TActorIterator<AHorizonFire> Fires(World);
+		if (TestTrue(TEXT("There is something to draw fires"), static_cast<bool>(Fires)))
+		{
+			Pass(1);
+			TestEqual(TEXT("Nothing burns at first"), Fires->GetFlameCount(), 0);
+			Sim->Ignite(Inside);
+			Sim->MinutesPerSecond = 6.f;
+			Pass(30);
+			TestTrue(FString::Printf(TEXT("A burning house shows flames (%d), smoke (%d) and light (%d)"), Fires->GetFlameCount(), Fires->GetSmokeCount(), Fires->GetLitCount()), Fires->GetFlameCount() > 30 && Fires->GetSmokeCount() > 5 && Fires->GetLitCount() > 0);
+		}
 
 		// Cloth: count it, then blow one piece on its own.
 		int32 Banners = 0, Laundry = 0;

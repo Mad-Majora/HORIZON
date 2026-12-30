@@ -2,6 +2,7 @@
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "HorizonFire.h"
 #include "HorizonHUD.h"
 #include "HorizonPhotographer.h"
 #include "HorizonRainfall.h"
@@ -22,6 +23,7 @@ void AHorizonGameMode::StartPlay()
 	if (!TActorIterator<AHorizonTownPreview>(World)) { World->SpawnActor<AHorizonTownPreview>(); }
 	if (!TActorIterator<AHorizonSky>(World)) { World->SpawnActor<AHorizonSky>(); }
 	if (!TActorIterator<AHorizonRainfall>(World)) { World->SpawnActor<AHorizonRainfall>(); }
+	if (!TActorIterator<AHorizonFire>(World)) { World->SpawnActor<AHorizonFire>(); }
 	if (AHorizonPhotographer::Wanted()) { World->SpawnActor<AHorizonPhotographer>(); }
 	Super::StartPlay();
 }

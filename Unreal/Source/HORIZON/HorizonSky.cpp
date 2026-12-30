@@ -90,5 +90,5 @@ void AHorizonSky::Tick(float DeltaTime)
 	UExponentialHeightFogComponent* Fog = Haze->GetComponent();
 	Fog->SetFogDensity(0.003f + 0.025f * Overcast);
 	Fog->SetFogHeightFalloff(FMath::Lerp(0.2f, 0.012f, FMath::SmoothStep(0.3f, 0.8f, Overcast)));
-	Fog->SetFogInscatteringColor(FLinearColor(0.86f, 0.93f, 1.f) * (Noon * (0.004f + 0.06f * High) * Day * Overcast));
+	Fog->SetFogInscatteringColor(FLinearColor(0.86f, 0.93f, 1.f) * (Noon * (0.008f + 0.12f * High) * Day * Overcast));
 }
