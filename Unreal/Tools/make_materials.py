@@ -178,7 +178,7 @@ def make_soft(name, glows, lump, rise, strength):
 
 
 make_soft("M_Flame", True, 45.0, 260.0, 60.0)
-make_soft("M_Smoke", False, 160.0, 90.0, 0.5)
+make_soft("M_Smoke", False, 160.0, 90.0, 0.35)
 make("M_Paint")
 make("M_Cloth", two_sided=True)
 make("M_Drop", see_through=True)

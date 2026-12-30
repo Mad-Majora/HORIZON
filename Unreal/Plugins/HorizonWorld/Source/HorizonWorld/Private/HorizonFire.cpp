@@ -99,11 +99,16 @@ void AHorizonFire::Tick(float DeltaTime)
 		// Every flame repeats a short life at its own spot: it swells, licks upwards, leans with the wind and shrinks.
 		// Each kind has its own dice, so that more flames never move the smoke.
 		FRandomStream Dice(Pl.id * 7907 + 13), SparkDice(Pl.id * 6101 + 29), SmokeDice(Pl.id * 4703 + 41);
-		const int32 Tongues = 12 + FMath::RoundToInt32(60 * Strength);
+		FVector2D Seats[8];
+		for (FVector2D& Seat : Seats) { Seat = FVector2D(Dice.FRand(), Dice.FRand()); }
+		const int32 Tongues = 36 + FMath::RoundToInt32(84 * Strength);
 		for (int32 I = 0; I < Tongues; ++I)
 		{
 			const double Life = FMath::Frac(Time * Dice.FRandRange(0.7f, 1.3f) + Dice.FRand());
-			const double U = Dice.FRand(), V = Dice.FRand(), Big = Dice.FRandRange(0.6f, 1.4f) * (0.5 + 0.8 * Strength);
+			// Flames gather around a few seats of fire, more of them as it grows.
+			const FVector2D Seat = Seats[Dice.RandRange(0, FMath::Clamp(FMath::CeilToInt32(Strength * 8.0), 2, 8) - 1)];
+			const double U = FMath::Clamp(Seat.X + Dice.FRandRange(-0.11f, 0.11f), 0.0, 1.0), V = FMath::Clamp(Seat.Y + Dice.FRandRange(-0.11f, 0.11f), 0.0, 1.0);
+			const double Big = Dice.FRandRange(0.6f, 1.5f) * (0.8 + 0.7 * Strength);
 			FVector At;
 			if (I % 3 == 0)
 			{
@@ -129,14 +134,14 @@ void AHorizonFire::Tick(float DeltaTime)
 			const double Life = FMath::Frac(Time * SparkDice.FRandRange(0.2f, 0.45f) + SparkDice.FRand());
 			const FVector From(Plan.Min.X + SparkDice.FRand() * Size.X, Plan.Min.Y + SparkDice.FRand() * Size.Y, Eaves + 100.0);
 			const double Wander = FMath::Sin(Time * 3.0 + I) * 40.0;
-			FlameShapes.Add(FTransform(FQuat::Identity, From + FVector(Wind.X, Wind.Y, 0) * (Life * 2.2) + FVector(Wander, -Wander, 900.0 * Life), FVector(0.05 * Strength * (1.0 - Life))));
+			FlameShapes.Add(FTransform(FQuat::Identity, From + FVector(Wind.X, Wind.Y, 0) * (Life * 2.2) + FVector(Wander, -Wander, 900.0 * Life), FVector(0.09 * (1.0 - Life))));
 		}
-		const int32 Puffs = 10 + FMath::RoundToInt32(26 * Strength);
+		const int32 Puffs = 34 + FMath::RoundToInt32(40 * Strength);
 		for (int32 I = 0; I < Puffs; ++I)
 		{
 			const double Life = FMath::Frac(Time * 0.11 + SmokeDice.FRand());
 			const FVector From(Plan.Min.X + SmokeDice.FRand() * Size.X, Plan.Min.Y + SmokeDice.FRand() * Size.Y, Eaves + 150.0);
-			const double Wide = (1.5 + 5.0 * Life) * FMath::Min(1.0, 5.0 * (1.0 - Life)) * (0.5 + 0.5 * Strength);
+			const double Wide = (2.0 + 6.0 * Life) * FMath::Min(1.0, 5.0 * (1.0 - Life)) * (0.5 + 0.5 * Strength);
 			SmokeShapes.Add(FTransform(FRotator(SmokeDice.FRandRange(0.f, 360.f), Time * 8.0, 0), From + FVector(Wind.X, Wind.Y, 0) * (Life * 5.0) + FVector(0, 0, 1900.0 * Life), FVector(Wide, Wide, Wide * 0.8)));
 		}
 		if (Burning < Lights.Num())
@@ -144,7 +149,7 @@ void AHorizonFire::Tick(float DeltaTime)
 			const float Flicker = 1.f + 0.3f * FMath::PerlinNoise1D(static_cast<float>(Time) * 6.f + Pl.id * 3.1f);
 			Lights[Burning]->SetVisibility(true);
 			Lights[Burning]->SetWorldLocation(FVector(Plan.GetCenter(), Eaves + FMath::Min(Size.X, Size.Y) * 0.35 + 200.0));
-			Lights[Burning]->SetIntensity(60000.f * Pl.fire * Flicker);
+			Lights[Burning]->SetIntensity((8000.f + 60000.f * Pl.fire) * Flicker);
 		}
 		++Burning;
 	}

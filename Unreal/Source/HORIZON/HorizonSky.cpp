@@ -57,7 +57,7 @@ void AHorizonSky::BeginPlay()
 	Look.bOverride_AutoExposureBias = true;
 	Look.AutoExposureBias = 0.f;
 	Look.bOverride_AutoExposureMinBrightness = true;
-	Look.AutoExposureMinBrightness = -2.f;
+	Look.AutoExposureMinBrightness = 1.f;
 	Tick(0.f);
 }
 
