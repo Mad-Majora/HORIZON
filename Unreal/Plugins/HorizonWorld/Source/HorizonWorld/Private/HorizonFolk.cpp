@@ -116,10 +116,18 @@ void AHorizonFolk::Tick(float DeltaTime)
 		Doing Does = Now.bWalking ? Doing::Walk : DoingOf(*Here, P, Age);
 		if (Age < 1) { Does = Doing::Lie; }
 		FVector At = Now.Location;
+		// Some of those at play chase around in a ring.
+		const bool bChases = Does == Doing::Play && Age > 2 && Mixed(Now.Id, 10) % 5 < 2;
+		if (bChases)
+		{
+			const float Round = Time * 1.7f + Seed;
+			At += FVector(FMath::Cos(Round), FMath::Sin(Round), 0) * 110.0;
+			Does = Doing::Walk;
+		}
 
 		// Which way they face: where they walk, else whatever or whoever is beside them.
 		const FVector Went = Soul.bNew ? FVector::ZeroVector : At - Soul.At;
-		if (Now.bWalking) { if (Went.SizeSquared2D() > 0.01) { Soul.Rest = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Went.Y, Went.X))); } }
+		if (Now.bWalking || bChases) { if (Went.SizeSquared2D() > 0.01) { Soul.Rest = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Went.Y, Went.X))); } }
 		else if (Soul.Arrived != P.arriveT)
 		{
 			Soul.Arrived = P.arriveT;
@@ -172,7 +180,7 @@ void AHorizonFolk::Tick(float DeltaTime)
 		const float Quick = 1.f - FMath::Exp(-DeltaTime * 6.f);
 		Soul.Yaw = Soul.bNew ? Wanted : FRotator::NormalizeAxis(Soul.Yaw + FRotator::NormalizeAxis(Wanted - Soul.Yaw) * Quick);
 		if (Went.Size2D() < 300.0) { Soul.Stride = FMath::Frac(Soul.Stride + static_cast<float>(Went.Size2D()) / (StrideLength * Tall * (bSkirt ? SkirtStride : 1.f))); }
-		Soul.At = Now.Location;
+		Soul.At = At;
 		Soul.bNew = false;
 
 		const FLinearColor Cloth = ClothDyes[Mixed(Now.Id, 4) % UE_ARRAY_COUNT(ClothDyes)];
@@ -189,6 +197,7 @@ void AHorizonFolk::Tick(float DeltaTime)
 		++Doings[static_cast<int32>(Does)];
 
 		Pose Target = pose(Does, Soul.Stride, Time, Seed);
+		if (bSkirt && Target.v[Pose::KneeL] > 100.f && Does == Doing::Play) { Target = pose(Does, Soul.Stride, Time, Seed + 0.0137f); }  // no squatting in a long skirt
 		if (bSkirt && Does == Doing::Walk) { shorten(Target); }
 		if (Player && ToPlayer.Size() < 420.0 && Does != Doing::Lie && Does != Doing::Pray && Does != Doing::Walk)
 		{
@@ -207,13 +216,19 @@ void AHorizonFolk::Tick(float DeltaTime)
 		const FLinearColor Hair = FMath::Lerp(Hairs[P.hair % UE_ARRAY_COUNT(Hairs)], FLinearColor(0.42f, 0.41f, 0.4f), Grey);
 		const FLinearColor Legs = Trousers[Mixed(Now.Id, 7) % UE_ARRAY_COUNT(Trousers)], Leather(0.07f, 0.04f, 0.022f), Wood(0.23f, 0.12f, 0.05f);
 		Put(Bit::Torso, B.torso, Cloth);
-		Put(Bit::Head, B.head, Skin);
-		if (Away < FaceReach) { Put(Bit::Eyes, B.head, Skin); }
-		if (Age >= 1) { Put(P.female && Age > 3 ? Bit::LongHair : Bit::Hair, B.head, Hair); }
-		if (!P.female && Age > 21 && Mixed(Now.Id, 8) % 5 < 2) { Put(Bit::Beard, B.head, Hair); }
+		// Children have large heads for their size.
+		Joint Head = B.head;
+		const float Large = 1.f + 0.42f * (1.f - Grown);
+		Head.x = Head.x * Large;
+		Head.y = Head.y * Large;
+		Head.z = Head.z * Large;
+		Put(Bit::Head, Head, Skin);
+		if (Away < FaceReach) { Put(Bit::Eyes, Head, Skin); }
+		if (Age >= 1) { Put(P.female && Age > 3 ? Bit::LongHair : Bit::Hair, Head, Hair); }
+		if (!P.female && Age > 21 && Mixed(Now.Id, 8) % 5 < 2) { Put(Bit::Beard, Head, Hair); }
 		if (bLies) { Put(Bit::Blanket, Joint::make({ 0, 0, B.hips.at.z }), ClothDyes[Mixed(P.household, 9) % UE_ARRAY_COUNT(ClothDyes)]); }
 		else if (bSkirt) { Put(bDown ? Bit::Lap : Bit::Skirt, B.hips, Cloth); }
-		else if (!bDown) { Put(Bit::Hem, B.hips, Cloth); }
+		else if (const float Knees = (Soul.Pose.v[Pose::HipL] + Soul.Pose.v[Pose::HipR]) / 2; !bDown && Knees < 60.f) { Put(Bit::Hem, B.hips * Joint::make({}, Knees * 0.5f), Cloth); }  // the tunic is pushed forward by bent knees
 		for (int32 S = 0; S < 2; ++S)
 		{
 			Put(Bit::UpperArm, B.upperArm[S], Cloth);
@@ -230,7 +245,7 @@ void AHorizonFolk::Tick(float DeltaTime)
 			using K = hz::PlaceKind;
 			if (Trade == K::Smithy) { Put(Bit::Apron, B.torso, Leather * 1.6f); }
 			else if (Trade == K::Bakery || Trade == K::Butcher || Trade == K::Tavern || Trade == K::Apothecary || Trade == K::Mill) { Put(Bit::Apron, B.torso, FLinearColor(0.5f, 0.46f, 0.38f)); }
-			else if (Trade == K::Farm || Trade == K::Pasture || Trade == K::Fishery) { Put(Bit::Hat, B.head, FLinearColor(0.5f, 0.38f, 0.17f)); }
+			else if (Trade == K::Farm || Trade == K::Pasture || Trade == K::Fishery) { Put(Bit::Hat, Head, FLinearColor(0.5f, 0.38f, 0.17f)); }
 		}
 		switch (Does)
 		{

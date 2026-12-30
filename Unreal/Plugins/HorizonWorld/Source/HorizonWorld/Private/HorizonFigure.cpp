@@ -302,8 +302,20 @@ Pose pose(Doing doing, float stride, float time, float seed)
 	case Doing::Mourn: v[P::Nod] = 32; v[P::Bend] = 9 + breath; v[P::Turn] = look * 6; v[P::ShoulderL] = v[P::ShoulderR] = 18; v[P::ElbowL] = v[P::ElbowR] = 58; v[P::OutL] = v[P::OutR] = -12; break;
 	case Doing::Play:
 	{
+		const int game = static_cast<int>(std::fabs(seed) * 73) % 3;
 		const float hop = std::fabs(wave(time * 0.8f + seed)), s = wave(time * 0.8f + seed);
-		v[P::KneeL] = 40 * (1 - hop) + 6; v[P::KneeR] = 40 * (1 - hop) + 6; v[P::HipL] = v[P::KneeL] * 0.5f; v[P::HipR] = v[P::KneeR] * 0.5f; v[P::ShoulderL] = 30 + 60 * hop; v[P::ShoulderR] = 30 + 60 * hop; v[P::OutL] = 20 + 40 * hop; v[P::OutR] = 20 + 40 * hop; v[P::Twist] = 12 * s;
+		if (game == 0)  // hopping, with the arms flung out to the sides
+		{
+			v[P::KneeL] = v[P::KneeR] = 44 * (1 - hop) + 6; v[P::HipL] = v[P::HipR] = v[P::KneeL] * 0.5f; v[P::ShoulderL] = v[P::ShoulderR] = 8; v[P::OutL] = 18 + 72 * hop; v[P::OutR] = 18 + 72 * hop; v[P::ElbowL] = v[P::ElbowR] = 34 - 20 * hop; v[P::Twist] = 10 * s; v[P::Nod] = -4;
+		}
+		else if (game == 1)  // squatting over something on the ground
+		{
+			v[P::HipL] = 112; v[P::HipR] = 104; v[P::KneeL] = v[P::KneeR] = 128; v[P::SplayL] = v[P::SplayR] = 16; v[P::Bend] = 30; v[P::ShoulderR] = 56 + 14 * s; v[P::ElbowR] = 24 - 14 * s; v[P::ShoulderL] = 52; v[P::ElbowL] = 58; v[P::Nod] = 18; v[P::Turn] = look * 20; v[P::Lean] = 0;
+		}
+		else  // clapping hands
+		{
+			v[P::ShoulderL] = v[P::ShoulderR] = 34; v[P::ElbowL] = v[P::ElbowR] = 78; v[P::OutL] = v[P::OutR] = 14 - 26 * hop; v[P::Bend] = 3; v[P::Twist] = 8 * s; v[P::Lean] = 4 * s; v[P::KneeL] = 6 + 12 * hop; v[P::KneeR] = 6 + 12 * hop; v[P::HipL] = v[P::HipR] = v[P::KneeL] * 0.5f; v[P::Nod] = 0;
+		}
 		break;
 	}
 	case Doing::Throw:
@@ -356,12 +368,12 @@ namespace
 const Frame Frames[] = {
 	//  long  shoulder hip track  fore shin  hind shin   neck (from the shoulder)  tail (from the hip)
 	{16, 10, 12, 4, 5, 5, 7, 7, {5, 0, 4}, {-6, 0, 3}, 0.3f, false, false, {0.24f, 0.16f, 0.09f}},                  // hare
-	{74, 74, 78, 9.5f, 35, 39, 38, 40, {14, 0, 14}, {-15, 0, 9}, 1, false, false, {0.3f, 0.15f, 0.07f}},            // deer
+	{74, 74, 78, 9.5f, 35, 39, 38, 40, {14, 0, 14}, {-15, 0, 9}, 1, false, false, {0.2f, 0.125f, 0.075f}},          // deer
 	{66, 46, 46, 11, 21, 25, 22, 24, {20, 0, 6}, {-18, 0, 10}, 0.5f, false, false, {0.075f, 0.055f, 0.04f}},        // boar
 	{56, 48, 50, 9, 22, 26, 24, 26, {12, 0, 11}, {-13, 0, 9}, 1, false, false, {0.4f, 0.36f, 0.29f}},               // goat
-	{128, 98, 104, 20, 46, 52, 51, 53, {28, 0, 14}, {-24, 0, 16}, 1, false, false, {0.1f, 0.055f, 0.035f}},         // aurochs
+	{128, 98, 104, 20, 46, 52, 51, 53, {28, 0, 14}, {-24, 0, 16}, 1, false, false, {0.055f, 0.04f, 0.03f}},       // aurochs
 	{62, 50, 50, 8, 23, 27, 24, 26, {15, 0, 9}, {-13, 0, 5}, 0.3f, false, false, {0.17f, 0.16f, 0.15f}},            // wolf
-	{100, 74, 72, 19, 36, 38, 35, 37, {28, 0, 10}, {-24, 0, 8}, 0.6f, false, false, {0.11f, 0.065f, 0.035f}},       // bear
+	{100, 74, 72, 19, 36, 38, 35, 37, {28, 0, 10}, {-24, 0, 8}, 0.6f, false, false, {0.08f, 0.052f, 0.034f}},      // bear
 	{30, 225, 130, 34, 88, 88, 62, 68, {22, 0, 40}, {0, 0, 0}, 0, true, false, {0.17f, 0.2f, 0.13f}},               // troll
 	{122, 104, 102, 17, 50, 54, 50, 52, {24, 0, 26}, {-22, 0, 8}, 0.4f, false, true, {0.34f, 0.22f, 0.1f}},         // gryphon
 	{8, 142, 88, 14, 30, 34, 43, 45, {2, 0, 14}, {0, 0, 0}, 0, true, false, {0.2f, 0.23f, 0.24f}},                  // wight
