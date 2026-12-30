@@ -42,6 +42,8 @@ With [Emscripten](https://emscripten.org) on your PATH, run `sh Simulation/web/b
 2. Open `Unreal/HORIZON.uproject` and let it build the missing modules.
 3. Press Play. The project starts in the air above the town. Look with the mouse and fly with W, A, S, D, E and Q.
 
+A full day and night last two real hours. To change that, edit `HoursPerDay` in `Unreal/Config/DefaultGame.ini`.
+
 Keep the `Simulation` and `Unreal` folders side by side. The plugin compiles the simulation's source from there.
 
 ## Build Unreal without a PC

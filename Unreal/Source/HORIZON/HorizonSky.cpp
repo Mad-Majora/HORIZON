@@ -68,9 +68,13 @@ void AHorizonSky::Tick(float DeltaTime)
 	if (!Sim || !Sun) { return; }
 	const FHorizonWeather Weather = Sim->GetWeather();
 	const float Target = FMath::Clamp(Weather.Cloud * 0.5f + Weather.Rain * 0.5f, 0.f, 1.f);
-	Overcast = DeltaTime > 0.f ? FMath::FInterpTo(Overcast, Target, DeltaTime, 0.2f) : Target;
+	// Clouds gather slowly, unless time has just jumped.
+	const float Hour = Sim->GetHour();
+	const bool bSteady = DeltaTime > 0.f && FMath::Abs(Hour - LastHour) < 0.5f;
+	LastHour = Hour;
+	Overcast = bSteady ? FMath::FInterpTo(Overcast, Target, DeltaTime, 0.2f) : Target;
 
-	const FVector ToSun = SunDirection(Sim->GetHour());
+	const FVector ToSun = SunDirection(Hour);
 	auto Aim = [this](ADirectionalLight* Light, const FVector& Towards, float Lux)
 	{
 		const float Up = FMath::SmoothStep(-0.08f, 0.12f, static_cast<float>(Towards.Z));

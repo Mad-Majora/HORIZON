@@ -42,11 +42,14 @@ struct HORIZONWORLD_API FHorizonWeather
 	UPROPERTY(BlueprintReadOnly, Category = "Horizon") float Rain = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Horizon") float Cloud = 0.3f;
 	UPROPERTY(BlueprintReadOnly, Category = "Horizon") float Wind = 0.2f;
+	/** Whatever falls, falls as snow. */
 	UPROPERTY(BlueprintReadOnly, Category = "Horizon") bool bSnow = false;
+	/** In Celsius. */
+	UPROPERTY(BlueprintReadOnly, Category = "Horizon") float Temperature = 12.f;
 };
 
 /** Owns the simulated town for this world and keeps its clock running. */
-UCLASS()
+UCLASS(Config = Game)
 class HORIZONWORLD_API UHorizonTownSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
@@ -55,11 +58,13 @@ public:
 	UHorizonTownSubsystem();
 	virtual ~UHorizonTownSubsystem() override;
 
+	/** Real hours that a full day and night last. Set it in Config/DefaultGame.ini. */
+	UPROPERTY(Config, BlueprintReadOnly, Category = "Horizon") float HoursPerDay = 2.f;
 	/**
-	 * Simulated minutes per real second. At 0.1 a day lasts four real hours.
+	 * Simulated minutes per real second, worked out from HoursPerDay when play starts.
 	 * People cover ground in simulated time, so a faster clock also makes them move faster.
 	 */
-	UPROPERTY(BlueprintReadWrite, Category = "Horizon") float MinutesPerSecond = 0.1f;
+	UPROPERTY(BlueprintReadWrite, Category = "Horizon") float MinutesPerSecond = 0.2f;
 	static constexpr int64 DefaultSeed = 7;
 
 	UFUNCTION(BlueprintCallable, Category = "Horizon") void CreateTown(int64 Seed, bool bPeopleAge = true);
@@ -68,6 +73,15 @@ public:
 	/** 0 to 24. Drive the sun from this. */
 	UFUNCTION(BlueprintPure, Category = "Horizon") float GetHour() const;
 	UFUNCTION(BlueprintPure, Category = "Horizon") FHorizonWeather GetWeather() const;
+	/** The wind at this moment in centimetres per second, with gusts. */
+	FVector GetWind() const;
+	/** 0 dry to 1 soaked, for anything in the open. */
+	UFUNCTION(BlueprintPure, Category = "Horizon") float GetGroundWet() const { return GroundWet; }
+	/** 0 bare to 1 deep. */
+	UFUNCTION(BlueprintPure, Category = "Horizon") float GetSnowCover() const { return SnowCover; }
+	/** Shows this weather instead of the town's own, with the ground already wet or white to match. The people do not notice it. */
+	UFUNCTION(BlueprintCallable, Category = "Horizon") void ForceWeather(const FHorizonWeather& Weather);
+	UFUNCTION(BlueprintCallable, Category = "Horizon") void StopForcingWeather() { Forced.Reset(); }
 	/** A spot in the street facing the tavern's front door, on the ground. */
 	bool GetStart(FVector& OutFeet, FRotator& OutFacing) const;
 	/** The person nearest the middle of the view, or -1. */
@@ -94,6 +108,7 @@ public:
 
 	const hz::Town* GetTown() const { return Town.Get(); }
 
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
 
@@ -104,4 +119,9 @@ public:
 private:
 	TUniquePtr<hz::Town> Town;
 	double Fraction = 0.0;
+	TOptional<FHorizonWeather> Forced;
+	float GroundWet = 0.f, SnowCover = 0.f;
+
+	void SettleGround();
+	void WeatherGround(float Hours);
 };

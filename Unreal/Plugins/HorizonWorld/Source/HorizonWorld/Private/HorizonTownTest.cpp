@@ -7,8 +7,11 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "HorizonCloth.h"
+#include "HorizonRainfall.h"
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
+#include "Materials/MaterialInterface.h"
 #include "horizon/town.h"
 
 // Starts the project's own game mode in an empty Unreal world with no window, the way pressing Play does.
@@ -75,6 +78,83 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 		}
 		TestEqual(FString::Printf(TEXT("No doorway of %d is walled up"), Doors), Walled, 0);
 		TestEqual(FString::Printf(TEXT("No doorway of %d is blocked by furniture"), Doors), Cluttered, 0);
+
+		// Weather. Stand in the middle of the tavern, where a leak would show.
+		for (const TCHAR* Path : { TEXT("/Game/Horizon/M_Paint.M_Paint"), TEXT("/Game/Horizon/M_Cloth.M_Cloth"), TEXT("/Game/Horizon/M_Drop.M_Drop") })
+		{
+			TestNotNull(FString::Printf(TEXT("%s loads"), Path), LoadObject<UMaterialInterface>(nullptr, Path));
+		}
+		FVector Feet;
+		FRotator Facing;
+		Sim->GetStart(Feet, Facing);
+		const FVector Inside = Feet + Facing.Vector() * 500.0 + FVector(0, 0, 170);
+		AHorizonRainfall* Sky = World->SpawnActor<AHorizonRainfall>();
+		auto Pass = [World](int32 Count) { for (int32 I = 0; I < Count; ++I) { ++GFrameCounter; World->Tick(LEVELTICK_All, 1.f / 30.f); } };
+		auto Leaks = [&](int32& OutFalling)
+		{
+			TArray<FVector> Falling;
+			Sky->GetFalling(Falling);
+			OutFalling = Falling.Num();
+			int32 Count = 0;
+			for (const FVector& P : Falling)
+			{
+				for (const hz::Place& Pl : Sim->GetTown()->places())
+				{
+					if (Pl.outdoor || !Pl.built) { continue; }
+					for (const hz::Room& R : Pl.rooms)
+					{
+						if (R.floor == Pl.floors - 1 && P.X > (R.x + 0.8) * 100 && P.X < (R.x + R.w - 0.8) * 100 && P.Y > (R.y + 0.8) * 100 && P.Y < (R.y + R.h - 0.8) * 100 && P.Z < Pl.floors * 300.0 - 30.0) { ++Count; }
+					}
+				}
+			}
+			return Count;
+		};
+		FHorizonWeather Storm;
+		Storm.Rain = 0.9f;
+		Storm.Cloud = 1.f;
+		Storm.Wind = 0.8f;
+		Sim->MinutesPerSecond = 0.f;
+		Sim->ForceWeather(Storm);
+		// The view decides where it rains, and there is no player here.
+		Sky->SetActorLocation(Inside);
+		int32 Falling = 0;
+		Pass(60);
+		int32 Leaking = Leaks(Falling);
+		TestTrue(FString::Printf(TEXT("Rain falls (%d drops, %d splashes)"), Falling, Sky->GetSplashCount()), Falling > 200 && Sky->GetSplashCount() > 0);
+		TestTrue(FString::Printf(TEXT("Roofs keep the rain out, but for what blows in at the windows (%d drops)"), Leaking), Leaking * 50 <= Falling);
+		TestTrue(TEXT("Rain soaks the ground"), Sim->GetGroundWet() > 0.9f && Sim->GetSnowCover() == 0.f);
+		Storm.bSnow = true;
+		Storm.Wind = 0.2f;
+		Storm.Temperature = -4.f;
+		Sim->ForceWeather(Storm);
+		Pass(60);
+		Leaking = Leaks(Falling);
+		TestTrue(FString::Printf(TEXT("Snow falls (%d flakes)"), Falling), Falling > 200);
+		TestTrue(FString::Printf(TEXT("Roofs keep the snow out (%d flakes)"), Leaking), Leaking * 50 <= Falling);
+		TestTrue(TEXT("Snow settles"), Sim->GetSnowCover() > 0.9f && Sim->GetGroundWet() == 0.f);
+		FHorizonWeather Mild;
+		Mild.Temperature = 14.f;
+		Sim->ForceWeather(Mild);
+		Pass(2);
+		TestTrue(TEXT("Rain and snow stop"), (Leaks(Falling), Falling) == 0);
+
+		// Cloth: count it, then blow one piece on its own.
+		int32 Banners = 0, Laundry = 0;
+		for (const UHorizonCloth* Cloth : Preview->GetCloths()) { ++(Cloth->bLaundry ? Laundry : Banners); }
+		TestTrue(FString::Printf(TEXT("Banners (%d) and washing (%d) hang in town"), Banners, Laundry), Banners > 5 && Laundry > 5);
+		if (Preview->GetCloths().Num() > 0)
+		{
+			UHorizonCloth* Cloth = Preview->GetCloths()[0];
+			const FVector Across = Cloth->GetRightVector();
+			const TArray<FVector> Nobody;
+			auto Blow = [&](const FVector& Wind, const TArray<FVector>& People) { for (int32 I = 0; I < 180; ++I) { Cloth->Blow(1.f / 30.f, Wind, 0.f, People); } return Cloth->GetSwing(); };
+			const float Still = Blow(FVector::ZeroVector, Nobody), Blown = Blow(Across * 600.0, Nobody), Settled = Blow(FVector::ZeroVector, Nobody);
+			const FVector Under = Cloth->GetComponentLocation() + Cloth->GetForwardVector() * 40.0 + Across * 8.0 - FVector(0, 0, 200);
+			const float Pushed = Blow(FVector::ZeroVector, { Under });
+			AddInfo(FString::Printf(TEXT("Cloth swings %.1f cm in still air, %.1f in wind, %.1f after it, %.1f against a person"), Still, Blown, Settled, Pushed));
+			TestTrue(TEXT("Wind moves cloth and it settles again"), Blown > Still + 20.f && Settled < Blown * 0.4f);
+			TestTrue(TEXT("People push cloth aside"), Pushed > Settled + 5.f);
+		}
 
 		if (Ids.Num() > 0)
 		{

@@ -37,7 +37,7 @@ private:
 	int32 Facing = -1;
 	FString Heard;
 	float HeardFor = 0.f;
-	float NormalClock = 0.1f;
+	float NormalClock = 0.2f;
 
 	UHorizonTownSubsystem* Sim() const;
 	void Forward(float Value);

@@ -6,10 +6,12 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
+#include "HorizonCloth.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonTownSubsystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #include "horizon/town.h"
 
@@ -47,7 +49,10 @@ void AHorizonTownPreview::BeginPlay()
 	Super::BeginPlay();
 	UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
 	if (!Sim) { return; }
-	Sim->MinutesPerSecond = MinutesPerSecond;
+	// The project's own materials. Without them the engine's plain one still shows the colours.
+	if (UMaterialInterface* Found = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_Paint.M_Paint"), nullptr, LOAD_NoWarn | LOAD_Quiet)) { Paint = Found; }
+	ClothPaint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_Cloth.M_Cloth"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!ClothPaint) { ClothPaint = Paint; }
 	if (!Sim->HasTown()) { Sim->CreateTown(Seed, bPeopleAge); }
 	for (int32 I = 0; I < LightCount; ++I)
 	{
@@ -67,17 +72,33 @@ void AHorizonTownPreview::BeginPlay()
 	BuildTown();
 }
 
-UInstancedStaticMeshComponent* AHorizonTownPreview::Part(FName Name, UStaticMesh* Mesh, const FLinearColor& Color, bool bSolid)
+UMaterialInstanceDynamic* AHorizonTownPreview::Mix(UObject* Owner, UMaterialInterface* Base, const FLinearColor& Color, EFinish Finish)
+{
+	UMaterialInstanceDynamic* Coat = UMaterialInstanceDynamic::Create(Base, Owner);
+	Coat->SetVectorParameterValue(TEXT("Color"), Color);
+	// The grain is fixed in the world, so things that move stay plain.
+	Coat->SetScalarParameterValue(TEXT("Grain"), Finish == EFinish::Smooth || Finish == EFinish::Water ? 0.f : 0.8f);
+	if (Finish == EFinish::Water)
+	{
+		Coat->SetScalarParameterValue(TEXT("Rough"), 0.08f);
+		Coat->SetScalarParameterValue(TEXT("Ripple"), 0.05f);
+	}
+	if (Finish == EFinish::Open || Finish == EFinish::Swaying) { Exposed.Add(Coat); }
+	if (Finish == EFinish::Swaying)
+	{
+		Coat->SetScalarParameterValue(TEXT("Sway"), 0.06f);
+		Swaying.Add(Coat);
+	}
+	return Coat;
+}
+
+UInstancedStaticMeshComponent* AHorizonTownPreview::Part(FName Name, UStaticMesh* Mesh, const FLinearColor& Color, bool bSolid, EFinish Finish)
 {
 	if (const TObjectPtr<UInstancedStaticMeshComponent>* Found = Parts.Find(Name)) { return *Found; }
 	UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this, Name);
 	C->SetupAttachment(RootComponent);
 	C->SetStaticMesh(Mesh);
-	if (UMaterialInstanceDynamic* Coat = UMaterialInstanceDynamic::Create(Paint, this))
-	{
-		Coat->SetVectorParameterValue(TEXT("Color"), Color);
-		C->SetMaterial(0, Coat);
-	}
+	C->SetMaterial(0, Mix(this, Paint, Color, Finish));
 	C->SetCollisionProfileName(bSolid ? TEXT("BlockAll") : TEXT("NoCollision"));
 	C->RegisterComponent();
 	Parts.Add(Name, C);
@@ -90,7 +111,7 @@ void AHorizonTownPreview::AddBox(UInstancedStaticMeshComponent* To, double X, do
 	To->AddInstance(FTransform(FRotator::ZeroRotator, FVector((X + W / 2) * 100, (Y + D / 2) * 100, (Z + H / 2) * 100), FVector(W, D, H)));
 }
 
-void AHorizonTownPreview::AddProp(UStaticMesh* Mesh, const FVector& Metres, const FVector& Size, const FLinearColor& Color, float Kilograms)
+void AHorizonTownPreview::AddProp(UStaticMesh* Mesh, const FVector& Metres, const FVector& Size, const FLinearColor& Color, float Kilograms, bool bOutside)
 {
 	const FTransform Where(FRotator::ZeroRotator, (Metres + FVector(0, 0, Size.Z / 2 + 0.01)) * 100.0, Size);
 	AStaticMeshActor* Prop = GetWorld()->SpawnActorDeferred<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Where, this);
@@ -98,8 +119,8 @@ void AHorizonTownPreview::AddProp(UStaticMesh* Mesh, const FVector& Metres, cons
 	UStaticMeshComponent* Body = Prop->GetStaticMeshComponent();
 	Body->SetMobility(EComponentMobility::Movable);
 	Body->SetStaticMesh(Mesh);
-	UMaterialInstanceDynamic* Coat = UMaterialInstanceDynamic::Create(Paint, Prop);
-	Coat->SetVectorParameterValue(TEXT("Color"), Color);
+	UMaterialInstanceDynamic* Coat = Mix(Prop, Paint, Color, EFinish::Smooth);
+	if (bOutside) { Exposed.Add(Coat); }
 	Body->SetMaterial(0, Coat);
 	Body->SetCollisionProfileName(TEXT("PhysicsActor"));
 	Body->BodyInstance.bStartAwake = false;  // hundreds of these rest until something touches them
@@ -119,10 +140,10 @@ void AHorizonTownPreview::BuildGround(const UHorizonTownSubsystem& Sim)
 	UInstancedStaticMeshComponent* Paving = Part(TEXT("Paving"), Cube, FLinearColor(0.25f, 0.24f, 0.22f));
 	UInstancedStaticMeshComponent* Crop = Part(TEXT("Crop"), Cube, FLinearColor(0.36f, 0.27f, 0.06f));
 	UInstancedStaticMeshComponent* Bed = Part(TEXT("Riverbed"), Cube, FLinearColor(0.1f, 0.08f, 0.05f));
-	UInstancedStaticMeshComponent* Water = Part(TEXT("Water"), Cube, FLinearColor(0.02f, 0.09f, 0.13f), false);
+	UInstancedStaticMeshComponent* Water = Part(TEXT("Water"), Cube, FLinearColor(0.02f, 0.05f, 0.06f), false, EFinish::Water);
 	UInstancedStaticMeshComponent* Stone = Part(TEXT("Stone"), Cube, FLinearColor(0.23f, 0.23f, 0.24f));
-	UInstancedStaticMeshComponent* Trunk = Part(TEXT("Trunks"), Cylinder, FLinearColor(0.12f, 0.07f, 0.03f));
-	UInstancedStaticMeshComponent* Leaves = Part(TEXT("Leaves"), Cone, FLinearColor(0.03f, 0.11f, 0.03f), false);
+	UInstancedStaticMeshComponent* Trunk = Part(TEXT("Trunks"), Cylinder, FLinearColor(0.12f, 0.07f, 0.03f), true, EFinish::Swaying);
+	UInstancedStaticMeshComponent* Leaves = Part(TEXT("Leaves"), Cone, FLinearColor(0.03f, 0.11f, 0.03f), false, EFinish::Swaying);
 	UInstancedStaticMeshComponent* Rock = Part(TEXT("Rocks"), Sphere, FLinearColor(0.2f, 0.2f, 0.2f));
 
 	auto Surface = [&](hz::Tile T) -> UInstancedStaticMeshComponent*
@@ -187,11 +208,15 @@ void AHorizonTownPreview::BuildTown()
 	const hz::Town* Town = Sim ? Sim->GetTown() : nullptr;
 	if (!Town) { return; }
 	UInstancedStaticMeshComponent* Walls = Part(TEXT("Walls"), Cube, FLinearColor(0.42f, 0.37f, 0.29f));
-	UInstancedStaticMeshComponent* Floors = Part(TEXT("Floors"), Cube, FLinearColor(0.17f, 0.1f, 0.05f));
+	UInstancedStaticMeshComponent* Floors = Part(TEXT("Floors"), Cube, FLinearColor(0.17f, 0.1f, 0.05f), true, EFinish::Sheltered);
 	UInstancedStaticMeshComponent* Roofs = Part(TEXT("Roofs"), Cube, FLinearColor(0.2f, 0.06f, 0.035f));
-	UInstancedStaticMeshComponent* Furniture = Part(TEXT("Furniture"), Cube, FLinearColor(0.23f, 0.12f, 0.05f));
-	UInstancedStaticMeshComponent* Hearths = Part(TEXT("Hearths"), Cube, FLinearColor(0.12f, 0.11f, 0.1f));
-	UInstancedStaticMeshComponent* Stairs = Part(TEXT("Stairs"), Cube, FLinearColor(0.32f, 0.2f, 0.09f), false);
+	UInstancedStaticMeshComponent* Furniture = Part(TEXT("Furniture"), Cube, FLinearColor(0.23f, 0.12f, 0.05f), true, EFinish::Sheltered);
+	UInstancedStaticMeshComponent* Hearths = Part(TEXT("Hearths"), Cube, FLinearColor(0.12f, 0.11f, 0.1f), true, EFinish::Sheltered);
+	UInstancedStaticMeshComponent* Stairs = Part(TEXT("Stairs"), Cube, FLinearColor(0.32f, 0.2f, 0.09f), false, EFinish::Sheltered);
+	UInstancedStaticMeshComponent* Poles = Part(TEXT("Poles"), Cylinder, FLinearColor(0.16f, 0.09f, 0.04f), false);
+	const FLinearColor Dyes[] = { FLinearColor(0.3f, 0.03f, 0.03f), FLinearColor(0.04f, 0.09f, 0.28f), FLinearColor(0.36f, 0.22f, 0.03f), FLinearColor(0.05f, 0.18f, 0.07f), FLinearColor(0.2f, 0.05f, 0.2f) };
+	TArray<FVector> GableAt, GableOut;
+	TArray<int32> GableOrder;
 	const FLinearColor Wood(0.28f, 0.15f, 0.06f);
 
 	for (const hz::Place& Pl : Town->places())
@@ -276,17 +301,23 @@ void AHorizonTownPreview::BuildTown()
 				const FRotator Turn(-Tilt, bRidgeX ? S * 90.0 : (S > 0 ? 0.0 : 180.0), 0);
 				Roofs->AddInstance(FTransform(Turn, Centre * 100.0, FVector(Slope, Length, 0.12)));
 			}
-			// Close the triangular ends with courses that narrow towards the ridge.
-			constexpr int32 Courses = 10;
-			const double Wide = Half - 0.4, Tall = Rise * Wide / Half, Course = Tall / Courses, Base = Pl.floors * Storey - 0.1;
-			for (int32 I = 0; I < Courses; ++I)
+			// Close the triangular ends.
+			const double Wide = Half - 0.4, Tall = Rise * Wide / Half, Base = Pl.floors * Storey - 0.1;
+			for (int32 S = -1; S <= 1; S += 2)
 			{
-				const double Reach = Wide * (1.0 - (I + 0.5) / Courses);
-				for (const double End : { bRidgeX ? Top.Min.X : Top.Min.Y, bRidgeX ? Top.Max.X : Top.Max.Y })
+				const double End = (bRidgeX ? (S < 0 ? Top.Min.X : Top.Max.X) : (S < 0 ? Top.Min.Y : Top.Max.Y)) + S * Thick / 2;
+				const FVector Out = bRidgeX ? FVector(S, 0, 0) : FVector(0, S, 0);
+				auto Corner = [&](double Across, double Up)
 				{
-					if (bRidgeX) { AddBox(Walls, End - Thick / 2, Mid.Y - Reach, Base + I * Course, Thick, Reach * 2, Course); }
-					else { AddBox(Walls, Mid.X - Reach, End - Thick / 2, Base + I * Course, Reach * 2, Thick, Course); }
-				}
+					GableOrder.Add(GableAt.Num());
+					GableAt.Add((bRidgeX ? FVector(End, Mid.Y + Across, Base + Up) : FVector(Mid.X + Across, End, Base + Up)) * 100.0);
+					GableOut.Add(Out);
+				};
+				// Unreal's front faces are clockwise.
+				const double Turn = (bRidgeX ? S : -S) * Wide;
+				Corner(-Turn, 0);
+				Corner(0, Tall + 0.1);
+				Corner(Turn, 0);
 			}
 		}
 
@@ -295,7 +326,7 @@ void AHorizonTownPreview::BuildTown()
 			const double Z = Pl.rooms[static_cast<size_t>(F.room)].floor * Storey;
 			switch (F.kind)
 			{
-			case hz::FurnKind::Barrel: AddProp(Cylinder, FVector(F.x + F.w / 2, F.y + F.h / 2, Z), FVector(F.w * 0.9, F.h * 0.9, 0.8), Wood, 25.f); break;
+			case hz::FurnKind::Barrel: AddProp(Cylinder, FVector(F.x + F.w / 2, F.y + F.h / 2, Z), FVector(F.w * 0.9, F.h * 0.9, 0.8), Wood, 25.f, false); break;
 			case hz::FurnKind::Hearth:
 			case hz::FurnKind::Oven:
 				AddBox(Hearths, F.x, F.y, Z, F.w, F.h, 0.5);
@@ -323,10 +354,100 @@ void AHorizonTownPreview::BuildTown()
 			Flames.Add({ (At + Out * 0.4 + Along * 0.9 + FVector(0, 0, 2.3)) * 100.0, true });
 			if (Pl.business != hz::None)
 			{
-				AddProp(Cube, At + Out * 0.6 - Along * 1.3 + FVector(0, 0, Street), FVector(0.55), Wood, 12.f);
-				AddProp(Cube, At + Out * 0.6 - Along * 1.3 + FVector(0, 0, Street + 0.57), FVector(0.4), Wood, 6.f);
+				AddProp(Cube, At + Out * 0.6 - Along * 1.3 + FVector(0, 0, Street), FVector(0.55), Wood, 12.f, true);
+				AddProp(Cube, At + Out * 0.6 - Along * 1.3 + FVector(0, 0, Street + 0.57), FVector(0.4), Wood, 6.f, true);
+				// A pole out from the wall with the shop's banner on it.
+				const double Tall = Pl.floors > 1 ? 1.5 : 0.85, High = Pl.floors > 1 ? 4.7 : 2.85;
+				const FVector Root = At - Along * 1.3 + FVector(0, 0, High);
+				Poles->AddInstance(FTransform(FRotationMatrix::MakeFromZ(Out).ToQuat(), (Root + Out * 0.6) * 100.0, FVector(0.05, 0.05, 1.2)));
+				HangCloth(Root + Out * 0.3, Out.Rotation().Yaw, 0.8f, static_cast<float>(Tall), Dyes[static_cast<uint32>(Pl.business) % UE_ARRAY_COUNT(Dyes)], false);
 			}
 		}
+	}
+
+	UProceduralMeshComponent* Gables = NewObject<UProceduralMeshComponent>(this, TEXT("Gables"));
+	Gables->SetupAttachment(RootComponent);
+	Gables->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Gables->RegisterComponent();
+	TArray<FVector2D> Marks;
+	Marks.SetNumZeroed(GableAt.Num());
+	Gables->CreateMeshSection(0, GableAt, GableOrder, GableOut, Marks, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+	Gables->SetMaterial(0, Mix(this, ClothPaint, FLinearColor(0.42f, 0.37f, 0.29f), EFinish::Open));
+
+	// Washing lines behind some of the houses, wherever there is a clear stretch of grass.
+	const hz::TownMap& Map = Town->map();
+	const FLinearColor Linen[] = { FLinearColor(0.55f, 0.52f, 0.45f), FLinearColor(0.35f, 0.38f, 0.45f), FLinearColor(0.5f, 0.38f, 0.25f) };
+	int32 Lines = 0;
+	for (const hz::Place& Pl : Town->places())
+	{
+		if (Pl.kind != hz::PlaceKind::House || !Pl.built || Lines >= 40) { continue; }
+		const FVector Back = Pl.facing == 0 ? FVector(0, -1, 0) : Pl.facing == 1 ? FVector(1, 0, 0) : Pl.facing == 2 ? FVector(0, 1, 0) : FVector(-1, 0, 0);
+		const FVector Side(FMath::Abs(Back.Y), FMath::Abs(Back.X), 0);
+		const FVector Size(Pl.tw * hz::kTile, Pl.th * hz::kTile, 0);
+		const FVector Mid = FVector(Pl.tx * hz::kTile, Pl.ty * hz::kTile, 0) + Size / 2 + Back * ((Size | Back.GetAbs()) / 2 + 2.0) + FVector(0, 0, Street);
+		bool bClear = true;
+		for (double Along = -2.0; Along <= 2.0; Along += 1.0)
+		{
+			const FVector P = (Mid + Side * Along) / hz::kTile;
+			const int32 X = FMath::FloorToInt32(P.X), Y = FMath::FloorToInt32(P.Y);
+			const hz::Tile T = X >= 0 && Y >= 0 && X < Map.w && Y < Map.h ? Map.at(X, Y) : hz::Tile::Wall;
+			bClear &= T == hz::Tile::Grass || T == hz::Tile::Yard;
+		}
+		if (!bClear) { continue; }
+		const double Yaw = Side.Rotation().Yaw;
+		for (int32 S = -1; S <= 1; S += 2) { Poles->AddInstance(FTransform(FRotator::ZeroRotator, (Mid + Side * (S * 1.6) + FVector(0, 0, 0.95)) * 100.0, FVector(0.08, 0.08, 1.9))); }
+		Poles->AddInstance(FTransform(FRotationMatrix::MakeFromZ(Side).ToQuat(), (Mid + FVector(0, 0, 1.85)) * 100.0, FVector(0.015, 0.015, 3.2)));
+		HangCloth(Mid - Side * 1.35 + FVector(0, 0, 1.85), Yaw, 1.2f, 1.25f, Linen[Lines % 3], true);
+		HangCloth(Mid + Side * 0.1 + FVector(0, 0, 1.85), Yaw, 1.0f, 0.95f, Linen[(Lines + 1) % 3], true);
+		++Lines;
+	}
+}
+
+void AHorizonTownPreview::HangCloth(const FVector& Metres, double Yaw, float Width, float Height, const FLinearColor& Color, bool bLaundry)
+{
+	UHorizonCloth* Cloth = NewObject<UHorizonCloth>(this);
+	Cloth->SetupAttachment(RootComponent);
+	Cloth->SetRelativeLocationAndRotation(Metres * 100.0, FRotator(0, Yaw, 0));
+	Cloth->bLaundry = bLaundry;
+	Cloth->RegisterComponent();
+	UMaterialInstanceDynamic* Dye = Mix(this, ClothPaint, Color, EFinish::Smooth);
+	Exposed.Add(Dye);
+	Cloth->Hang(Width * 100.f, Height * 100.f, Dye);
+	Cloths.Add(Cloth);
+}
+
+void AHorizonTownPreview::UpdateWeather(float DeltaTime, const TArray<FVector>& People)
+{
+	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
+	const FVector Wind = Sim->GetWind();
+	const float Wet = Sim->GetGroundWet(), White = Sim->GetSnowCover();
+	if (FMath::Abs(Wet - ShownWet) > 0.01f || FMath::Abs(White - ShownSnow) > 0.01f)
+	{
+		ShownWet = Wet;
+		ShownSnow = White;
+		for (UMaterialInstanceDynamic* Coat : Exposed)
+		{
+			Coat->SetScalarParameterValue(TEXT("Wet"), Wet);
+			Coat->SetScalarParameterValue(TEXT("Snow"), White);
+		}
+	}
+	for (UMaterialInstanceDynamic* Coat : Swaying) { Coat->SetVectorParameterValue(TEXT("Wind"), FLinearColor(static_cast<float>(Wind.X), static_cast<float>(Wind.Y), 0.f)); }
+
+	FVector Eye = GetActorLocation();
+	TArray<FVector> Feet;
+	if (const APlayerController* Player = GetWorld()->GetFirstPlayerController())
+	{
+		FRotator Unused;
+		Player->GetPlayerViewPoint(Eye, Unused);
+		if (const APawn* Body = Player->GetPawn()) { Feet.Add(Body->GetActorLocation() - FVector(0, 0, 90)); }
+	}
+	for (const FVector& P : People) { if (FVector::DistSquared2D(P, Eye) < FMath::Square(4500.0)) { Feet.Add(P); } }
+	const bool bTakenIn = Sim->GetWeather().Rain > 0.05f;  // nobody leaves washing out in the rain
+	for (UHorizonCloth* Cloth : Cloths)
+	{
+		const bool bShown = !(Cloth->bLaundry && bTakenIn);
+		if (Cloth->IsVisible() != bShown) { Cloth->SetVisibility(bShown); }
+		if (bShown && FVector::DistSquared2D(Cloth->GetComponentLocation(), Eye) < FMath::Square(4000.0)) { Cloth->Blow(DeltaTime, Wind, Wet, Feet); }
 	}
 }
 
@@ -382,6 +503,7 @@ void AHorizonTownPreview::Tick(float DeltaTime)
 	TArray<int32> Ids;
 	TArray<FVector> Where;
 	Sim->GetResidentLocations(Ids, Where);
+	UpdateWeather(DeltaTime, Where);
 	auto Draw = [](UInstancedStaticMeshComponent* To, const TArray<FVector>& At, double Height, const FVector& Size)
 	{
 		TArray<FTransform> Transforms;
@@ -399,6 +521,6 @@ void AHorizonTownPreview::Tick(float DeltaTime)
 	static const FName Names[] = { TEXT("Residents0"), TEXT("Residents1"), TEXT("Residents2"), TEXT("Residents3"), TEXT("Residents4") };
 	TArray<FVector> Dressed[UE_ARRAY_COUNT(Dyes)];
 	for (int32 I = 0; I < Ids.Num(); ++I) { Dressed[Ids[I] % UE_ARRAY_COUNT(Dyes)].Add(Where[I]); }
-	for (int32 I = 0; I < UE_ARRAY_COUNT(Dyes); ++I) { Draw(Part(Names[I], Cylinder, Dyes[I], false), Dressed[I], 72, FVector(0.38, 0.38, 1.44)); }
-	Draw(Part(TEXT("Heads"), Sphere, FLinearColor(0.55f, 0.33f, 0.22f), false), Where, 158, FVector(0.25, 0.25, 0.29));
+	for (int32 I = 0; I < UE_ARRAY_COUNT(Dyes); ++I) { Draw(Part(Names[I], Cylinder, Dyes[I], false, EFinish::Smooth), Dressed[I], 72, FVector(0.38, 0.38, 1.44)); }
+	Draw(Part(TEXT("Heads"), Sphere, FLinearColor(0.55f, 0.33f, 0.22f), false, EFinish::Smooth), Where, 158, FVector(0.25, 0.25, 0.29));
 }

@@ -1,5 +1,6 @@
 #include "HorizonTownSubsystem.h"
 
+#include "Engine/World.h"
 #include "Stats/Stats.h"
 #include "horizon/town.h"
 
@@ -25,6 +26,7 @@ void UHorizonTownSubsystem::CreateTown(int64 Seed, bool bPeopleAge)
 	Town->addPlayer("Traveller", "");
 	Town->advance(hz::hm(8));
 	Fraction = 0.0;
+	SettleGround();
 }
 
 bool UHorizonTownSubsystem::HasTown() const { return Town.IsValid(); }
@@ -33,13 +35,51 @@ float UHorizonTownSubsystem::GetHour() const { return Town ? static_cast<float>(
 FHorizonWeather UHorizonTownSubsystem::GetWeather() const
 {
 	FHorizonWeather Out;
+	if (Forced) { return *Forced; }
 	if (!Town) { return Out; }
 	const hz::Weather& W = Town->weather();
 	Out.Rain = FMath::Clamp(W.rain, 0.f, 1.f);
 	Out.Cloud = FMath::Clamp(W.cloud, 0.f, 1.f);
 	Out.Wind = FMath::Clamp(W.wind, 0.f, 1.f);
 	Out.bSnow = W.snow;
+	Out.Temperature = W.temperature;
 	return Out;
+}
+
+FVector UHorizonTownSubsystem::GetWind() const
+{
+	const float Time = GetWorld() ? static_cast<float>(GetWorld()->GetTimeSeconds()) : 0.f;
+	// From a light air to a gale, softened because houses shelter the streets.
+	const float Speed = 60.f + 900.f * FMath::Pow(GetWeather().Wind, 1.6f);
+	const float Gust = 1.f + 0.45f * FMath::PerlinNoise1D(Time * 0.23f) + 0.25f * FMath::PerlinNoise1D(Time * 0.9f + 40.f);
+	const float Veer = 35.f + 50.f * FMath::PerlinNoise1D(Time * 0.02f + 7.3f);
+	return FRotator(0, Veer, 0).Vector() * (Speed * Gust);
+}
+
+void UHorizonTownSubsystem::ForceWeather(const FHorizonWeather& Weather)
+{
+	Forced = Weather;
+	SettleGround();
+}
+
+// As if today's weather had lasted for hours.
+void UHorizonTownSubsystem::SettleGround()
+{
+	const FHorizonWeather Now = GetWeather();
+	GroundWet = Now.Rain > 0.f && !Now.bSnow ? FMath::Min(1.f, 0.4f + Now.Rain) : 0.f;
+	SnowCover = Now.Rain > 0.f && Now.bSnow ? FMath::Min(1.f, 0.3f + Now.Rain) : 0.f;
+}
+
+void UHorizonTownSubsystem::WeatherGround(float Hours)
+{
+	const FHorizonWeather Now = GetWeather();
+	const float Warmth = FMath::Max(0.f, Now.Temperature);
+	if (Now.Rain > 0.f && Now.bSnow) { SnowCover += Now.Rain * 0.3f * Hours; }
+	else if (Now.Rain > 0.f) { GroundWet += Now.Rain * 4.f * Hours; SnowCover -= Now.Rain * 0.3f * Hours; }
+	else { GroundWet -= (0.08f + 0.012f * Warmth + 0.15f * Now.Wind) * Hours; }
+	const float Melt = FMath::Min(FMath::Max(0.f, SnowCover), 0.02f * Warmth * Hours);
+	SnowCover = FMath::Clamp(SnowCover - Melt, 0.f, 1.f);
+	GroundWet = FMath::Clamp(GroundWet + Melt * 2.f, 0.f, 1.f);
 }
 
 bool UHorizonTownSubsystem::GetStart(FVector& OutFeet, FRotator& OutFacing) const
@@ -95,10 +135,13 @@ bool UHorizonTownSubsystem::FindStairs(const FVector& Feet, bool bUp, FVector& O
 	return bFound;
 }
 
-void UHorizonTownSubsystem::SkipDays(int32 Days) { if (Town && Days > 0) { Town->advance(Days * hz::kDay); } }
+void UHorizonTownSubsystem::SkipDays(int32 Days) { if (Town && Days > 0) { Town->advance(Days * hz::kDay); SettleGround(); } }
 void UHorizonTownSubsystem::SkipToHour(float Hour)
 {
-	if (Town) { Town->advance(hz::minutesUntil(static_cast<int>(Town->now() % hz::kDay), FMath::RoundToInt32(Hour * 60.f) % hz::kDay)); }
+	if (!Town) { return; }
+	const int32 Minutes = hz::minutesUntil(static_cast<int>(Town->now() % hz::kDay), FMath::RoundToInt32(Hour * 60.f) % hz::kDay);
+	Town->advance(Minutes);
+	WeatherGround(static_cast<float>(Minutes) / 60.f);
 }
 
 int32 UHorizonTownSubsystem::GetResidentCount() const { return Town ? static_cast<int32>(Town->people().size()) : 0; }
@@ -173,7 +216,14 @@ bool UHorizonTownSubsystem::LoadTown(const TArray<uint8>& Bytes)
 	if (!Loaded->load(std::vector<uint8_t>(Bytes.GetData(), Bytes.GetData() + Bytes.Num()))) { return false; }
 	Town = MoveTemp(Loaded);
 	Fraction = 0.0;
+	SettleGround();
 	return true;
+}
+
+void UHorizonTownSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	MinutesPerSecond = 1440.f / (FMath::Max(0.05f, HoursPerDay) * 3600.f);
 }
 
 void UHorizonTownSubsystem::Tick(float DeltaTime)
@@ -182,7 +232,12 @@ void UHorizonTownSubsystem::Tick(float DeltaTime)
 	if (!Town) { return; }
 	Fraction += static_cast<double>(DeltaTime) * FMath::Max(0.f, MinutesPerSecond);
 	const int32 Whole = FMath::Min(FMath::FloorToInt32(Fraction), 240);  // never let one frame run away
-	if (Whole > 0) { Town->advance(Whole); Fraction = FMath::Frac(Fraction); }
+	if (Whole > 0)
+	{
+		Town->advance(Whole);
+		Fraction = FMath::Frac(Fraction);
+		WeatherGround(static_cast<float>(Whole) / 60.f);
+	}
 }
 
 TStatId UHorizonTownSubsystem::GetStatId() const
