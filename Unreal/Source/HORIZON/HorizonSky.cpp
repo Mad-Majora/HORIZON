@@ -109,7 +109,8 @@ void AHorizonSky::Tick(float DeltaTime)
 		Player->GetPlayerViewPoint(Eyes, Unused);
 		float Low = Sim->GetLandHeight(Eyes);
 		for (int32 I = 0; I < 16; ++I) { Low = FMath::Min(Low, Sim->GetLandHeight(Eyes + FRotator(0, I * 22.5, 0).Vector() * (I % 2 ? 25000.0 : 60000.0))); }
-		Valley = bSteady ? FMath::FInterpTo(Valley, Low, DeltaTime, 0.15f) : Low;
+		// Below its floor the mist would thicken without end, so the floor never stays far above the player.
+		Valley = bSteady && FMath::Abs(Valley - Low) < 6000.f ? FMath::Min(FMath::FInterpTo(Valley, Low, DeltaTime, 0.15f), Low + 300.f) : Low;
 	}
 	const float Early = FMath::Max(0.f, 1.f - FMath::Abs(Hour - 6.7f) / 2.6f), Late = FMath::Max(0.f, 1.f - FMath::Abs(Hour - 19.f) / 2.f) * 0.45f;
 	Haze->SetActorLocation(FVector(0, 0, Valley));

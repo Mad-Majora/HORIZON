@@ -450,7 +450,7 @@ void Country::placeLandmarks(const Region& region)
 		const bool grows = m.kind == K::Horn || m.kind == K::Needles || m.kind == K::Elder || m.kind == K::Stack || m.kind == K::Arch || m.kind == K::Colossus || m.kind == K::Watch;
 		Landmark l;
 		l.kind = static_cast<int>(m.kind); l.look = m.look; l.ruined = m.ruined; l.reach = landmarkReach(m.reach) * scale_;
-		l.size = grows ? 1 + 0.2f * static_cast<float>(m.reach) : 1.0f; l.flat = Flat[l.kind] * l.size;
+		l.size = (grows ? 1 + 0.2f * static_cast<float>(m.reach) : 1.0f) * (m.kind == K::Colossus ? 1.7f : m.kind == K::Elder || m.kind == K::Watch || m.kind == K::Beacon ? 1.3f : 1.0f);  // these have to rise above the woods l.flat = Flat[l.kind] * l.size;
 		l.turn = corner(seed_ + 61, m.id, m.look) * Tau;
 		const bool wet = m.kind == K::Span || m.kind == K::Falls, sea_ = m.kind == K::Stack;
 		float best = -1e9f;

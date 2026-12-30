@@ -69,52 +69,20 @@ void leaf(Mesh& m, V3 at, V3 along, V3 lit, float length, float width, V3 colour
 	face(m, a, b, c); face(m, a, c, d);
 }
 
-/** A cloud of leaves. Darker inside and below, brighter on top. */
-void cloud(Mesh& m, Dice& d, V3 middle, V3 size, int leaves, float leafSize, V3 tint = {1, 1, 1})
-{
-	// Something dark behind the leaves, so that no light shows through the heart of it.
-	const int32_t first = static_cast<int32_t>(m.at.size());
-	constexpr int Rings = 4, Around = 7;
-	for (int r = 0; r <= Rings; ++r)
-	{
-		for (int a = 0; a < Around; ++a)
-		{
-			const float down = Tau / 2 * static_cast<float>(r) / Rings, turn = Tau * (static_cast<float>(a) + 0.5f * static_cast<float>(r % 2)) / Around;
-			const V3 way{std::sin(down) * std::cos(turn), std::sin(down) * std::sin(turn), std::cos(down)};
-			const float k = 0.5f + 0.1f * d();
-			put(m, middle + V3{way.x * size.x * k, way.y * size.y * k, way.z * size.z * k}, way, tint * (0.4f + 0.12f * way.z));
-		}
-	}
-	for (int r = 0; r < Rings; ++r)
-	{
-		for (int a = 0; a < Around; ++a)
-		{
-			const int32_t i = first + r * Around + a, j = first + r * Around + (a + 1) % Around;
-			if (r > 0) { face(m, i, j, i + Around); }
-			if (r < Rings - 1) { face(m, j, j + Around, i + Around); }
-		}
-	}
-	for (int i = 0; i < leaves; ++i)
-	{
-		const V3 way = any(d);
-		const float in = 0.5f + 0.52f * std::sqrt(d());
-		const V3 at = middle + V3{way.x * size.x * in, way.y * size.y * in, way.z * size.z * in};
-		const V3 along = unit(way * 0.7f + any(d) + V3{0, 0, -0.25f});
-		const float light = 0.62f + 0.3f * way.z + 0.34f * d() + 0.3f * (in - 0.85f) / 0.3f;
-		leaf(m, at, along, unit(way + V3{0, 0, 0.35f}), leafSize * d(0.7f, 1.35f), leafSize * d(0.5f, 0.85f), {tint.x * light * (0.95f + 0.2f * d()), tint.y * light, tint.z * light * (0.8f + 0.3f * d())});
-	}
-}
-void blob(Mesh& m, Dice& d, V3 middle, V3 size, int rings, int around, V3 tint = {1, 1, 1})  // the same from far away
+/** The lumpy mass that a crown is made of. */
+void blob(Mesh& m, Dice& d, V3 middle, V3 size, int rings, int around, V3 tint = {1, 1, 1}, float uneven = 0.14f, float bright = 1)
 {
 	const int32_t first = static_cast<int32_t>(m.at.size());
+	const float o1 = d(0, Tau), o2 = d(0, Tau);
 	for (int r = 0; r <= rings; ++r)
 	{
 		for (int a = 0; a < around; ++a)
 		{
 			const float down = Tau / 2 * static_cast<float>(r) / static_cast<float>(rings), turn = Tau * (static_cast<float>(a) + 0.5f * static_cast<float>(r % 2)) / static_cast<float>(around);
 			const V3 way{std::sin(down) * std::cos(turn), std::sin(down) * std::sin(turn), std::cos(down)};
-			const float k = d(0.86f, 1.14f);
-			put(m, middle + V3{way.x * size.x * k, way.y * size.y * k, way.z * size.z * k}, unit(way + any(d) * 0.35f), tint * (0.72f + 0.3f * way.z + 0.16f * d()));
+			const float swell = std::sin(way.x * 4 + o1) * std::sin(way.y * 4 + o2) * std::cos(way.z * 3 + o1), k = 1 + uneven * (swell + d(-0.5f, 0.5f));
+			// Hollows are darker than the parts that stand out.
+			put(m, middle + V3{way.x * size.x * k, way.y * size.y * k, way.z * size.z * k}, unit(way + any(d) * 0.3f + V3{0, 0, 0.2f}), tint * (bright * (0.68f + 0.26f * way.z + 0.22f * swell + 0.1f * d())));
 		}
 	}
 	for (int r = 0; r < rings; ++r)
@@ -125,6 +93,21 @@ void blob(Mesh& m, Dice& d, V3 middle, V3 size, int rings, int around, V3 tint =
 			if (r > 0) { face(m, i, j, i + around); }
 			if (r < rings - 1) { face(m, j, j + around, i + around); }
 		}
+	}
+}
+
+/** A cloud of leaves: a full, lumpy mass, with leaves laid over it like strokes of a brush and a few standing off its edge. */
+void cloud(Mesh& m, Dice& d, V3 middle, V3 size, int leaves, float leafSize, V3 tint = {1, 1, 1})
+{
+	blob(m, d, middle, size * 0.76f, 5, 7, tint, 0.22f, 0.74f);
+	for (int i = 0; i < leaves; ++i)
+	{
+		const V3 way = any(d);
+		const float in = 0.86f + 0.24f * d() * d();
+		const V3 at = middle + V3{way.x * size.x * in, way.y * size.y * in, way.z * size.z * in};
+		const V3 slope = unit(cross(way, any(d))), along = unit(slope + way * d(0.0f, 0.4f) + V3{0, 0, -0.35f});
+		const float light = 0.66f + 0.26f * way.z + 0.34f * d() + 0.5f * (in - 0.85f);
+		leaf(m, at, along, unit(way + V3{0, 0, 0.35f} + any(d) * 0.2f), leafSize * d(0.65f, 1.25f), leafSize * d(0.4f, 0.62f), {tint.x * light * (0.95f + 0.2f * d()), tint.y * light, tint.z * light * (0.8f + 0.3f * d())});
 	}
 }
 
@@ -144,26 +127,60 @@ void block(Mesh& m, Dice& d, V3 middle, V3 half, float turn, V3 colour, float wo
 	for (int s = 0; s < 6; ++s) { quad(m, c[sides[s][0]], c[sides[s][1]], c[sides[s][2]], c[sides[s][3]], outs[s], s == 5 ? mix(paint, {0.12f, 0.17f, 0.06f}, 0.45f) : paint * (s == 4 ? 0.7f : 1.0f)); }
 }
 
-/** Roughens a sculpted shape into rock, with layers. */
+float grain(int x, int y, int z)
+{
+	uint32_t h = static_cast<uint32_t>(x) * 374761393u + static_cast<uint32_t>(y) * 668265263u + static_cast<uint32_t>(z) * 2147483647u;
+	h = (h ^ (h >> 13)) * 1274126177u;
+	return static_cast<float>((h ^ (h >> 16)) & 0xffffu) / 65535.0f;
+}
+/** Smooth noise from 0 to 1. */
+float drift(V3 p)
+{
+	const float fx = std::floor(p.x), fy = std::floor(p.y), fz = std::floor(p.z);
+	const int x = static_cast<int>(fx), y = static_cast<int>(fy), z = static_cast<int>(fz);
+	auto s = [](float v) { return v * v * (3 - 2 * v); };
+	const float u = s(p.x - fx), v = s(p.y - fy), w = s(p.z - fz);
+	auto l = [](float a, float b, float k) { return a + (b - a) * k; };
+	return l(l(l(grain(x, y, z), grain(x + 1, y, z), u), l(grain(x, y + 1, z), grain(x + 1, y + 1, z), u), v), l(l(grain(x, y, z + 1), grain(x + 1, y, z + 1), u), l(grain(x, y + 1, z + 1), grain(x + 1, y + 1, z + 1), u), v), w);
+}
+
+/** Breaks a sculpted shape into rock: beds of stone lying on each other, split by cracks, with facets that catch the light. */
 void weather(Mesh& m, float rough, V3 light, V3 dark)
 {
-	auto wave = [](V3 p) { return std::sin(p.x * 1.3f + 2 * std::sin(p.y * 0.7f)) * std::sin(p.y * 1.1f + 1.7f * std::sin(p.z * 0.9f)) * std::sin(p.z * 1.2f + 1.3f * std::sin(p.x * 0.8f)); };
+	std::vector<float> tone(m.at.size());
 	for (size_t i = 0; i < m.at.size(); ++i)
 	{
 		const V3 p = m.at[i];
-		const float shelf = std::sin(p.z * 1.15f + 1.5f * std::sin(p.x * 0.16f + p.y * 0.13f)), lump = wave(p * 0.3f) * 1.1f + wave(p * 0.95f) * 0.55f;
-		m.at[i] = p + V3{m.out[i].x, m.out[i].y, m.out[i].z * 0.4f} * (rough * (lump * 1.25f + shelf * 0.2f));
-		m.colour[i] = mix(dark, light, std::clamp(0.55f + 0.3f * shelf + 0.35f * lump, 0.0f, 1.0f));
+		const float bed = p.z / 5.2f + 1.3f * drift(p * 0.04f) + 0.1f * std::sin(p.x * 0.21f) + 0.1f * std::sin(p.y * 0.17f), floor_ = std::floor(bed), in = bed - floor_;
+		const float qx = p.x * 0.8f + p.y * 0.6f, qy = p.y * 0.8f - p.x * 0.6f;
+		const float block_ = drift({qx * 0.17f, qy * 0.17f, floor_ * 7.3f}), lump = drift(p * 0.13f), crack = std::fabs(drift({qx * 0.19f + 9, qy * 0.19f, p.z * 0.03f}) - 0.5f);
+		const float cut_ = std::max(0.0f, 1 - crack * 9), seam = std::max(0.0f, 1 - in * 4);
+		m.at[i] = p + V3{m.out[i].x, m.out[i].y, m.out[i].z * 0.35f} * (rough * (2.2f * (lump - 0.5f) + 3.4f * (block_ - 0.5f) - 1.3f * cut_ - 0.7f * seam));
+		tone[i] = std::clamp(0.34f + 0.4f * grain(static_cast<int>(floor_), 3, 5) + 0.45f * (block_ - 0.5f) + 0.5f * (lump - 0.5f) - 0.5f * cut_ - 0.25f * seam, 0.0f, 1.0f);
 	}
-	// Work the slopes out again, and let moss grow on what lies flat.
-	for (V3& n : m.out) { n = {}; }
+	std::vector<V3> soft(m.at.size());
 	for (size_t f = 0; f + 2 < m.faces.size(); f += 3)
 	{
 		const size_t a = static_cast<size_t>(m.faces[f]), b = static_cast<size_t>(m.faces[f + 1]), c = static_cast<size_t>(m.faces[f + 2]);
 		const V3 n = cross(m.at[c] - m.at[a], m.at[b] - m.at[a]);
-		m.out[a] = m.out[a] + n; m.out[b] = m.out[b] + n; m.out[c] = m.out[c] + n;
+		soft[a] = soft[a] + n; soft[b] = soft[b] + n; soft[c] = soft[c] + n;
 	}
-	for (size_t i = 0; i < m.at.size(); ++i) { m.out[i] = unit(m.out[i]); m.colour[i] = mix(m.colour[i], {0.12f, 0.17f, 0.05f}, std::clamp((m.out[i].z - 0.62f) * 4, 0.0f, 0.85f)); }
+	Mesh cutUp;
+	for (size_t f = 0; f + 2 < m.faces.size(); f += 3)
+	{
+		const size_t i[3] = {static_cast<size_t>(m.faces[f]), static_cast<size_t>(m.faces[f + 1]), static_cast<size_t>(m.faces[f + 2])};
+		const V3 flat = unit(cross(m.at[i[2]] - m.at[i[0]], m.at[i[1]] - m.at[i[0]]));
+		const float stroke = 0.95f + 0.1f * grain(static_cast<int>(f / 6), 1, 1);
+		int32_t v[3];
+		for (int k = 0; k < 3; ++k)
+		{
+			const V3 n = unit(unit(soft[i[k]]) * 0.72f + flat * 0.28f);
+			// Moss grows on what lies flat.
+			v[k] = put(cutUp, m.at[i[k]], n, mix(mix(dark, light, tone[i[k]]) * stroke, {0.12f, 0.17f, 0.05f}, std::clamp((n.z - 0.66f) * 5, 0.0f, 0.85f)));
+		}
+		face(cutUp, v[0], v[1], v[2]);
+	}
+	m = std::move(cutUp);
 }
 
 const V3 Bark{0.105f, 0.07f, 0.042f}, Pale{0.5f, 0.47f, 0.41f}, Red{0.2f, 0.1f, 0.055f}, Old{0.2f, 0.18f, 0.16f};
@@ -181,15 +198,23 @@ Plant tree(Tree kind, int which, bool far)
 		const V3 bend{d(-0.5f, 0.5f), d(-0.5f, 0.5f), 0}, fork{bend.x * 1.4f, bend.y * 1.4f, 3.4f};
 		limb(p.wood, {0, 0, -0.5f}, fork, 0.46f, 0.3f, around, Bark, bend * 0.4f);
 		if (!far) { for (int i = 0; i < 5; ++i) { const float a = Tau * (static_cast<float>(i) + d()) / 5; limb(p.wood, round(a, 0.15f, 0.8f), round(a, 1.0f, -0.25f), 0.22f, 0.1f, 4, Bark); } }
-		const int crowns = far ? 3 : 6;
-		for (int i = 0; i < crowns; ++i)
+		if (far)
 		{
-			const bool top = i == 0;
-			const float a = Tau * (static_cast<float>(i) + d(0, 0.5f)) / static_cast<float>(crowns - 1), out = top ? 0.4f : d(1.7f, 2.7f);
-			const V3 at = V3{fork.x, fork.y, 0} + round(a, out, top ? 7.9f : d(5.0f, 6.9f));
-			const float s = top ? 2.4f : d(1.6f, 2.2f);
-			if (far) { blob(p.leaf, d, at, V3{s * 1.35f, s * 1.35f, s}, 4, 7); }
-			else { limb(p.wood, fork, mix(fork, at, 0.85f), 0.2f, 0.06f, 5, Bark, {0, 0, -0.3f}); cloud(p.leaf, d, at, {s * 1.12f, s * 1.12f, s * 0.86f}, 270, 0.62f); }
+			for (int i = 0; i < 5; ++i)
+			{
+				const float a = Tau * (static_cast<float>(i) + d(0, 0.5f)) / 4, s = i == 0 ? 2.5f : d(1.7f, 2.2f);
+				blob(p.leaf, d, V3{fork.x, fork.y, 0} + round(a, i == 0 ? 0.3f : d(1.7f, 2.4f), i == 0 ? 7.7f : d(5.2f, 6.6f)), {s * 1.2f, s * 1.2f, s * 0.95f}, 4, 7, {1, 1, 1}, 0.24f, 0.88f);
+			}
+			break;
+		}
+		// Many small clouds over a dome, so that the crown has no plain outline.
+		constexpr int Clumps = 13;
+		for (int i = 0; i < Clumps; ++i)
+		{
+			const float a = Tau * 0.382f * static_cast<float>(i) + d(-0.3f, 0.3f), f = (static_cast<float>(i) + 0.4f) / Clumps, out = 3.1f * std::sqrt(f) * d(0.85f, 1.12f), s = d(1.15f, 1.65f);
+			const V3 at = V3{fork.x, fork.y, 0} + round(a, out, 8.5f - 3.3f * f * f + d(-0.45f, 0.45f));
+			if (i % 2) { limb(p.wood, fork, mix(fork, at, 0.85f), 0.17f, 0.05f, 5, Bark, {0, 0, -0.3f}); }
+			cloud(p.leaf, d, at, {s * 1.2f, s * 1.2f, s * 0.82f}, 165, 0.6f, V3{1, 1, 1} * d(0.86f, 1.12f));
 		}
 		break;
 	}
@@ -197,13 +222,13 @@ Plant tree(Tree kind, int which, bool far)
 	{
 		const V3 top{d(-0.7f, 0.7f), d(-0.7f, 0.7f), 9.0f};
 		limb(p.wood, {0, 0, -0.5f}, top, 0.19f, 0.05f, around, Pale, {top.x * -0.4f, top.y * -0.4f, 0});
-		const int crowns = far ? 2 : 6;
+		const int crowns = far ? 3 : 9;
 		for (int i = 0; i < crowns; ++i)
 		{
-			const float up = far ? (i ? 7.8f : 5.2f) : 3.9f + 1.0f * static_cast<float>(i), a = Tau * (0.38f * static_cast<float>(i) + d(0, 0.2f)), s = far ? 1.7f : 1.5f - 0.13f * static_cast<float>(i);
-			const V3 at = top * (up / 9.0f) + round(a, far ? 0.2f : 0.75f);
-			if (far) { blob(p.leaf, d, at, {s, s, s * 1.4f}, 4, 6); }
-			else { limb(p.wood, top * ((up - 0.9f) / 9.0f), at, 0.06f, 0.02f, 4, Pale); cloud(p.leaf, d, {at.x, at.y, up}, {s, s, s * 0.95f}, 190, 0.42f); }
+			const float up = far ? 4.9f + 1.8f * static_cast<float>(i) : 3.7f + 0.68f * static_cast<float>(i), a = Tau * (0.38f * static_cast<float>(i) + d(0, 0.2f)), s = far ? 1.6f - 0.25f * static_cast<float>(i) : (1.35f - 0.085f * static_cast<float>(i)) * d(0.85f, 1.15f);
+			const V3 at = top * (up / 9.0f) + round(a, far ? 0.2f : 0.62f);
+			if (far) { blob(p.leaf, d, at, {s, s, s * 1.15f}, 4, 6, {1, 1, 1}, 0.24f, 0.88f); }
+			else { limb(p.wood, top * ((up - 0.9f) / 9.0f), at, 0.06f, 0.02f, 4, Pale); cloud(p.leaf, d, {at.x, at.y, up}, {s, s, s * 0.8f}, 100, 0.42f, V3{1, 1, 1} * d(0.86f, 1.12f)); }
 		}
 		break;
 	}
@@ -216,8 +241,8 @@ Plant tree(Tree kind, int which, bool far)
 		{
 			const float f = static_cast<float>(i) / static_cast<float>(tables - 1), up = 5.9f + 3.9f * f, a = Tau * (0.41f * static_cast<float>(i) + d(0, 0.15f)), out = i == tables - 1 ? 0.1f : 1.9f - 0.9f * f, s = 1.95f - 0.35f * f;
 			const V3 stem = top * ((up - 0.7f) / 9.3f), at = V3{stem.x, stem.y, up} + round(a, out);
-			if (far) { blob(p.leaf, d, at, {s * 1.25f, s * 1.25f, 0.75f}, 3, 6); }
-			else { limb(p.wood, stem, at, 0.11f, 0.04f, 4, Red, {0, 0, -0.15f}); cloud(p.leaf, d, at, {s, s, 0.62f}, 230, 0.46f); }
+			if (far) { blob(p.leaf, d, at, {s * 1.25f, s * 1.25f, 0.75f}, 3, 6, {1, 1, 1}, 0.24f, 0.88f); }
+			else { limb(p.wood, stem, at, 0.11f, 0.04f, 4, Red, {0, 0, -0.15f}); cloud(p.leaf, d, at, {s, s, 0.62f}, 200, 0.46f); }
 		}
 		break;
 	}
@@ -671,21 +696,23 @@ Plant sight(Sight kind, int look, bool ruined)
 		for (int i = 0; i < 9; ++i) { const float a = Tau * (0.25f + 0.5f * static_cast<float>(i) / 8), r = 25; l.push_back({round(a, r, -6), round(a, r + 1, 24 + 5 * std::sin(static_cast<float>(i) * 1.9f)), 9.5f, 8, 1, 1}); }
 		l.push_back({{-34, 0, -6}, {-34, 0, 22}, 16, 14, 1, 1});
 		rock(m, l, 1.6f, 4, 1.0f, alike ? V3{0.25f, 0.24f, 0.24f} : V3{0.12f, 0.2f, 0.16f});
-		const int threads = alike ? 3 : 12;
+		const int threads = alike ? 26 : 34;
 		for (int i = 0; i < threads; ++i)
 		{
-			const float spread = alike ? 0.17f : 0.72f, a = Tau / 2 + spread * (static_cast<float>(i) / static_cast<float>(threads - 1) * 2 - 1), wide = alike ? 3.1f : d(0.5f, 1.2f);
-			const V3 side = round(a + Tau / 4, wide), top = round(a, 22, 29), lip = round(a, 14.5f, 27.5f);
-			V3 last = lip;
-			quad(m, top - side, top + side, lip + side, lip - side, {0, 0, 1}, {0.75f, 0.85f, 0.92f});
-			for (int k = 1; k <= 6; ++k)
+			// Alike: one body of water, a few strands deep. Otherwise about a dozen threads, each of two or three strands.
+			const float along = alike ? d(-1, 1) : (static_cast<float>(i % 12) - 5.5f) / 5.5f + d(-0.03f, 0.03f), a = Tau / 2 + (alike ? 0.2f : 0.5f) * along, fall = d(0.86f, 1.0f), near = d(-0.5f, 0.5f) - (alike ? 1.0f - std::fabs(along) : 0.0f);
+			const V3 side = round(a + Tau / 4, alike ? d(0.4f, 1.1f) : d(0.14f, 0.4f));
+			V3 last = round(a, 21, 27.2f);
+			const float shade = d(0.72f, 1.0f);
+			for (int k = 0; k <= 8; ++k)
 			{
-				const float f = static_cast<float>(k) / 6;
-				const V3 next = round(a, 14.5f - 4.2f * std::sqrt(f), 27.5f * (1 - f) - 0.4f);
-				quad(m, last - side, last + side, next + side * 1.08f, next - side * 1.08f, unit(round(a, -1, 0.35f)), V3{0.8f, 0.9f, 0.97f} * (0.8f + 0.3f * static_cast<float>(k % 2)));
+				const float f = static_cast<float>(k) / 8, thin = 1 - 0.25f * f + (k == 8 ? 0.6f : 0.0f);
+				const V3 next = round(a, 15.0f - 4.6f * std::sqrt(f) + near, 27.0f * (1 - f * fall));
+				quad(m, last - side, last + side, next + side * thin, next - side * thin, unit(round(a, -1, 0.4f)), mix(V3{0.42f, 0.6f, 0.66f}, V3{0.85f, 0.93f, 0.97f}, 0.25f + 0.75f * f) * shade);
 				last = next;
 			}
 		}
+		for (int i = 0; i < 26; ++i) { const float a = Tau / 2 + d(-0.62f, 0.62f), s = d(0.5f, 1.5f); blob(m, d, round(a, d(8.8f, 11.5f), 0.3f), {s, s, s * 0.7f}, 4, 6, {0.8f, 0.88f, 0.92f}); }
 		plate(m, {0, 0, 0.3f}, 16.5f, {0.05f, 0.13f, 0.14f}, {0.12f, 0.24f, 0.26f});
 		for (int i = 0; i < 16; ++i) { const float a = d(-1.4f, 1.4f), s = d(0.6f, 2.2f); block(m, d, round(a, d(15, 21), s * 0.2f), {s, s * 0.8f, s * 0.6f}, d(0, Tau), stone, 0.2f); }
 		break;
