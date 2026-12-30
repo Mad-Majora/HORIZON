@@ -6,7 +6,7 @@
 
 namespace hz {
 namespace {
-constexpr uint32_t kMagic = 0x315a4f48, kVersion = 8;
+constexpr uint32_t kMagic = 0x315a4f48, kVersion = 9;
 
 struct Writer { std::vector<uint8_t>& out; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); out.insert(out.end(), b, b + n); } };
 struct Hasher { uint64_t h = 1469598103934665603ULL; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ULL; } };
@@ -124,7 +124,7 @@ bool Town::load(const std::vector<uint8_t>& bytes) {
 
 // A region is its own state followed by a complete save of every town.
 template <class A> void Region::serialize(A& ar) {
-  all(ar, name_, rng_.s, now_, map_, sites_, roads_, journeys_, nextJourney_, ties_, flow_, player_);
+  all(ar, name_, rng_.s, now_, map_, sites_, roads_, journeys_, nextJourney_, ties_, flow_, player_, outside_, cell_.x, cell_.y, wary_, trophies_, mauled_);
   uint32_t n = static_cast<uint32_t>(moved_.size()); io(ar, n);
   if constexpr (A::reading) { if (!ar.ok || n > ar.in.size() - ar.at) { ar.ok = false; return; } moved_.resize(n); }
   for (Moved& m : moved_) all(ar, m.soul, m.town);

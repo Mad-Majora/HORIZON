@@ -82,6 +82,11 @@ class Region {
   void addPlayer(int town, const std::string& given, const std::string& family);
   int playerTown() const { return player_; }
   DeedResult travel(int town);
+  // For a game that moves the player itself. No time passes in either call.
+  DeedResult placePlayer(int town);                     // at its gate, wherever they were; says what the town made of it, if anything
+  bool placeOutside(Vec2 cell);                         // in open country, in map cells; call it again as they move
+  bool playerOutside() const { return outside_; }       // then playerTown() is the town they last left
+  Vec2 playerCell() const;                              // where they are on the map, in town or out
   void renamePlayer(const std::string& given, const std::string& family);
 
   // Joining a power, working for it, rising in it, leading it, or selling it out. power.cpp
@@ -99,7 +104,7 @@ class Region {
   DeedResult hunt(int32_t band, Way how, int helpers);  // helpers are people of this town, and want paying
   float odds(int32_t band, Way how, int helpers) const;
   int huntMinutes(int32_t band, Way how) const;
-  std::string facingText() const;                       // what is standing in the road, or empty
+  std::string facingText() const;                       // what is standing in the way, or empty; out in the country, look after every advance()
   DeedResult face(Stance s);
 
   // Going into the old places. deep.cpp
@@ -146,6 +151,11 @@ class Region {
   void toldOfBeasts(Journey& j, int t, const std::vector<Id>& here);
   bool waylaid(int to);
   DeedResult walkTo(int to);
+  void leaveTown();
+  void enterTown(int to);
+  void noticed(Minute until);                           // by whatever is near, while they are out in the country
+  DeedResult faceOutside(Stance s);
+  std::string homeFromTheWild();                        // the first town to see them hears about it, and pays what it owes
   bool wildsSound() const;
   std::vector<Id> companions(int t, int want, bool bold);
   void depart(int t, Id who, Why why);
@@ -218,6 +228,9 @@ class Region {
   std::unique_ptr<Depths> depths_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
+  bool outside_ = false; Vec2 cell_{};                  // out in the country, when the game says so
+  Minute wary_ = 0;                                     // nothing new bothers them before this
+  std::vector<int32_t> trophies_; int32_t mauled_ = -1; // beasts met out there that no town has heard of yet
 };
 
 }  // namespace hz

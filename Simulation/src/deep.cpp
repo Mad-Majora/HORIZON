@@ -291,6 +291,7 @@ DeedResult Region::enter(int mark, int helpers, int torches) {
   sync(); if (player_ < 0 || mark < 0 || mark >= static_cast<int>(depths_->delves.size())) return {false, "There is nothing there."};
   Depths& w = *depths_; if (w.inside >= 0) return {false, "You are already inside " + history_->marks[ix(w.inside)].name + "."};
   if (wilds_->facing >= 0) return {false, "Something is standing in your way."};
+  if (outside_) return {false, "Set out from a town."};
   Town& c = at(player_); const Id self = c.player_; helpers = clampi(helpers, 0, 4); torches = clampi(torches, 0, 12); if (c.P(self).injury > 0.6f) return {false, "You are too badly hurt to go anywhere."};
   const int mins = delveMinutes(mark); if (mins > 720) return {false, "That is more than a day's walk. Get closer first."};
   const float fee = 25.0f * static_cast<float>(helpers), wax = 2.0f * static_cast<float>(torches); if (c.houseOf(c.P(self)).coin < fee + wax) return {false, "That would cost " + coinText(fee + wax) + ", and you don't have it."};
@@ -435,7 +436,7 @@ DeedResult Region::leaveDeep() {
 
 const Relic* Region::relic(int id) const { if (id < 0 || id / 256 >= static_cast<int>(depths_->delves.size())) return nullptr; const std::vector<Relic>& v = depths_->delves[ix(id / 256)].relics; return id % 256 < static_cast<int>(v.size()) ? &v[ix(id % 256)] : nullptr; }
 DeedResult Region::sellRelic(int id) {
-  sync(); const Relic* q = relic(id); if (!q || q->held != Held::Carried || player_ < 0 || depths_->inside >= 0 || q->worth < 1) return {false, "You have nothing like that to sell."};
+  sync(); const Relic* q = relic(id); if (!q || q->held != Held::Carried || player_ < 0 || depths_->inside >= 0 || outside_ || q->worth < 1) return {false, "You have nothing like that to sell."};
   Town& c = at(player_); const BizKind want = q->kind == RelicKind::Book || q->kind == RelicKind::Letter ? BizKind::School : q->kind == RelicKind::Bone ? BizKind::Temple : q->kind == RelicKind::Sword || q->kind == RelicKind::Tools ? BizKind::Smithy : BizKind::Store; Business* best = nullptr; float top = 0;
   for (Business& b : c.businesses_) if (b.open && (b.kind == want || b.kind == BizKind::Store)) { const float pay = std::floor(std::min(q->worth * (b.kind == want ? 1.0f : 0.7f), b.coin * 0.6f)); if (pay > top) { top = pay; best = &b; } }
   if (!best || top < std::min(5.0f, q->worth)) return {false, "Nobody in " + c.name_ + " can pay for it."};
