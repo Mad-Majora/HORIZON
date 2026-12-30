@@ -257,7 +257,17 @@ UProceduralMeshComponent* AHorizonCountryside::BuildPatch(const FPatchKey& Key)
 	};
 	for (int32 Y = 0; Y < Side; ++Y) { for (int32 X = 0; X < Side; ++X) { Add(X, Y, 0); } }
 	auto Quad = [&Order](int32 A, int32 B, int32 C, int32 D) { Order.Append({ A, C, B, B, C, D }); };  // clockwise from above
-	for (int32 Y = 0; Y < Steps; ++Y) { for (int32 X = 0; X < Steps; ++X) { const int32 I = Y * Side + X; Quad(I, I + 1, I + Side, I + Side + 1); } }
+	// A settlement lays its own ground, and has cellars beneath it, so leave a hole there.
+	auto InTown = [&](int32 X, int32 Y) { return Land.toSettlement(F(Corner.X + X * Step), F(Corner.Y + Y * Step)) < -4.f; };
+	for (int32 Y = 0; Y < Steps; ++Y)
+	{
+		for (int32 X = 0; X < Steps; ++X)
+		{
+			const int32 I = Y * Side + X;
+			if (InTown(X, Y) && InTown(X + 1, Y) && InTown(X, Y + 1) && InTown(X + 1, Y + 1)) { continue; }
+			Quad(I, I + 1, I + Side, I + Side + 1);
+		}
+	}
 	// Skirts hide the cracks where fine squares meet coarse ones.
 	for (int32 Edge = 0; Edge < 4; ++Edge)
 	{
