@@ -15,6 +15,7 @@ struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = 412
   SiteKind kind = SiteKind::Town; Living living = Living::Market; std::string name;  // an empty name is chosen from the seed
   int index = 0; bool inRegion = false;
   bool aging = true;  // chosen when a world is created; when off, adults stay the age they are and children still grow up
+  float walkMetresPerMinute = 75;  // ground a walker covers in one simulated minute; lower it when days pass faster than real time, so people do not appear to run (1.4 m/s at 0.2 simulated minutes a second is 7)
   const History* past = nullptr;  // what came before, if anybody wrote it down
 };
 
@@ -68,7 +69,9 @@ class Town {
   TownStats stats() const;
   PersonView view(Id person, double t) const;         // where to draw someone at time t
   std::vector<Vec2> route(Id fromPlace, Id toPlace) const;  // door to door, metres
-  int travelMinutes(Id fromPlace, Id toPlace) const;
+  int travelMinutes(Id fromPlace, Id toPlace) const;   // how long it takes on foot, at this town's walking speed
+  float walkMetresPerMinute() const { return pace_; }
+  void setWalkMetresPerMinute(float metres);           // 4 to 200; anyone already on their way arrives when they meant to
   uint64_t hash() const;                               // fingerprint of the whole state
 
   // --- words, all derived from state
@@ -240,6 +243,7 @@ class Town {
   std::string name_;
   uint64_t seed_ = 0;
   bool aging_ = true, inRegion_ = false;
+  float pace_ = 75;                         // metres walked in a minute
   SiteKind kind_ = SiteKind::Town; Living living_ = Living::Market;
   int16_t index_ = 0; float scale_ = 1;  // size against a town of 330
   std::vector<std::string> siteNames_;    // every settlement in the region
@@ -265,7 +269,10 @@ class Town {
 
   // derived from the map; rebuilt on load
   std::vector<std::vector<uint8_t>> flow_;  // per place: direction to walk from every tile
-  std::vector<uint16_t> travel_;            // minutes between doors
+  std::vector<uint16_t> travel_;            // how far apart doors are, in minutes at an ordinary 75 metres a minute
+  std::vector<uint16_t> slow_;              // the same at pace_, when that is anything else
+  int reach(Id a, Id b) const;              // travel_: what counts as near or far, whatever the walking speed
+  int extra(Id a, Id b) const { return travelMinutes(a, b) - reach(a, b); }  // to leave this much earlier than usual
   std::vector<std::vector<Id>> byKind_;     // places of each kind
   std::vector<int32_t> eventAt_; int32_t eventBase_ = 0;  // event id to position
   std::vector<int32_t> foreign_;            // ids of events that came from elsewhere

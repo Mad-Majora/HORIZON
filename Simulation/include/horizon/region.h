@@ -42,7 +42,7 @@ struct Tale {
   int32_t soulA = -1, soulB = -1, blamed = -1; int32_t day = 0; float strength = 0, feeling = 0; uint8_t retellings = 0; bool firsthand = false;
 };
 
-struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villages = 6; int startYear = 412; };
+struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villages = 6; int startYear = 412; float walkMetresPerMinute = 75; };
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
@@ -52,6 +52,7 @@ class Region {
   Region() = default;
 
   void advance(int minutes);
+  void setWalkMetresPerMinute(float metres) { for (auto& t : towns_) t->setWalkMetresPerMinute(metres); }  // inside towns; journeys between them keep their times
   void sync();                                          // let the rest of the region catch up with the player
   Minute now() const { return now_; }
   int size() const { return static_cast<int>(towns_.size()); }

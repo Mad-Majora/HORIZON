@@ -59,7 +59,7 @@ void Town::setupBusiness(Id place) {
   auto outdoors = [&](PlaceKind k) {  // each farm takes its own field where it can
     Id best = None; int bd = 1 << 20;
     for (const Place& pl : places_) if (pl.kind == k) {
-      int d = travelMinutes(place, pl.id);
+      int d = reach(place, pl.id);
       for (const Business& o : businesses_) if (o.id != b.id && o.workplace == pl.id) d += 50;
       if (d < bd) { bd = d; best = pl.id; }
     }
@@ -157,7 +157,7 @@ Id Town::findSeller(Good g, Id near) const {
   for (const Business& b : businesses_) {
     if (!b.open || b.stock[static_cast<int>(g)] < 1 || !L(b.place).usable()) continue;
     if (recipe(b.kind).in == g) continue;  // that stock is for their own use
-    float d = near >= 0 ? static_cast<float>(travelMinutes(near, b.place)) : 0;
+    float d = near >= 0 ? static_cast<float>(reach(near, b.place)) : 0;
     d -= std::min(b.stock[static_cast<int>(g)], 60.0f) * 0.02f;
     if (d < bs) { bs = d; best = b.id; }
   }

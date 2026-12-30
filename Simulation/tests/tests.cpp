@@ -381,15 +381,29 @@ static void yearOf(uint64_t seed) {
 static void everywhere() {
   Region r = region(5); r.addPlayer(2, "Ryn", "Ashford"); r.advance(20 * kDay); r.travel(0); r.advance(5 * kDay);
   TownConfig k; k.seed = 7; Town t(k); t.advance(kDaysPerYear * kDay);
-  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 6108317986442001786ULL && b == 15633971017006055069ULL, "region %lluULL town %lluULL", a, b);
+  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 7007142253218982239ULL && b == 17375225368953004509ULL, "region %lluULL town %lluULL", a, b);
   Rng g(5); for (int m = 0; m < (int)r.depths().delves.size(); ++m) {  // and the same for everything a player can do in the old places
     r.enter(m, 0, 4); const Depths& w = r.depths(); for (int q = 0; q < 50 && w.inside >= 0; ++q) { if (w.haunt >= 0 || w.band >= 0) { r.stand((Stance)(q % 4)); continue; } r.search(); const int n = (int)w.delves[(size_t)w.inside].halls.size(), at = g.below(n); for (int i = 0; i < 12; ++i) r.take(relicId(m, i)); r.force(at); r.step(g.below(n), q % 3 != 0); }
     for (int q = 0; q < 40 && w.inside >= 0; ++q) { r.stand(Stance::Fight); r.leaveDeep(); } r.advance(6 * kDay);
   }
-  const unsigned long long c = r.hash(); CHECK(r.depths().inside < 0 && c == 14762383634554408390ULL, "old places %lluULL", c);
+  const unsigned long long c = r.hash(); CHECK(r.depths().inside < 0 && c == 11357879048684514880ULL, "old places %lluULL", c);
 }
 static void year_a() { yearOf(6); }
 static void year_b() { yearOf(11); }
+
+// At a stroll of 7 metres a minute, which is what a two hour day needs to look natural, people still get to work, school and supper.
+static void strolling() {
+  TownConfig c; c.seed = 7; c.population = 600; Town usual(c); c.walkMetresPerMinute = 7; Town t(c); const Id far = (Id)t.places().size() - 1;
+  CHECK(t.walkMetresPerMinute() == 7); CHECK(t.travelMinutes(0, far) > usual.travelMinutes(0, far) * 5, "%d and %d", t.travelMinutes(0, far), usual.travelMinutes(0, far));
+  Town u = Town(c); u.setWalkMetresPerMinute(75); for (Id p = 0; p < far; p += 7) CHECK(u.travelMinutes(p, far) == usual.travelMinutes(p, far)); u.setWalkMetresPerMinute(-3); CHECK(u.walkMetresPerMinute() == 4);
+  int shift = 0, there = 0, pupils = 0; t.advance(5 * kDay);
+  for (int k = 0; k < 40 * 48; ++k) {
+    t.advance(30); const int m = (int)(t.now() % kDay);
+    for (const Person& p : t.people()) { if (!p.alive || !p.inTown) continue; const bool here = p.arriveT <= t.now(); pupils += p.act.kind == Act::School && here; if (p.business < 0 || dateOf(t.now()).weekday == kRestDay || p.illness > 0.3f || p.injury > 0.4f || p.shiftStart > hm(13) || !inWindow(m, p.shiftStart, p.shiftEnd)) continue; ++shift; there += p.act.kind == Act::Work && here; }
+  }
+  CHECK(there > shift * 8 / 10, "at work %d of %d", there, shift); CHECK(pupils > 5000, "%d", pupils); CHECK(t.stats().avgFood > 45, "%f", t.stats().avgFood);
+  Town z; CHECK(z.load(t.save())); CHECK(z.travelMinutes(0, far) == t.travelMinutes(0, far)); z.advance(kDay); t.advance(kDay); CHECK(z.hash() == t.hash());
+}
 
 // Every old place can be walked, every lock can be opened from the near side, and every restless name can be learned.
 static void depths() {
@@ -460,7 +474,7 @@ static void delver() {
 }
 
 int main(int c, char** v) {
-  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"depths", depths}, {"delver", delver}, {"year_a", year_a}, {"year_b", year_b}};
+  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"depths", depths}, {"delver", delver}, {"strolling", strolling}, {"year_a", year_a}, {"year_b", year_b}};
   for (auto& t : all) if (c < 2 || !strcmp(v[1], t.n)) t.f();
   printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }

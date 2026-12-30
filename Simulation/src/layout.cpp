@@ -478,6 +478,7 @@ void Town::routeFor(size_t place, const std::vector<uint8_t>& cost) {
     float m = std::max(0.0f, metres[static_cast<size_t>(c)]);
     for (size_t i = path.size(); i-- > 0;) { m += dir[static_cast<size_t>(path[i])] < 4 ? 2.0f : 2.83f; metres[static_cast<size_t>(path[i])] = m; }
     travel_[from * places_.size() + place] = static_cast<uint16_t>(clampi(static_cast<int>(m / 75.0f + 0.5f), 1, 60));
+    if (!slow_.empty()) slow_[from * places_.size() + place] = static_cast<uint16_t>(clampi(static_cast<int>(m / pace_ + 0.5f), 1, 240));
   }
 }
 
@@ -500,13 +501,23 @@ void Town::buildRoutes() {
   const size_t n = places_.size();
   byKind_.assign(static_cast<size_t>(kPlaceKinds), {});
   for (const Place& pl : places_) byKind_[static_cast<size_t>(pl.kind)].push_back(pl.id);
-  flow_.assign(n, {}); travel_.assign(n * n, 0);
+  flow_.assign(n, {}); travel_.assign(n * n, 0); slow_.assign(pace_ == 75 ? 0 : n * n, 0);
   std::vector<uint8_t> cost(static_cast<size_t>(map_.w * map_.h), 0);
   for (int y = 1; y < map_.h - 1; ++y) for (int x = 1; x < map_.w - 1; ++x) cost[static_cast<size_t>(y * map_.w + x)] = static_cast<uint8_t>(stepCost(map_.at(x, y)));
   for (size_t i = 0; i < n; ++i) routeFor(i, cost);
 }
 
 int Town::travelMinutes(Id a, Id b) const {
+  if (slow_.empty() || a < 0 || b < 0 || a == b) return reach(a, b);
+  return slow_[static_cast<size_t>(a) * places_.size() + static_cast<size_t>(b)];
+}
+
+void Town::setWalkMetresPerMinute(float metres) {
+  const float to = metres >= 4 ? std::min(metres, 200.0f) : 4.0f;
+  if (to != pace_) { pace_ = to; buildRoutes(); }
+}
+
+int Town::reach(Id a, Id b) const {
   if (a < 0 || b < 0 || a == b) return 0;
   return travel_[static_cast<size_t>(a) * places_.size() + static_cast<size_t>(b)];
 }
