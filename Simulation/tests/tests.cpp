@@ -381,12 +381,12 @@ static void yearOf(uint64_t seed) {
 static void everywhere() {
   Region r = region(5); r.addPlayer(2, "Ryn", "Ashford"); r.advance(20 * kDay); r.travel(0); r.advance(5 * kDay);
   TownConfig k; k.seed = 7; Town t(k); t.advance(kDaysPerYear * kDay);
-  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 443334605683877488ULL && b == 9876827530813332589ULL, "region %lluULL town %lluULL", a, b);
+  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 16385973447927816936ULL && b == 9876827530813332589ULL, "region %lluULL town %lluULL", a, b);
   Rng g(5); for (int m = 0; m < (int)r.depths().delves.size(); ++m) {  // and the same for everything a player can do in the old places
     r.enter(m, 0, 4); const Depths& w = r.depths(); for (int q = 0; q < 50 && w.inside >= 0; ++q) { if (w.haunt >= 0 || w.band >= 0) { r.stand((Stance)(q % 4)); continue; } r.search(); const int n = (int)w.delves[(size_t)w.inside].halls.size(), at = g.below(n); for (int i = 0; i < 12; ++i) r.take(relicId(m, i)); r.force(at); r.step(g.below(n), q % 3 != 0); }
     for (int q = 0; q < 40 && w.inside >= 0; ++q) { r.stand(Stance::Fight); r.leaveDeep(); } r.advance(6 * kDay);
   }
-  const unsigned long long c = r.hash(); CHECK(r.depths().inside < 0 && c == 7728556418320192965ULL, "old places %lluULL", c);
+  const unsigned long long c = r.hash(); CHECK(r.depths().inside < 0 && c == 1218751812662424721ULL, "old places %lluULL", c);
 }
 static void year_a() { yearOf(6); }
 static void year_b() { yearOf(11); }
@@ -422,6 +422,43 @@ static void placing() {
   CHECK(still > 20 && walking > 20 && homeward > 0 && seen > 5, "%d standing, %d walking, %d on the way to bed, %d", still, walking, homeward, seen); invariants(t);
   Town z; CHECK(z.load(t.save())); CHECK(z.playerIsPlaced() && z.hash() == t.hash()); CHECK(t.placePlayer(None)); CHECK(!t.playerIsPlaced());
   Region r = region(7); r.addPlayer(0, "Ryn", "Ashford"); r.advance(9 * 60); CHECK(r.at(0).placePlayer(0)); r.travel(1); for (int k = 0; k < 9 && !r.facingText().empty(); ++k) r.face(Stance::Hide); const int here = r.playerTown(); CHECK(r.town(here).playerIsPlaced()); if (here) CHECK(!r.at(0).placePlayer(1), "in two towns at once");
+}
+
+// A game that walks the player itself takes them out of one town, across the map, and into another.
+static void roaming() {
+  int met = 0, killed = 0, hurt = 0, away = 0, told = 0; float paid = 0;
+  for (int seed : {7, 4, 6}) {
+    Region r = region(seed); CHECK(!r.placeOutside({5, 5})); CHECK(!r.placePlayer(0).ok); r.addPlayer(0, "Ryn", "Ashford"); r.advance(8 * 60);
+    auto me = [&]() -> const Person& { const Town& t = r.town(r.playerTown()); return t.people()[(size_t)t.player()]; }; auto purse = [&]() { return r.town(r.playerTown()).households()[(size_t)me().household].coin; };
+    const float n = (float)r.map().n; CHECK(!r.placeOutside({-1, 5})); CHECK(!r.placeOutside({5, n + 1})); CHECK(!r.placeOutside({NAN, 5})); CHECK(!r.playerOutside() && me().inTown);
+    for (int trip = 0; trip < 16; ++trip) {
+      const int from = r.playerTown(), to = (from + 1 + trip % (r.size() - 1)) % r.size(); const Site &a = r.sites()[(size_t)from], &b = r.sites()[(size_t)to]; const Minute t0 = r.now(); const float coin = purse();
+      const Vec2 start = r.playerCell(); CHECK(std::fabs(start.x - (float)a.x) < 1 && std::fabs(start.y - (float)a.y) < 1); CHECK(r.placeOutside(start)); CHECK(r.now() == t0 && r.playerOutside() && r.playerTown() == from && !me().inTown && me().away && purse() == coin);
+      for (const Place& p : r.town(from).places()) CHECK(std::find(p.occupants.begin(), p.occupants.end(), me().id) == p.occupants.end(), "still at home"); CHECK(!r.travel(to).ok); CHECK(!r.hunt(r.wilds().bands[0].id, Way::Stalk, 0).ok); CHECK(!r.enter(0, 0, 0).ok); CHECK(!r.at(from).goTo(0).ok);
+      const int steps = 60; int faced = 0; for (int k = 1; k <= steps; ++k) {
+        const float u = (float)k / steps; CHECK(r.placeOutside({(float)a.x + 0.5f + (float)(b.x - a.x) * u, (float)a.y + 0.5f + (float)(b.y - a.y) * u})); r.advance(4);
+        if (r.facingText().empty()) continue; ++met; ++faced; CHECK(r.facingText().find("road") == std::string::npos, "%s", r.facingText().c_str());
+        if (trip == 3) { Region z; CHECK(z.load(r.save())); CHECK(z.hash() == r.hash() && z.playerOutside() && z.facingText() == r.facingText()); }
+        const float before = me().injury; const int had = r.wilds().killed; const Minute now = r.now(); DeedResult d = r.face((Stance)((met + faced) % 4)); if (!r.facingText().empty()) d = r.face(Stance::Fight); (void)had;
+        CHECK(r.now() == now && r.playerOutside() && r.facingText().empty() && !d.text.empty()); if (!d.ok) { ++hurt; CHECK(me().injury > before); } else if (d.text.find("still standing") != std::string::npos) ++killed; r.advance(30); CHECK(r.facingText().empty(), "no rest at all");
+      }
+      const Minute t1 = r.now(); const float carried = purse(); const DeedResult d = r.placePlayer(to); CHECK(d.ok && r.now() == t1 && !r.playerOutside() && r.playerTown() == to && me().inTown && !me().away); CHECK(purse() >= carried); if (!d.text.empty()) CHECK(purse() > carried); CHECK(r.town(to).playerIsPlaced()); if (trip % 5 == 0) wholeRegion(r); CHECK(r.placePlayer(to).ok);
+      if (trip % 6 == 5) { const int k = (to + 1) % r.size(); CHECK(r.placePlayer(k).ok && r.playerTown() == k && r.now() == t1); r.placeOutside({10, 10}); r.advance(0); CHECK(r.placePlayer(k).ok && me().inTown); }
+      r.advance(4 * kDay); away += faced > 0;
+    }
+  }
+  // Time in one piece or in many is the same time.
+  Region x = region(4), y = region(4); for (Region* r : {&x, &y}) { r->addPlayer(0, "Ryn", "Ashford"); const Band* b = nullptr; for (const Band& q : r->wilds().bands) if (!b && q.kind == Beast::Wolf) b = &q; r->placeOutside({b->x, b->y}); }
+  x.advance(900); for (int k = 0; k < 90; ++k) y.advance(10); CHECK(x.facingText() == y.facingText() && x.wilds().dice == y.wilds().dice); for (int t = 0; t < x.size(); ++t) CHECK(x.town(t).hash() == y.town(t).hash());
+  // A beast with a price on it, killed out there, is paid for at the first gate and not before.
+  Region h = region(7); h.addPlayer(0, "Ryn", "Ashford"); for (int k = 0; k < 200 && h.wilds().bounties.empty(); ++k) h.advance(kDay); CHECK(!h.wilds().bounties.empty()); const std::vector<uint8_t> kept = h.save();
+  for (int k = 0; k < 120 && !told; ++k) {
+    Region q; CHECK(q.load(kept)); q.advance(k * 7); const Band* b = nullptr; for (const Bounty& w : q.wilds().bounties) if (!b) b = q.wilds().find(w.band); if (!b) continue; const int32_t id = b->id; auto purse = [&]() { const Town& t = q.town(q.playerTown()); return t.households()[(size_t)t.people()[(size_t)t.player()].household].coin; };
+    q.placeOutside({b->x, b->y}); for (int m = 0; m < 60 && q.wilds().facing < 0; ++m) { q.advance(5); if (const Band* w = q.wilds().find(id)) q.placeOutside({w->x, w->y}); } if (q.wilds().facing != id) continue;
+    const float before = purse(); if (!q.face(Stance::Fight).ok) continue; CHECK(purse() == before && !q.wilds().find(id)); const DeedResult d = q.placePlayer(q.playerTown()); CHECK(d.ok && !d.text.empty(), "nobody paid"); paid = purse() - before; CHECK(paid > 0); ++told;
+  }
+  CHECK(told == 1, "no bounty was ever earned");
+  CHECK(met >= 5 && hurt >= 1, "met %d, hurt %d, killed %d", met, hurt, killed); printf("48 walks: met something on %d, %d meetings, hurt %d times, %d killed; a bounty of %.0f\n", away, met, hurt, killed, paid);
 }
 
 // Every old place can be walked, every lock can be opened from the near side, and every restless name can be learned.
@@ -493,7 +530,7 @@ static void delver() {
 }
 
 int main(int c, char** v) {
-  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"depths", depths}, {"delver", delver}, {"strolling", strolling}, {"placing", placing}, {"year_a", year_a}, {"year_b", year_b}};
+  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"depths", depths}, {"delver", delver}, {"strolling", strolling}, {"placing", placing}, {"roaming", roaming}, {"year_a", year_a}, {"year_b", year_b}};
   for (auto& t : all) if (c < 2 || !strcmp(v[1], t.n)) t.f();
   printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }
