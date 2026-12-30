@@ -22,6 +22,7 @@ void UHorizonTownSubsystem::CreateTown(int64 Seed, bool bPeopleAge)
 	hz::TownConfig Config;
 	Config.seed = static_cast<uint64_t>(Seed);
 	Config.aging = bPeopleAge;
+	Config.walkMetresPerMinute = WalkPace();
 	Town = MakeUnique<hz::Town>(Config);
 	Town->addPlayer("Traveller", "");
 	Town->advance(hz::hm(8));
@@ -215,6 +216,7 @@ bool UHorizonTownSubsystem::LoadTown(const TArray<uint8>& Bytes)
 	TUniquePtr<hz::Town> Loaded = MakeUnique<hz::Town>();
 	if (!Loaded->load(std::vector<uint8_t>(Bytes.GetData(), Bytes.GetData() + Bytes.Num()))) { return false; }
 	Town = MoveTemp(Loaded);
+	if (!FMath::IsNearlyEqual(Town->walkMetresPerMinute(), WalkPace())) { Town->setWalkMetresPerMinute(WalkPace()); }  // the day length may have changed since
 	Fraction = 0.0;
 	SettleGround();
 	return true;
@@ -224,6 +226,12 @@ void UHorizonTownSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	MinutesPerSecond = 1440.f / (FMath::Max(0.05f, HoursPerDay) * 3600.f);
+}
+
+float UHorizonTownSubsystem::WalkPace() const
+{
+	const float Pace = WalkSpeed / 100.f * FMath::Max(0.05f, HoursPerDay) * 3600.f / 1440.f;
+	return FMath::Clamp(Pace, 4.f, 200.f);  // the range the simulation accepts
 }
 
 void UHorizonTownSubsystem::Tick(float DeltaTime)

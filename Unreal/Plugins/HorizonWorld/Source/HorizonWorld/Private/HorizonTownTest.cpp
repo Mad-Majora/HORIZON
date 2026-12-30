@@ -35,6 +35,29 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 	if (TestNotNull(TEXT("The town subsystem exists"), Sim) && TestNotNull(TEXT("The game mode adds the town"), Preview)
 		&& TestTrue(TEXT("The preview grew a town"), Sim->HasTown()))
 	{
+		// Follow everyone for a second of real time at the normal clock, some time in the morning when people are about.
+		double Fastest = 0.0;
+		TArray<double> Paces;
+		for (const float Hour : { 8.f, 9.f, 12.f })
+		{
+			Sim->SkipToHour(Hour);
+			TMap<int32, FVector> Were;
+			TArray<int32> Who;
+			TArray<FVector> At;
+			Sim->GetResidentLocations(Who, At);
+			for (int32 I = 0; I < Who.Num(); ++I) { if (Sim->GetResident(Who[I]).bWalking) { Were.Add(Who[I], At[I]); } }
+			Sim->Tick(1.f);
+			Sim->GetResidentLocations(Who, At);
+			for (int32 I = 0; I < Who.Num(); ++I)
+			{
+				const FVector* Was = Were.Find(Who[I]);
+				if (Was && Sim->GetResident(Who[I]).bWalking) { Paces.Add(FVector::Dist2D(*Was, At[I])); Fastest = FMath::Max(Fastest, Paces.Last()); }
+			}
+		}
+		Paces.Sort();
+		const double Usual = Paces.IsEmpty() ? 0.0 : Paces[Paces.Num() / 2];
+		TestTrue(FString::Printf(TEXT("People walk at a natural speed (%d walkers, usually %.0f cm/s, at most %.0f)"), Paces.Num(), Usual, Fastest), Usual > 80.0 && Usual < 200.0);
+
 		Sim->MinutesPerSecond = 1.f;
 		const float Before = Sim->GetHour();
 		for (int32 Frame = 0; Frame < 300; ++Frame) { ++GFrameCounter; World->Tick(LEVELTICK_All, 0.1f); }  // actors tick once per counted frame

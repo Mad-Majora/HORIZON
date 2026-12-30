@@ -62,10 +62,12 @@ public:
 	UPROPERTY(Config, BlueprintReadOnly, Category = "Horizon") float HoursPerDay = 2.f;
 	/**
 	 * Simulated minutes per real second, worked out from HoursPerDay when play starts.
-	 * People cover ground in simulated time, so a faster clock also makes them move faster.
+	 * Speeding it up during play also makes people move faster.
 	 */
 	UPROPERTY(BlueprintReadWrite, Category = "Horizon") float MinutesPerSecond = 0.2f;
 	static constexpr int64 DefaultSeed = 7;
+	/** How fast townspeople walk, in centimetres per real second. */
+	static constexpr float WalkSpeed = 140.f;
 
 	UFUNCTION(BlueprintCallable, Category = "Horizon") void CreateTown(int64 Seed, bool bPeopleAge = true);
 	UFUNCTION(BlueprintPure, Category = "Horizon") bool HasTown() const;
@@ -123,5 +125,7 @@ private:
 	float GroundWet = 0.f, SnowCover = 0.f;
 
 	void SettleGround();
+	/** Metres walked per simulated minute, so that people look natural at this day length. */
+	float WalkPace() const;
 	void WeatherGround(float Hours);
 };
