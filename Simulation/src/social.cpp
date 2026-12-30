@@ -126,6 +126,9 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::Cleared: return {0, -0.6f, 0.7f};    case Ev::Banished: return {0, 0.95f, 0.9f};
     case Ev::CameBack: return {0, 0, 0.65f};      case Ev::Haunted: return {0, 0.4f, 0.7f};
     case Ev::Laid: return {0.6f, 0, 0.7f};
+    case Ev::Settled: return {0.05f, 0, 0.3f};     case Ev::Evicted: return {0, 0, 0.35f};
+    case Ev::Jilted: return {-0.5f, 0.95f, 0.85f}; case Ev::Adopted: return {0.45f, -0.6f, 0.6f};
+    case Ev::PassedOn: return {0.1f, -0.2f, 0.6f};
     default: return {0, 0, 0.2f};
   }
 }

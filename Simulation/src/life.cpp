@@ -26,7 +26,7 @@ void Town::midnight() {
     if (p.alive && p.inTown) dailyPerson(p);
     else if (p.alive && p.away && !aging_ && ageOn(p, today()) >= 24) ++p.birthDay;
   }
-  dailyHouseholds(); restock(); updatePrices();
+  dailyHouseholds(); hearthDay(); restock(); updatePrices();
   if (d.weekday == 0) { manageBusinesses(); weeklyLife(); }
   if (d.weekday == kMarketDay) caravan();
   if (d.dayOfYear == 9) election();
@@ -55,7 +55,7 @@ void Town::dailyPerson(Person& p) {
     if (day - r.lastMetDay > 21) { r.familiarity *= 0.985f; r.affection *= 0.99f; r.attraction *= 0.97f; r.fear *= 0.97f; }
   }
   p.earnedToday = 0;
-  if (p.player) { p.food = p.rest = 80; p.injury = std::max(0.0f, p.injury - 0.06f); p.health = std::min(100.0f, p.health + 3); return; }
+  if (p.player) { p.food = p.rest = 80; p.injury = std::max(0.0f, p.injury - 0.06f); p.health = std::min(100.0f, p.health + 3); expect(p); return; }
   if (p.business < 0 && a >= 18 && a < 64) ++p.joblessDays;
   p.unhappyDays = p.mood < -30 ? p.unhappyDays + 1 : std::max(0, p.unhappyDays - 1);
   // Birthdays that change a life.
@@ -78,6 +78,7 @@ void Town::dailyPerson(Person& p) {
   if (a < 25 || !aging_) hazard = 0.0006f;
   if (rng_.chance(hazard * (1.6f - p.health / 170) / kDaysPerYear)) { die(p); return; }
   // Children
+  if (p.partner >= 0 && P(p.partner).player) { expect(p); return; }  // that is for the two of them to decide
   if (p.pregnantUntil > 0 && day >= p.pregnantUntil) giveBirth(p);
   if (p.female && p.bond == Bond::Married && p.pregnantUntil == 0 && a >= 19 && a <= 43 && !P(p.partner).female) {
     int small = 0; bool infant = false; for (Id c : p.children) if (P(c).alive) { ++small; if (day - P(c).birthDay < 400) infant = true; }
@@ -183,7 +184,7 @@ void Town::holdGatherings() {
     if (now_ == g.start - 30) for (Person& p : people_) if (p.alive && p.inTown && !p.player && p.act.kind != Act::Sleep && (g.kind == GatherKind::Festival || p.id == g.a || p.id == g.b || (g.kind == GatherKind::Meeting && p.faction == g.power))) interrupt(p, 1 + p.id % 15);
     if (!g.held && now_ >= g.start + 15) {
       gatherings_[i].held = true;
-      if (g.kind == GatherKind::Wedding && g.a >= 0 && g.b >= 0 && P(g.a).alive && P(g.b).alive && P(g.a).partner == g.b) wed(P(g.a), P(g.b));
+      if (g.kind == GatherKind::Wedding && g.a >= 0 && g.b >= 0 && P(g.a).alive && P(g.b).alive && P(g.a).partner == g.b) { if (P(g.a).player || P(g.b).player) playerWeds(g); else wed(P(g.a), P(g.b)); }
       if (g.kind == GatherKind::Festival) { int32_t e = happen(Ev::Festival, None, None, g.place, 0, 2); witness(e, g.place); }
     }
   }
@@ -202,7 +203,8 @@ void Town::weeklyLife() {
     const int a = ageOn(p, day);
     if (a >= 18 && a < 60 && p.business < 0) ++idle;
     // Courtship ripens into betrothal, then a wedding on a rest day.
-    if (p.partner > p.id && P(p.partner).alive) {
+    if (p.partner >= 0 && P(p.partner).player) cherish(p);
+    else if (p.partner > p.id && P(p.partner).alive) {
       Person& q = P(p.partner); Rel& x = rel(p.id, q.id); Rel& y = rel(q.id, p.id);
       if (p.bond == Bond::Courting) {
         if (x.affection < 12 || y.affection < 12 || (day - p.bondDay > 200 && rng_.chance(0.1f))) endBond(p, false);

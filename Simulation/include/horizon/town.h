@@ -5,6 +5,7 @@
 #include "horizon/deep.h"
 #include "horizon/history.h"
 #include "horizon/magic.h"
+#include "horizon/own.h"
 #include "horizon/power.h"
 #include "horizon/types.h"
 #include "horizon/wild.h"
@@ -104,6 +105,31 @@ class Town {
   bool outcast() const;                                // the town has driven the player out, and will not speak to them
   std::vector<int32_t> ancestors(const Person& p) const;  // nearest first; -1 for those who are people on record here
   std::string talk(Id target, Topic topic, Id about = None);  // conversation that both remember
+
+  // A home, a trade and a family. own.cpp
+  const Hearth& hearth() const { return hearth_; }
+  Id playerHome() const;
+  float homePrice(Id place) const;
+  float homeRent(Id place) const;                      // a week
+  std::string whyNoHome(Id place, bool buy) const;     // or empty, when it can be done
+  DeedResult takeHome(Id place, bool buy);             // in a region use Region::takeHome, which knows about the other towns
+  DeedResult leaveHome();
+  DeedResult sleepAtHome();                            // until seven in the morning
+  DeedResult workShift();                              // four hours
+  DeedResult quitWork();
+  void setRegularHours(bool on) { hearth_.regular = on; }  // go in every day without being told
+  float shopPrice(Id business) const;
+  Id playerShop() const;                               // the business they own, or None
+  DeedResult buyShop(Id business);
+  DeedResult shopMoney(int amount);                    // into the strongbox, or out of it when negative
+  DeedResult offerWork(Id who);
+  DeedResult dismiss(Id who);
+  DeedResult suit(Suit what, Id who);                  // in a region use Region::suit
+  void setHopes(bool on) { hearth_.hopes = on; }       // whether a child would be welcome
+  DeedResult adopt();
+  bool playersChild(Id who) const;
+  bool nameChild(Id who, const std::string& given);    // in their first year
+  DeedResult teach(Id who);
 
   // --- outside forces
   void igniteBuilding(Id place);
@@ -229,6 +255,14 @@ class Town {
   Id mender(const Person& p) const;
   std::string magicTalk(const Person& p) const;
 
+  // own.cpp
+  void mastery(Person& p, float before);
+  void part(Id who);
+  void cherish(Person& p);
+  void playerWeds(const Gathering& g);
+  void expect(Person& p);
+  void hearthDay();
+
   // people from elsewhere
   Id localOf(int32_t soul) const;                      // this settlement's record of a person, or None
   bool resident(const Person& p) const { return p.alive && p.inTown && !p.visitor && !p.player; }
@@ -252,6 +286,8 @@ class Town {
   const Wilds* wilds_ = nullptr;          // likewise
   const Depths* depths_ = nullptr;        // likewise
   const Magic* magic_ = nullptr;          // likewise
+  const Life* life_ = nullptr;            // likewise
+  Hearth hearth_;                         // the player's home and work here
   Vec2 homeCell_;                         // where the settlement stands in the region
   std::vector<float> view_;               // the town's opinion of each power; it moves as people see and hear things
   std::string name_;

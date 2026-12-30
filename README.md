@@ -34,6 +34,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 `Magic` (`horizon/magic.h`) gives about one adult in a hundred a gift: mending, the sight, weather-calling, speaking with the dead, cursing or fire. Every use costs them something. Each settlement has a temper of its own, from its past and from what it has seen, and a frightened one accuses people, hears the case and sometimes drives them out, often the wrong ones. The exiles live at old places on the map and may be let back. Some of the dead stay until somebody listens. The player can be taught, can be seen, and can be made to answer for it. `hzmagic [seed] [days]` prints a year of it.
 
+`Hearth` and `Life` (`horizon/own.h`, `src/own.cpp`) are the player's own life. They can rent a room or buy a house, work shifts or keep regular hours, buy a shop and hire for it, walk out with somebody who has their own opinion of them, marry, have or adopt children and teach them. Past about fifty-five the end can come; a few days' warning is given, and then the player goes on as whoever they named, or as a cousin with the name if there is nobody. `Region::passOn` does the exchange: the old player becomes an ordinary person on record in every town, living or dead, and the heir's record becomes the player's. In a region call `Region::takeHome` and `Region::suit`, which know about the other towns, and call `sync()` after anything done through a `Town`.
+
 The same seed always gives the same world, on every compiler and in the browser. Keep it that way: take all randomness from the town's own `Rng`, never draw from it twice inside one call or expression (compilers differ on the order), and add any new state to `serialize()` in `save.cpp`.
 
 ## Build the browser viewer
