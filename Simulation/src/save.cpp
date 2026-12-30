@@ -6,7 +6,7 @@
 
 namespace hz {
 namespace {
-constexpr uint32_t kMagic = 0x315a4f48, kVersion = 7;
+constexpr uint32_t kMagic = 0x315a4f48, kVersion = 8;
 
 struct Writer { std::vector<uint8_t>& out; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); out.insert(out.end(), b, b + n); } };
 struct Hasher { uint64_t h = 1469598103934665603ULL; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ULL; } };
@@ -92,7 +92,7 @@ template <class A, class T> void io(A& ar, T& v) {
 }  // namespace
 
 template <class A> void Town::serialize(A& ar) {
-  all(ar, name_, seed_, aging_, inRegion_, pace_, kind_, living_, index_, scale_, siteNames_, leaving_, crown_, missed_, rng_.s, now_, map_, people_, places_, households_, businesses_, events_, nextEvent_, gatherings_, weather_);
+  all(ar, name_, seed_, aging_, inRegion_, placed_, pace_, kind_, living_, index_, scale_, siteNames_, leaving_, crown_, missed_, rng_.s, now_, map_, people_, places_, households_, businesses_, events_, nextEvent_, gatherings_, weather_);
   all(ar, price_, sold_, demand_, treasury_, taxRate_, harvest_, mayor_, player_, feverUntil_, fires_, births_, deaths_, weddings_, arrivals_, departures_, thefts_, wakeRing_, view_);
 }
 

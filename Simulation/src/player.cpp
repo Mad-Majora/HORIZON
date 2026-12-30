@@ -19,6 +19,15 @@ DeedResult Town::goTo(Id place) {
   return {true, ""};
 }
 
+bool Town::placePlayer(Id place) {
+  if (place < 0) { placed_ = false; return true; }
+  if (player_ < 0 || place >= static_cast<Id>(places_.size()) || P(player_).away || !P(player_).inTown) return false;
+  Person& me = P(player_); placed_ = true;
+  if (me.act.place != place) { std::vector<Id>& o = L(me.act.place).occupants; o.erase(std::remove(o.begin(), o.end(), me.id), o.end()); L(place).occupants.push_back(me.id); me.act.place = place; }
+  me.from = None; me.departT = me.arriveT = now_;
+  return true;
+}
+
 DeedResult Town::approach(Id target) {
   if (player_ < 0 || target < 0 || target >= static_cast<Id>(people_.size()) || target == player_) return {false, ""};
   if (P(player_).away) return {false, "You are not in " + name_ + "."};
@@ -26,6 +35,7 @@ DeedResult Town::approach(Id target) {
     const Person& q = P(target);
     if (!q.alive) return {false, q.given + " is dead."};
     if (!q.inTown) return {false, q.given + (q.away ? " is away on a journey." : " is not in " + name_ + ".")};
+    if (placed_) { if (q.arriveT <= now_) placePlayer(q.act.place); return {true, ""}; }  // in the street, the player's own place is where it happens
     if (q.arriveT > now_) { advance(static_cast<int>(q.arriveT - now_)); continue; }
     if (P(player_).act.place == q.act.place) return {true, ""};
     goTo(q.act.place);
@@ -40,8 +50,8 @@ std::string Town::talk(Id target, Topic topic, Id about) {
   DeedResult r = approach(target);
   if (!r.ok) return r.text;
   Person& q = P(target);
-  if (q.act.kind == Act::Sleep) return "(" + q.given + " is asleep. You could wake them, but it would not start well.)";
-  if (q.act.kind == Act::FightFire) return "Not now! Grab a bucket!";
+  if (asleep(q)) return "(" + q.given + " is asleep. You could wake them, but it would not start well.)";
+  if (q.act.kind == Act::FightFire && q.arriveT <= now_) return "Not now! Grab a bucket!";
   std::string t = say(target, topic, about);
   if (topic == Topic::News) { int i = newsFor(q); if (i >= 0) q.memories[static_cast<size_t>(i)].toldPlayer = true; }
   Rel& x = rel(target, player_); Rel& y = rel(player_, target);
@@ -76,32 +86,32 @@ DeedResult Town::deed(Deed d, Id target, Id about, int amount) {
   if (!r.ok) return r;
   Person& q = P(target); Person& me = P(player_); Household& mine = houseOf(me);
   const std::string n = q.given; const bool child = ageOn(q, today()) < 14, adult = ageOn(q, today()) >= 18;
-  if (q.act.kind == Act::Sleep && d != Deed::Steal) return {false, n + " is asleep."};
+  if (asleep(q) && d != Deed::Steal) return {false, n + " is asleep."};
   rel(target, player_); const float aff0 = findRel(target, player_)->affection, c = compat(q, me);
   auto bump = [&](float a, float t, float resp) { Rel& x = rel(target, player_); x.affection = clampf(x.affection + a, -100, 100); x.trust = clampf(x.trust + t, -100, 100); x.respect = clampf(x.respect + resp, -100, 100); x.familiarity = clampf(x.familiarity + 5, 0, 100); x.lastMetDay = today(); };
-  auto seenHere = [&](int32_t e) { witness(e, q.act.place); int k = 0; for (Id i : L(q.act.place).occupants) if (i != target && i != player_ && awakeHere(P(i), q.act.place)) ++k; return k; };
+  auto seenHere = [&](int32_t e) { witness(e, me.act.place); int k = 0; for (Id i : L(me.act.place).occupants) if (i != target && i != player_ && awakeHere(P(i), me.act.place)) ++k; return k; };
   auto spread = [&](int k) { return k == 0 ? std::string(" Nobody else was there.") : " " + std::to_string(k) + (k == 1 ? " other person" : " others") + " saw it."; };
   std::string out; bool ok = true;
   switch (d) {
     case Deed::Compliment: if (q.trait[Worry] > 0.5f && aff0 < 5) { bump(0.5f, -1, 0); out = n + " looks at you sideways, unsure what you want."; } else { bump(3 + q.trait[Sociability], 0.5f, 0); q.mood = clampf(q.mood + 4, -100, 100); out = n + (q.trait[Kindness] > 0 ? " laughs and tells you to stop, clearly pleased." : " grunts, but stands a little taller."); } break;
     case Deed::Joke: if (rng_.unit() < 0.55f + c * 0.3f + q.mood * 0.002f) { bump(4, 1, 0); q.joy = clampf(q.joy + 10, 0, 100); out = n + " snorts with laughter."; } else { bump(-2, 0, -1); out = "The joke dies in the air. " + n + " waits for it to be over."; } break;
-    case Deed::Insult: { int32_t e = happen(Ev::Insult, player_, target, q.act.place, 0, 0); bump(-14, -6, -4); int k = seenHere(e); out = n + (q.trait[Courage] > 0.3f ? " steps closer. \"Say that again.\"" : q.trait[Kindness] < -0.2f ? " gives it back to you, twice as sharp." : " goes red and says nothing.") + spread(k); break; }
+    case Deed::Insult: { int32_t e = happen(Ev::Insult, player_, target, me.act.place, 0, 0); bump(-14, -6, -4); int k = seenHere(e); out = n + (q.trait[Courage] > 0.3f ? " steps closer. \"Say that again.\"" : q.trait[Kindness] < -0.2f ? " gives it back to you, twice as sharp." : " goes red and says nothing.") + spread(k); break; }
     case Deed::Gift: { float g = static_cast<float>(std::max(1, amount)); if (mine.coin < g) return {false, "You do not have that much."};
       mine.coin -= g; houseOf(q).coin += g; float poor = houseOf(q).coin < 80 ? 2.2f : houseOf(q).coin > 500 ? 0.5f : 1.0f;
-      int32_t e = happen(Ev::Gift, player_, target, q.act.place, g, 1); bump(std::min(18.0f, 2 + g * 0.35f * poor), 3 * poor, 2); int k = seenHere(e);
+      int32_t e = happen(Ev::Gift, player_, target, me.act.place, g, 1); bump(std::min(18.0f, 2 + g * 0.35f * poor), 3 * poor, 2); int k = seenHere(e);
       out = (poor > 2 ? n + " stares at the coins. \"You don't know what this means.\"" : poor < 1 ? n + " takes it with a raised eyebrow. They hardly need it." : n + " thanks you, a little surprised.") + spread(k); break; }
     case Deed::Flirt: if (!adult) return {false, "No."};
       if (q.partner >= 0) { bump(-3, -3, -3); out = n + " smiles politely and mentions " + P(q.partner).given + "."; }
       else if (aff0 < 8 || c < -0.1f) { bump(-2, -1, 0); out = n + " pretends not to have heard."; }
       else { bump(3, 1, 0); Rel& x = rel(target, player_); x.attraction = clampf(x.attraction + 6 + c * 8, 0, 100); out = x.attraction > 40 ? n + " holds your gaze a moment longer than they need to." : n + " looks away, smiling."; } break;
     case Deed::HelpWork: {
-      if (q.act.kind != Act::Work || q.business < 0) return {false, n + " is not working right now."};
+      if (q.act.kind != Act::Work || q.arriveT > now_ || q.business < 0) return {false, n + " is not working right now."};
       Business& b = B(q.business); advance(90); Person& qq = P(target); happen(Ev::Helped, player_, target, b.place, 0, 0); bump(6, 4, 7); float pay = b.coin > 60 ? 6.0f : 0.0f; if (pay > 0) { b.coin -= pay; houseOf(P(player_)).coin += pay; }
       P(player_).skill[static_cast<int>(b.kind)] += 0.6f; out = "You work beside " + qq.given + " for an hour and a half. " + (pay > 0 ? "They press six coins into your hand." : "They cannot pay you, and you can see it bothers them."); break; }
-    case Deed::Threaten: { if (child) return {false, "You think better of it."}; int32_t e = happen(Ev::Threat, player_, target, q.act.place, 0, 2); Rel& x = rel(target, player_); x.fear = clampf(x.fear + 35 - q.trait[Courage] * 30, 0, 100); int k = seenHere(e); out = (q.trait[Courage] > 0.3f ? n + " does not move an inch." : n + " backs away from you.") + spread(k); break; }
-    case Deed::Fight: { if (ageOn(q, today()) < 16) return {false, "You think better of it."}; brawl(me, q); int k = 0; for (Id i : L(q.act.place).occupants) if (i != target && i != player_ && awakeHere(P(i), q.act.place)) ++k; bool won = q.injury > me.injury; bump(-20, -20, 0); out = (won ? n + " goes down hard." : "It goes badly for you. " + n + " leaves you in the dirt.") + spread(k); me.injury = 0; break; }
+    case Deed::Threaten: { if (child) return {false, "You think better of it."}; int32_t e = happen(Ev::Threat, player_, target, me.act.place, 0, 2); Rel& x = rel(target, player_); x.fear = clampf(x.fear + 35 - q.trait[Courage] * 30, 0, 100); int k = seenHere(e); out = (q.trait[Courage] > 0.3f ? n + " does not move an inch." : n + " backs away from you.") + spread(k); break; }
+    case Deed::Fight: { if (ageOn(q, today()) < 16) return {false, "You think better of it."}; brawl(me, q); int k = 0; for (Id i : L(me.act.place).occupants) if (i != target && i != player_ && awakeHere(P(i), me.act.place)) ++k; bool won = q.injury > me.injury; bump(-20, -20, 0); out = (won ? n + " goes down hard." : "It goes badly for you. " + n + " leaves you in the dirt.") + spread(k); me.injury = 0; break; }
     case Deed::Rumour: { if (about < 0 || about == target) return {false, "About whom?"}; if (findRel(target, about) && findRel(target, about)->affection > 45) { bump(-10, -12, -6); out = "\"" + P(about).given + "? I don't believe you,\" says " + n + ". \"And I'll remember you said it.\""; break; }
-      int32_t e = happen(Ev::Rumour, None, about, q.act.place, 0, 1); learn(q, e, about, player_, 1, 0.85f); out = n + " leans in. \"Is that so?\" By tomorrow it will not only be " + n + " who has heard it."; break; }
+      int32_t e = happen(Ev::Rumour, None, about, me.act.place, 0, 1); learn(q, e, about, player_, 1, 0.85f); out = n + " leans in. \"Is that so?\" By tomorrow it will not only be " + n + " who has heard it."; break; }
     case Deed::AskWork: {
       if (q.business < 0) return {false, n + " has no work to offer."};
       Business& b = B(q.business); if (b.owner != target) return {false, "That would be up to " + (b.owner >= 0 ? P(b.owner).given : std::string("whoever takes over")) + ", " + n + " says."};
@@ -110,7 +120,7 @@ DeedResult Town::deed(Deed d, Id target, Id about, int amount) {
       if (aff0 < -10) return {false, "\"You? No,\" says " + n + "."};
       if (me.business >= 0) leaveJob(player_, Ev::Quit);
       hire(player_, b.id); out = "\"Fine. Start tomorrow. Don't be late,\" says " + n + ". You now work at " + b.name + "."; break; }
-    case Deed::Apologise: { bool sorry = aff0 < 0; if (!sorry) { out = n + " is not sure what for."; break; } float grace = 0.4f + q.trait[Kindness] * 0.4f; bump(4 + 16 * std::max(0.0f, grace) * rng_.unit(), 2, 2); if (findRel(target, player_)->affection > 0) happen(Ev::Reconciled, player_, target, q.act.place, 0, 0); out = grace > 0.4f ? n + " lets out a breath. \"All right. Thank you for saying it.\"" : n + " hears you out, and does not answer."; break; }
+    case Deed::Apologise: { bool sorry = aff0 < 0; if (!sorry) { out = n + " is not sure what for."; break; } float grace = 0.4f + q.trait[Kindness] * 0.4f; bump(4 + 16 * std::max(0.0f, grace) * rng_.unit(), 2, 2); if (findRel(target, player_)->affection > 0) happen(Ev::Reconciled, player_, target, me.act.place, 0, 0); out = grace > 0.4f ? n + " lets out a breath. \"All right. Thank you for saying it.\"" : n + " hears you out, and does not answer."; break; }
     default: { out = talk(target, Topic::Greeting); return {true, out}; }
   }
   advance(2);
