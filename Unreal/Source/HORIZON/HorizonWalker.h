@@ -24,11 +24,15 @@ public:
 	void Use();
 	void Throw();
 	void Ask(EHorizonTopic Topic);
+	/** What the number keys do: choose how to meet a beast, else ask a question. */
+	void Choose(int32 Number);
 	bool IsHolding() const;
+	bool IsAfloat() const;
 
 	/** Who the player is looking at, or -1. */
 	int32 GetFacing() const { return Facing; }
 	const FString& GetHeard() const { return Heard; }
+	const FString& GetThreat() const { return Threat; }
 
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UCameraComponent> Eyes;
@@ -36,7 +40,7 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UPointLightComponent> Lantern;
 	int32 Facing = -1;
 	FVector Placed = FVector(UE_BIG_NUMBER);
-	FString Heard;
+	FString Heard, Threat;
 	float HeardFor = 0.f;
 	float NormalClock = 0.2f;
 
@@ -50,4 +54,6 @@ private:
 	void ToggleLantern();
 	void HurryTime();
 	void NormalTime();
+	/** Swims in deep water, and stays within the country and above its ground. */
+	void Wade();
 };

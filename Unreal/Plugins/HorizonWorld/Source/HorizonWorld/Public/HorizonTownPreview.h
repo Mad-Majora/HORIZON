@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "HorizonTownPreview.generated.h"
 
+namespace hz { class Town; }
 class UHorizonCloth;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
@@ -12,7 +13,7 @@ class UPointLightComponent;
 class UStaticMesh;
 
 /**
- * Grows a town and draws it with plain shapes: ground, river, trees, and every
+ * Draws one settlement with plain shapes: ground, river, trees, and every
  * building with its real rooms, doors, windows and stairs. People are simple
  * figures, barrels and crates are loose, and hearths and lanterns give light.
  * It is scaffolding for real art to replace.
@@ -27,6 +28,8 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Horizon") int64 Seed = 7;
 	UPROPERTY(EditAnywhere, Category = "Horizon") bool bPeopleAge = true;
+	/** Which settlement of the country to draw. Below zero is the one the player starts in. */
+	UPROPERTY(EditAnywhere, Category = "Horizon") int32 TownIndex = -1;
 	/** Turn off to look down into the rooms. */
 	UPROPERTY(EditAnywhere, Category = "Horizon") bool bDrawRoofs = true;
 
@@ -39,6 +42,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
 	/** Open to the sky, sheltered from it, or standing where the wind sways it. */
@@ -47,7 +51,6 @@ private:
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Cube;
 	UPROPERTY() TObjectPtr<UStaticMesh> Cylinder;
-	UPROPERTY() TObjectPtr<UStaticMesh> Cone;
 	UPROPERTY() TObjectPtr<UStaticMesh> Sphere;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Paint;
 	UPROPERTY() TMap<FName, TObjectPtr<UInstancedStaticMeshComponent>> Parts;
@@ -65,8 +68,9 @@ private:
 	TArray<int32> LitFlames;
 	float UntilRelight = 0.f, LitHour = 0.f;
 
+	const hz::Town* GetTown() const;
 	void BuildTown();
-	void BuildGround(const class UHorizonTownSubsystem& Sim);
+	void BuildGround();
 	void HangCloth(const FVector& Metres, double Yaw, float Width, float Height, const FLinearColor& Color, bool bLaundry);
 	void UpdateWeather(float DeltaTime, const TArray<FVector>& People);
 	void UpdateRoofs();

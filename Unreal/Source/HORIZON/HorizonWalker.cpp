@@ -14,7 +14,7 @@
 
 namespace
 {
-constexpr float WalkSpeed = 220.f, RunSpeed = 550.f, Reach = 280.f, HoldAt = 150.f, LookSpeed = 2.5f;
+constexpr float SwimSpeed = 140.f, WalkSpeed = 220.f, RunSpeed = 550.f, Reach = 280.f, HoldAt = 150.f, LookSpeed = 2.5f;
 }
 
 AHorizonWalker::AHorizonWalker()
@@ -27,6 +27,8 @@ AHorizonWalker::AHorizonWalker()
 	Move->JumpZVelocity = 480.f;
 	Move->bRunPhysicsWithNoController = true;
 	Move->MaxStepHeight = 45.f;
+	Move->MaxFlySpeed = SwimSpeed;
+	Move->BrakingDecelerationFlying = 400.f;
 
 	Eyes = CreateDefaultSubobject<UCameraComponent>(TEXT("Eyes"));
 	Eyes->SetupAttachment(GetCapsuleComponent());
@@ -63,14 +65,11 @@ void AHorizonWalker::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::T, IE_Pressed, this, &AHorizonWalker::HurryTime);
 	Input->BindKey(EKeys::T, IE_Released, this, &AHorizonWalker::NormalTime);
 
-	const TPair<FKey, EHorizonTopic> Topics[] = {
-		{ EKeys::One, EHorizonTopic::Self }, { EKeys::Two, EHorizonTopic::Work }, { EKeys::Three, EHorizonTopic::Family },
-		{ EKeys::Four, EHorizonTopic::Feelings }, { EKeys::Five, EHorizonTopic::News }, { EKeys::Six, EHorizonTopic::Dream },
-		{ EKeys::Seven, EHorizonTopic::Town }, { EKeys::Eight, EHorizonTopic::Farewell } };
-	for (const TPair<FKey, EHorizonTopic>& Topic : Topics)
+	const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight };
+	for (int32 I = 0; I < UE_ARRAY_COUNT(Numbers); ++I)
 	{
-		FInputKeyBinding Binding(FInputChord(Topic.Key), IE_Pressed);
-		Binding.KeyDelegate.GetDelegateForManualSet().BindUObject(this, &AHorizonWalker::Ask, Topic.Value);
+		FInputKeyBinding Binding(FInputChord(Numbers[I]), IE_Pressed);
+		Binding.KeyDelegate.GetDelegateForManualSet().BindUObject(this, &AHorizonWalker::Choose, I);
 		Input->KeyBindings.Add(Binding);
 	}
 }
@@ -103,6 +102,38 @@ void AHorizonWalker::HurryTime()
 void AHorizonWalker::NormalTime()
 {
 	if (UHorizonTownSubsystem* Town = Sim()) { Town->MinutesPerSecond = NormalClock; }
+}
+
+bool AHorizonWalker::IsAfloat() const { return GetCharacterMovement()->IsFlying(); }
+
+void AHorizonWalker::Wade()
+{
+	const UHorizonTownSubsystem* Town = Sim();
+	if (!Town || !Town->HasTown()) { return; }
+	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FVector Kept = Town->KeepInside(GetActorLocation());
+	if (!Kept.Equals(GetActorLocation(), 0.1)) { SetActorLocation(Kept); }
+	if (Town->GetDistanceToTown(Kept) < 0.f)
+	{
+		if (IsAfloat()) { GetCharacterMovement()->SetMovementMode(MOVE_Falling); }
+		return;
+	}
+	const float Land = Town->GetLandHeight(Kept), Surface = Town->GetWaterHeight(Kept);
+	if (Kept.Z - Half < Land - 100.f)
+	{
+		// Fell through ground that was not there yet.
+		SetActorLocation(FVector(Kept.X, Kept.Y, Land + Half + 5.f));
+		GetCharacterMovement()->StopMovementImmediately();
+		return;
+	}
+	// Water up to the chest carries a person.
+	const float Deep = Surface - Land, Float = Surface - 130.f + Half;
+	if (IsAfloat())
+	{
+		if (Deep < 125.f) { GetCharacterMovement()->SetMovementMode(MOVE_Falling); return; }
+		GetCharacterMovement()->Velocity.Z = FMath::Clamp((Float - Kept.Z) * 3.f, -150.f, 150.f);
+	}
+	else if (Deep > 135.f && Kept.Z < Float + 10.f) { GetCharacterMovement()->SetMovementMode(MOVE_Flying); }
 }
 
 void AHorizonWalker::Use()
@@ -146,9 +177,25 @@ void AHorizonWalker::Ask(EHorizonTopic Topic)
 	HeardFor = 4.f + Heard.Len() * 0.06f;
 }
 
+void AHorizonWalker::Choose(int32 Number)
+{
+	UHorizonTownSubsystem* Town = Sim();
+	if (Town && !Threat.IsEmpty())
+	{
+		if (Number > 3) { return; }
+		Heard = Town->FaceThreat(static_cast<EHorizonStance>(Number));
+		HeardFor = 4.f + Heard.Len() * 0.06f;
+		Threat = Town->GetThreat();
+		return;
+	}
+	static const EHorizonTopic Topics[] = { EHorizonTopic::Self, EHorizonTopic::Work, EHorizonTopic::Family, EHorizonTopic::Feelings, EHorizonTopic::News, EHorizonTopic::Dream, EHorizonTopic::Town, EHorizonTopic::Farewell };
+	if (Number >= 0 && Number < UE_ARRAY_COUNT(Topics)) { Ask(Topics[Number]); }
+}
+
 void AHorizonWalker::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	Wade();
 	if (IsHolding())
 	{
 		Hands->SetTargetLocationAndRotation(Eyes->GetComponentLocation() + GetViewRotation().Vector() * HoldAt, FRotator(0, GetViewRotation().Yaw, 0));
@@ -161,6 +208,9 @@ void AHorizonWalker::Tick(float DeltaTime)
 	{
 		const FVector Feet = GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 		if (FVector::DistSquared(Feet, Placed) > FMath::Square(50.0)) { Placed = Feet; Town->PlacePlayer(Feet); }
+		Threat = Town->GetThreat();
+		const FString Notice = Town->TakeNotice();
+		if (!Notice.IsEmpty()) { Heard = Notice; HeardFor = 5.f + Heard.Len() * 0.06f; }
 		const FVector From = Eyes->GetComponentLocation();
 		const int32 Id = Town->FindResident(From, GetViewRotation().Vector(), 350.f);
 		if (Id >= 0)

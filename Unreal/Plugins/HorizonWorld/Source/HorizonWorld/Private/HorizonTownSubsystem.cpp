@@ -1,10 +1,13 @@
 #include "HorizonTownSubsystem.h"
 
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "HorizonCountry.h"
 #include "Stats/Stats.h"
-#include "horizon/town.h"
+#include "horizon/region.h"
 
-// The generated code destroys the TUniquePtr<hz::Town>, so it has to be compiled here, where Town is a complete type.
+// The generated code destroys the TUniquePtr members, so it has to be compiled here, where their types are complete.
 #include UE_INLINE_GENERATED_CPP_BY_NAME(HorizonTownSubsystem)
 
 namespace
@@ -19,13 +22,15 @@ UHorizonTownSubsystem::~UHorizonTownSubsystem() = default;
 
 void UHorizonTownSubsystem::CreateTown(int64 Seed, bool bPeopleAge)
 {
-	hz::TownConfig Config;
+	hz::RegionConfig Config;
 	Config.seed = static_cast<uint64_t>(Seed);
 	Config.aging = bPeopleAge;
 	Config.walkMetresPerMinute = WalkPace();
-	Town = MakeUnique<hz::Town>(Config);
-	Town->addPlayer("Traveller", "");
-	Town->advance(hz::hm(8));
+	Region = MakeUnique<hz::Region>(Config);
+	LayOut();
+	Here = Home;
+	Region->addPlayer(Home, "Traveller", "");
+	Region->advance(hz::hm(8));
 	Fraction = 0.0;
 	PlayerPlace = -1;
 	FVector Feet;
@@ -34,15 +39,60 @@ void UHorizonTownSubsystem::CreateTown(int64 Seed, bool bPeopleAge)
 	SettleGround();
 }
 
-bool UHorizonTownSubsystem::HasTown() const { return Town.IsValid(); }
-FString UHorizonTownSubsystem::GetTownName() const { return Town ? ToF(Town->name()) : FString(); }
-float UHorizonTownSubsystem::GetHour() const { return Town ? static_cast<float>((static_cast<double>(Town->now() % hz::kDay) + Fraction) / 60.0) : 0.f; }
+// The first market town is home. Everything else is measured from there.
+void UHorizonTownSubsystem::LayOut()
+{
+	Home = 0;
+	for (int32 I = 0; I < Region->size(); ++I)
+	{
+		if (Region->sites()[static_cast<size_t>(I)].kind == hz::SiteKind::Town) { Home = I; break; }
+	}
+	Country = MakeUnique<hz::Country>(*Region, Home, FMath::Clamp(MetresPerCell, 60.f, 300.f));
+}
+
+hz::Town* UHorizonTownSubsystem::Local() const { return Region ? &Region->at(Here) : nullptr; }
+const hz::Town* UHorizonTownSubsystem::GetTown(int32 Index) const { return Region && Index < Region->size() ? &Region->town(Index < 0 ? Here : Index) : nullptr; }
+int32 UHorizonTownSubsystem::GetTownCount() const { return Region ? Region->size() : 0; }
+bool UHorizonTownSubsystem::HasTown() const { return Region.IsValid(); }
+FString UHorizonTownSubsystem::GetTownName() const { return Region ? ToF(Local()->name()) : FString(); }
+double UHorizonTownSubsystem::GetMinutes() const { return Region ? static_cast<double>(Local()->now()) + Fraction : 0.0; }
+
+FVector UHorizonTownSubsystem::GetTownOrigin(int32 Index) const
+{
+	if (!Country || Index < 0 || Index >= static_cast<int32>(Country->settlements.size())) { return FVector::ZeroVector; }
+	const hz::Country::Settlement& S = Country->settlements[static_cast<size_t>(Index)];
+	return FVector(S.x, S.y, S.level) * 100.0;
+}
+
+FString UHorizonTownSubsystem::GetWhereabouts() const
+{
+	const APlayerController* Player = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	const APawn* Body = Player ? Player->GetPawn() : nullptr;
+	return Body && GetDistanceToTown(Body->GetActorLocation()) > 1000.f ? FString::Printf(TEXT("Near %s"), *GetTownName()) : GetTownName();
+}
+
+float UHorizonTownSubsystem::GetDistanceToTown(const FVector& At) const { return Country ? Country->toSettlement(static_cast<float>(At.X / 100.0), static_cast<float>(At.Y / 100.0)) * 100.f : 0.f; }
+float UHorizonTownSubsystem::GetLandHeight(const FVector& At) const { return Country ? Country->height(static_cast<float>(At.X / 100.0), static_cast<float>(At.Y / 100.0)) * 100.f : 0.f; }
+float UHorizonTownSubsystem::GetWaterHeight(const FVector& At) const
+{
+	if (!Country) { return -UE_BIG_NUMBER; }
+	return Country->waterAt(static_cast<float>(At.X / 100.0), static_cast<float>(At.Y / 100.0)) * 100.f;
+}
+
+FVector UHorizonTownSubsystem::KeepInside(const FVector& At) const
+{
+	if (!Country) { return At; }
+	const double Left = Country->left * 100.0, Top = Country->top * 100.0, Size = Country->size * 100.0;
+	return FVector(FMath::Clamp(At.X, Left, Left + Size), FMath::Clamp(At.Y, Top, Top + Size), At.Z);
+}
+
+float UHorizonTownSubsystem::GetHour() const { return Region ? static_cast<float>(FMath::Fmod(GetMinutes(), static_cast<double>(hz::kDay)) / 60.0) : 0.f; }
 FHorizonWeather UHorizonTownSubsystem::GetWeather() const
 {
 	FHorizonWeather Out;
 	if (Forced) { return *Forced; }
-	if (!Town) { return Out; }
-	const hz::Weather& W = Town->weather();
+	if (!Region) { return Out; }
+	const hz::Weather& W = Local()->weather();
 	Out.Rain = FMath::Clamp(W.rain, 0.f, 1.f);
 	Out.Cloud = FMath::Clamp(W.cloud, 0.f, 1.f);
 	Out.Wind = FMath::Clamp(W.wind, 0.f, 1.f);
@@ -89,6 +139,7 @@ void UHorizonTownSubsystem::WeatherGround(float Hours)
 
 bool UHorizonTownSubsystem::GetStart(FVector& OutFeet, FRotator& OutFacing) const
 {
+	const hz::Town* Town = GetTown(Home);
 	if (!Town) { return false; }
 	for (const hz::Place& Pl : Town->places())
 	{
@@ -107,8 +158,32 @@ bool UHorizonTownSubsystem::GetStart(FVector& OutFeet, FRotator& OutFacing) cons
 
 void UHorizonTownSubsystem::PlacePlayer(const FVector& Feet)
 {
-	if (!Town) { return; }
-	const double X = Feet.X / 100.0, Y = Feet.Y / 100.0;
+	if (!Region) { return; }
+	// The nearest settlement, but do not flutter between two that are as near.
+	auto Away = [&](int32 I)
+	{
+		const hz::Country::Settlement& S = Country->settlements[static_cast<size_t>(I)];
+		return FMath::Max(FMath::Max(S.x * 100.0 - Feet.X, Feet.X - (S.x + S.w) * 100.0), FMath::Max(S.y * 100.0 - Feet.Y, Feet.Y - (S.y + S.h) * 100.0));
+	};
+	int32 Next = Here;
+	double Least = Away(Here) - 3000.0;
+	for (int32 I = 0; I < GetTownCount(); ++I) { if (Away(I) < Least) { Least = Away(I); Next = I; } }
+	if (Next != Here) { Here = Next; PlayerPlace = -1; }
+	if (Away(Here) > 1500.0)
+	{
+		const hz::Vec2 Cell = Country->cell({ static_cast<float>(Feet.X / 100.0), static_cast<float>(Feet.Y / 100.0) });
+		Region->placeOutside(Cell);
+		PlayerPlace = -1;
+		return;
+	}
+	if (Region->playerTown() != Here || Region->playerOutside())
+	{
+		Notice = ToF(Region->placePlayer(Here).text);
+		PlayerPlace = -1;
+	}
+	hz::Town* Town = Local();
+	const FVector At = ToLocal(Feet);
+	const double X = At.X / 100.0, Y = At.Y / 100.0;
 	hz::Id Best = hz::None;
 	double Nearest = TNumericLimits<double>::Max();
 	for (const hz::Place& Pl : Town->places())
@@ -116,8 +191,8 @@ void UHorizonTownSubsystem::PlacePlayer(const FVector& Feet)
 		if (!Pl.built) { continue; }
 		auto Consider = [&](double Left, double Top, double W, double D)
 		{
-			const double Away = FMath::Max3(Left - X, X - Left - W, 0.0) + FMath::Max3(Top - Y, Y - Top - D, 0.0);
-			if (Away < Nearest) { Nearest = Away; Best = Pl.id; }
+			const double Far = FMath::Max3(Left - X, X - Left - W, 0.0) + FMath::Max3(Top - Y, Y - Top - D, 0.0);
+			if (Far < Nearest) { Nearest = Far; Best = Pl.id; }
 		};
 		if (Pl.outdoor) { Consider(Pl.tx * hz::kTile, Pl.ty * hz::kTile, Pl.tw * hz::kTile, Pl.th * hz::kTile); }
 		else { for (const hz::Room& R : Pl.rooms) { Consider(R.x, R.y, R.w, R.h); } }
@@ -127,6 +202,7 @@ void UHorizonTownSubsystem::PlacePlayer(const FVector& Feet)
 
 FString UHorizonTownSubsystem::GetPlayerPlace() const
 {
+	const hz::Town* Town = GetTown();
 	return Town && PlayerPlace >= 0 && PlayerPlace < static_cast<int32>(Town->places().size()) ? ToF(Town->places()[static_cast<size_t>(PlayerPlace)].name) : FString();
 }
 
@@ -146,9 +222,11 @@ int32 UHorizonTownSubsystem::FindResident(const FVector& Eye, const FVector& Dir
 	return Best;
 }
 
-bool UHorizonTownSubsystem::FindStairs(const FVector& Feet, bool bUp, FVector& OutFeet) const
+bool UHorizonTownSubsystem::FindStairs(const FVector& InFeet, bool bUp, FVector& OutFeet) const
 {
+	const hz::Town* Town = GetTown();
 	if (!Town) { return false; }
+	const FVector Origin = GetTownOrigin(Here), Feet = InFeet - Origin;
 	const int32 Floor = FMath::RoundToInt32(Feet.Z / FloorHeight);
 	bool bFound = false;
 	for (const hz::Place& Pl : Town->places())
@@ -158,7 +236,7 @@ bool UHorizonTownSubsystem::FindStairs(const FVector& Feet, bool bUp, FVector& O
 			const bool bFromBelow = S.lowerFloor == Floor, bFromAbove = S.lowerFloor + 1 == Floor;
 			if (!(bFromBelow || bFromAbove) || FVector2D::Distance(FVector2D(Feet.X, Feet.Y), FVector2D(S.x * 100.0, S.y * 100.0)) > 160.0) { continue; }
 			if (bFound && bFromBelow != bUp) { continue; }
-			OutFeet = FVector(S.x * 100.0, S.y * 100.0, (bFromBelow ? S.lowerFloor + 1 : S.lowerFloor) * static_cast<double>(FloorHeight));
+			OutFeet = Origin + FVector(S.x * 100.0, S.y * 100.0, (bFromBelow ? S.lowerFloor + 1 : S.lowerFloor) * static_cast<double>(FloorHeight));
 			bFound = true;
 		}
 	}
@@ -167,6 +245,7 @@ bool UHorizonTownSubsystem::FindStairs(const FVector& Feet, bool bUp, FVector& O
 
 void UHorizonTownSubsystem::Ignite(const FVector& Near)
 {
+	hz::Town* Town = Local();
 	if (!Town) { return; }
 	hz::Id Best = hz::None;
 	double Nearest = TNumericLimits<double>::Max();
@@ -174,26 +253,28 @@ void UHorizonTownSubsystem::Ignite(const FVector& Near)
 	{
 		if (Pl.outdoor || !Pl.built) { continue; }
 		const FVector2D Middle((Pl.tx + Pl.tw / 2.0) * hz::kTile * 100.0, (Pl.ty + Pl.th / 2.0) * hz::kTile * 100.0);
-		const double Away = FVector2D::DistSquared(Middle, FVector2D(Near));
+		const double Away = FVector2D::DistSquared(Middle, FVector2D(ToLocal(Near)));
 		if (Away < Nearest) { Nearest = Away; Best = Pl.id; }
 	}
 	if (Best != hz::None) { Town->igniteBuilding(Best); }
 }
 
-void UHorizonTownSubsystem::SkipDays(int32 Days) { if (Town && Days > 0) { Town->advance(Days * hz::kDay); SettleGround(); } }
+void UHorizonTownSubsystem::SkipDays(int32 Days) { if (Region && Days > 0) { Region->advance(Days * hz::kDay); SettleGround(); } }
 void UHorizonTownSubsystem::SkipToHour(float Hour)
 {
-	if (!Town) { return; }
-	const int32 Minutes = hz::minutesUntil(static_cast<int>(Town->now() % hz::kDay), FMath::RoundToInt32(Hour * 60.f) % hz::kDay);
-	Town->advance(Minutes);
+	if (!Region) { return; }
+	Region->sync();
+	const int32 Minutes = hz::minutesUntil(static_cast<int>(Region->now() % hz::kDay), FMath::RoundToInt32(Hour * 60.f) % hz::kDay);
+	Region->advance(Minutes);
 	WeatherGround(static_cast<float>(Minutes) / 60.f);
 }
 
-int32 UHorizonTownSubsystem::GetResidentCount() const { return Town ? static_cast<int32>(Town->people().size()) : 0; }
+int32 UHorizonTownSubsystem::GetResidentCount() const { const hz::Town* Town = GetTown(); return Town ? static_cast<int32>(Town->people().size()) : 0; }
 
 FHorizonResident UHorizonTownSubsystem::GetResident(int32 Id) const
 {
 	FHorizonResident Out;
+	const hz::Town* Town = GetTown();
 	if (!Town || !IsPerson(*Town, Id)) { return Out; }
 	const hz::Person& P = Town->people()[static_cast<size_t>(Id)];
 	const hz::PersonView V = Town->view(Id, static_cast<double>(Town->now()) + Fraction);
@@ -205,39 +286,60 @@ FHorizonResident UHorizonTownSubsystem::GetResident(int32 Id) const
 	Out.Reason = ToF(Town->reasonText(P));
 	Out.Personality = ToF(Town->personality(P));
 	Out.Mood = P.mood;
-	Out.Location = ToUnreal(V);
+	Out.Location = GetTownOrigin(Here) + ToUnreal(V);
 	Out.bWalking = V.walking;
 	Out.bAsleep = !V.walking && P.act.kind == hz::Act::Sleep;
 	return Out;
 }
 
-void UHorizonTownSubsystem::GetResidentLocations(TArray<int32>& OutIds, TArray<FVector>& OutLocations) const
+void UHorizonTownSubsystem::GetResidentLocations(TArray<int32>& OutIds, TArray<FVector>& OutLocations, int32 Index) const
 {
 	OutIds.Reset();
 	OutLocations.Reset();
+	const hz::Town* Town = GetTown(Index);
 	if (!Town) { return; }
+	const FVector Origin = GetTownOrigin(Index < 0 ? Here : Index);
 	const double T = static_cast<double>(Town->now()) + Fraction;
 	for (const hz::Person& P : Town->people())
 	{
 		if (!P.alive || !P.inTown || P.player) { continue; }
 		OutIds.Add(P.id);
-		OutLocations.Add(ToUnreal(Town->view(P.id, T)));
+		OutLocations.Add(Origin + ToUnreal(Town->view(P.id, T)));
 	}
 }
 
 FString UHorizonTownSubsystem::Talk(int32 Id, EHorizonTopic Topic, int32 About)
 {
-	return Town && IsPerson(*Town, Id) ? ToF(Town->talk(Id, static_cast<hz::Topic>(Topic), About)) : FString();
+	hz::Town* Town = Local();
+	if (!Town || Region->playerTown() != Here || Region->playerOutside() || !IsPerson(*Town, Id)) { return FString(); }
+	const FString Said = ToF(Town->talk(Id, static_cast<hz::Topic>(Topic), About));
+	Region->sync();  // everywhere else has to live through the same minutes
+	return Said;
+}
+
+FString UHorizonTownSubsystem::GetThreat() const { return Region ? ToF(Region->facingText()) : FString(); }
+
+FString UHorizonTownSubsystem::FaceThreat(EHorizonStance Stance)
+{
+	if (!Region || Region->facingText().empty()) { return FString(); }
+	const FString Told = ToF(Region->face(static_cast<hz::Stance>(Stance)).text);
+	Region->sync();
+	return Told;
 }
 
 FString UHorizonTownSubsystem::DoDeed(EHorizonDeed Deed, int32 Target, int32 About, int32 Coins)
 {
-	return Town ? ToF(Town->deed(static_cast<hz::Deed>(Deed), Target, About, Coins).text) : FString();
+	hz::Town* Town = Local();
+	if (!Town || Region->playerTown() != Here || Region->playerOutside()) { return FString(); }
+	const FString Told = ToF(Town->deed(static_cast<hz::Deed>(Deed), Target, About, Coins).text);
+	Region->sync();
+	return Told;
 }
 
 TArray<FString> UHorizonTownSubsystem::GetChronicle(int32 Max) const
 {
 	TArray<FString> Out;
+	const hz::Town* Town = GetTown();
 	if (!Town) { return Out; }
 	const std::vector<hz::Event>& Events = Town->events();
 	for (size_t I = Events.size(); I-- > 0 && Out.Num() < Max;)
@@ -250,18 +352,20 @@ TArray<FString> UHorizonTownSubsystem::GetChronicle(int32 Max) const
 void UHorizonTownSubsystem::SaveTown(TArray<uint8>& OutBytes) const
 {
 	OutBytes.Reset();
-	if (!Town) { return; }
-	const std::vector<uint8_t> Bytes = Town->save();
+	if (!Region) { return; }
+	const std::vector<uint8_t> Bytes = Region->save();
 	OutBytes.Append(Bytes.data(), static_cast<int32>(Bytes.size()));
 }
 
 bool UHorizonTownSubsystem::LoadTown(const TArray<uint8>& Bytes)
 {
-	TUniquePtr<hz::Town> Loaded = MakeUnique<hz::Town>();
+	TUniquePtr<hz::Region> Loaded = MakeUnique<hz::Region>();
 	if (!Loaded->load(std::vector<uint8_t>(Bytes.GetData(), Bytes.GetData() + Bytes.Num()))) { return false; }
-	Town = MoveTemp(Loaded);
+	Region = MoveTemp(Loaded);
+	LayOut();
+	Here = Region->playerTown() >= 0 ? Region->playerTown() : Home;
 	PlayerPlace = -1;
-	if (!FMath::IsNearlyEqual(Town->walkMetresPerMinute(), WalkPace())) { Town->setWalkMetresPerMinute(WalkPace()); }  // the day length may have changed since
+	if (!FMath::IsNearlyEqual(Local()->walkMetresPerMinute(), WalkPace())) { Region->setWalkMetresPerMinute(WalkPace()); }  // the day length may have changed since
 	Fraction = 0.0;
 	SettleGround();
 	return true;
@@ -282,12 +386,12 @@ float UHorizonTownSubsystem::WalkPace() const
 void UHorizonTownSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	if (!Town) { return; }
+	if (!Region) { return; }
 	Fraction += static_cast<double>(DeltaTime) * FMath::Max(0.f, MinutesPerSecond);
 	const int32 Whole = FMath::Min(FMath::FloorToInt32(Fraction), 240);  // never let one frame run away
 	if (Whole > 0)
 	{
-		Town->advance(Whole);
+		Region->advance(Whole);
 		Fraction = FMath::Frac(Fraction);
 		WeatherGround(static_cast<float>(Whole) / 60.f);
 	}

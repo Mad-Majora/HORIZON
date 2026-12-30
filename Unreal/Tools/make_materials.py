@@ -2,6 +2,7 @@
 
 M_Paint   everything solid: a colour with grain, which rain darkens and snow covers
 M_Cloth   the same, seen from both sides
+M_Land    the same, with a colour for each corner of the ground and snow that never melts
 M_Flame   a tongue of fire
 M_Smoke   a puff of smoke
 M_Drop    falling rain and snow, slightly see-through
@@ -44,9 +45,9 @@ float2 w = Pos.xy / 100;
 d.xy += Ripple * float2(cos(w.x * 2.1 + w.y * 0.9 + Tim * 1.3) + 0.6 * cos(w.x * 5.3 - w.y * 2.2 + Tim * 2.1), cos(w.y * 2.4 - w.x * 0.7 + Tim * 1.1) + 0.6 * cos(w.y * 4.9 + w.x * 1.7 + Tim * 2.4));
 return normalize(Nrm - (d - Nrm * dot(d, Nrm)));
 """
-# The town lies flat at height zero, so height above it says how far up a tree a point is.
+# Trees and grass stand on their own origins, so height above those says how far up a point is.
 SWAY = """
-float up = max(Pos.z + 15, 0) / 1000, phase = dot(Pos.xy, float2(0.0021, 0.0017));
+float up = max(Pos.z - Foot.z, 0) / 1000, phase = dot(Foot.xy, float2(0.0021, 0.0017)) + dot(Pos.xy - Foot.xy, float2(0.0021, 0.0017));
 float s = 0.6 + 0.4 * sin(Tim * 1.7 + phase) + 0.15 * sin(Tim * 4.3 + phase * 3.1);
 return float3(Wnd.xy * (Sway * up * up * s), 0);
 """
@@ -75,7 +76,7 @@ tools = unreal.AssetToolsHelpers.get_asset_tools()
 FLOAT1, FLOAT3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
 
 
-def make(name, two_sided=False, see_through=False):
+def make(name, two_sided=False, see_through=False, land=False):
     path = "/Game/Horizon/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         unreal.EditorAssetLibrary.delete_asset(path)
@@ -106,7 +107,15 @@ def make(name, two_sided=False, see_through=False):
         "Tim": node(unreal.MaterialExpressionTime), "Tint": vector("Color", 0.5, 0.5, 0.5), "Wnd": vector("Wind", 0, 0, 0),
         "Grain": scalar("Grain", 0.0), "Rough": scalar("Rough", 0.85), "Wet": scalar("Wet", 0.0), "Snow": scalar("Snow", 0.0),
         "Ripple": scalar("Ripple", 0.0), "Sway": scalar("Sway", 0.0),
+        "Foot": node(unreal.MaterialExpressionTransformPosition, transform_source_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_INSTANCE,
+                     transform_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD),
     }
+    assert lib.connect_material_expressions(node(unreal.MaterialExpressionConstant3Vector, constant=unreal.LinearColor(0, 0, 0, 0)), "", source["Foot"], "")
+    outputs = {}
+    if land:
+        # The corners' colours are stored as square roots, to keep dark ones smooth.
+        source["Corner"] = node(unreal.MaterialExpressionVertexColor)
+        source["White"], outputs["White"] = source["Corner"], "A"
 
     def write(code, gives, target, *names):
         inputs = []
@@ -119,17 +128,22 @@ def make(name, two_sided=False, see_through=False):
         e.set_editor_property("output_type", gives)
         e.set_editor_property("code", code)
         for n in names:
-            assert lib.connect_material_expressions(source[n], "", e, n), "%s: could not connect %s" % (name, n)
+            assert lib.connect_material_expressions(source[n], outputs.get(n, ""), e, n), "%s: could not connect %s" % (name, n)
         assert lib.connect_material_property(e, "", target), "%s: could not connect %s" % (name, target)
 
     P = unreal.MaterialProperty
-    write(COLOUR, FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Tint", "Grain", "Wet", "Snow")
-    write(ROUGH, FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "Wet", "Snow")
+    if land:
+        write(COLOUR.replace("Tint", "Corner * Corner").replace("Snow)", "max(Snow, White))"), FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Corner", "White", "Grain", "Wet", "Snow")
+        write(ROUGH.replace("Snow)", "max(Snow, White))"), FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "White", "Wet", "Snow")
+    else:
+        write(COLOUR, FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Tint", "Grain", "Wet", "Snow")
+        write(ROUGH, FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "Wet", "Snow")
     if see_through:
         assert lib.connect_material_property(scalar("Opacity", 0.3), "", P.MP_OPACITY)
     else:
         write(NORMAL, FLOAT3, P.MP_NORMAL, "Pos", "Nrm", "Tim", "Grain", "Ripple", "Wet")
-        write(SWAY, FLOAT3, P.MP_WORLD_POSITION_OFFSET, "Pos", "Tim", "Wnd", "Sway")
+        if not land:
+            write(SWAY, FLOAT3, P.MP_WORLD_POSITION_OFFSET, "Pos", "Foot", "Tim", "Wnd", "Sway")
     lib.recompile_material(m)
     assert unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False), "could not save " + path
     unreal.log("Made " + path)
@@ -185,5 +199,6 @@ make_card("M_Flame", FLAME, True, (1.0, 0.2, 0.025), 3.0)
 make_card("M_Smoke", SMOKE, False, (0.05, 0.045, 0.04), 0.45)
 make("M_Paint")
 make("M_Cloth", two_sided=True)
+make("M_Land", land=True)
 make("M_Drop", see_through=True)
 unreal.log("MATERIALS DONE")

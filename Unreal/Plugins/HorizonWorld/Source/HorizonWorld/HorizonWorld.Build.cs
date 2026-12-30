@@ -15,6 +15,6 @@ public class HorizonWorld : ModuleRules
 		PublicIncludePaths.Add(Path.Combine(Simulation, "include"));
 		PrivateIncludePaths.Add(Path.Combine(Simulation, "src"));
 
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "ProceduralMeshComponent" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "ProceduralMeshComponent", "MeshDescription", "StaticMeshDescription", "PhysicsCore" });
 	}
 }
