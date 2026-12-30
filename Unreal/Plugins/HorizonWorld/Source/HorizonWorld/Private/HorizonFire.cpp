@@ -4,6 +4,7 @@
 #include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "HorizonTownSubsystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
@@ -20,12 +21,12 @@ AHorizonFire::AHorizonFire()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Card(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	auto Make = [this](const TCHAR* Name)
 	{
 		UInstancedStaticMeshComponent* C = CreateDefaultSubobject<UInstancedStaticMeshComponent>(Name);
 		C->SetupAttachment(RootComponent);
-		C->SetStaticMesh(Sphere.Object);
+		C->SetStaticMesh(Card.Object);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetCastShadow(false);
 		C->SetMobility(EComponentMobility::Movable);
@@ -46,7 +47,7 @@ void AHorizonFire::BeginPlay()
 		M->SetVectorParameterValue(TEXT("Color"), Color);
 		To->SetMaterial(0, M);
 	};
-	Coat(Flames, TEXT("/Game/Horizon/M_Flame.M_Flame"), FLinearColor(1.f, 0.32f, 0.05f));
+	Coat(Flames, TEXT("/Game/Horizon/M_Flame.M_Flame"), FLinearColor(1.f, 0.2f, 0.025f));
 	Coat(Smoke, TEXT("/Game/Horizon/M_Smoke.M_Smoke"), FLinearColor(0.05f, 0.045f, 0.04f));
 	for (int32 I = 0; I < LightCount; ++I)
 	{
@@ -80,6 +81,18 @@ void AHorizonFire::Tick(float DeltaTime)
 	const FVector Wind = Sim->GetWind();
 	FlameShapes.Reset();
 	SmokeShapes.Reset();
+	FVector Eye = GetActorLocation();
+	if (const APlayerController* Player = GetWorld()->GetFirstPlayerController())
+	{
+		FRotator Unused;
+		Player->GetPlayerViewPoint(Eye, Unused);
+	}
+	// An upright card at this spot, turned to the viewer. Sizes are in metres.
+	auto Card = [&Eye](const FVector& At, double Wide, double Tall)
+	{
+		const FVector Towards = FVector(Eye.X - At.X, Eye.Y - At.Y, 0).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+		return FTransform(FRotationMatrix::MakeFromZX(Towards, FVector(-Towards.Y, Towards.X, 0)).ToQuat(), At, FVector(Wide, Tall, 1.0));
+	};
 	int32 Burning = 0;
 	for (const hz::Place& Pl : Town->places())
 	{
@@ -101,7 +114,7 @@ void AHorizonFire::Tick(float DeltaTime)
 		FRandomStream Dice(Pl.id * 7907 + 13), SparkDice(Pl.id * 6101 + 29), SmokeDice(Pl.id * 4703 + 41);
 		FVector2D Seats[8];
 		for (FVector2D& Seat : Seats) { Seat = FVector2D(Dice.FRand(), Dice.FRand()); }
-		const int32 Tongues = 110 + FMath::RoundToInt32(190 * Strength);
+		const int32 Tongues = 26 + FMath::RoundToInt32(50 * Strength);
 		for (int32 I = 0; I < Tongues; ++I)
 		{
 			const double Life = FMath::Frac(Time * Dice.FRandRange(0.7f, 1.3f) + Dice.FRand());
@@ -124,9 +137,9 @@ void AHorizonFire::Tick(float DeltaTime)
 				const double Slope = (1.0 - FMath::Abs((bRidgeX ? V : U) * 2.0 - 1.0)) * FMath::Min(Size.X, Size.Y) * 0.35;
 				At = FVector(Plan.Min.X + U * Size.X, Plan.Min.Y + V * Size.Y, Eaves + Slope + 40.0);
 			}
-			At += FVector(Wind.X * 0.25, Wind.Y * 0.25, 190.0 * Big) * Life;
+			At += FVector(Wind.X * 0.25, Wind.Y * 0.25, 60.0 * Big) * Life;
 			const double Swell = FMath::Sin(FMath::Sqrt(Life) * UE_DOUBLE_PI) * Big;
-			FlameShapes.Add(FTransform(FQuat::FindBetweenVectors(FVector::UpVector, FVector(Wind.X * 0.3, Wind.Y * 0.3, 300)), At, FVector(0.75 * Swell, 0.75 * Swell, 1.9 * Swell)));
+			FlameShapes.Add(Card(At + FVector(0, 0, 150.0 * Swell - 40.0), 2.6 * Swell, 3.8 * Swell));
 		}
 		for (int32 I = 0; I < 30; ++I)
 		{
@@ -134,21 +147,21 @@ void AHorizonFire::Tick(float DeltaTime)
 			const double Life = FMath::Frac(Time * SparkDice.FRandRange(0.2f, 0.45f) + SparkDice.FRand());
 			const FVector From(Plan.Min.X + SparkDice.FRand() * Size.X, Plan.Min.Y + SparkDice.FRand() * Size.Y, Eaves + 100.0);
 			const double Wander = FMath::Sin(Time * 3.0 + I) * 40.0;
-			FlameShapes.Add(FTransform(FQuat::Identity, From + FVector(Wind.X, Wind.Y, 0) * (Life * 2.2) + FVector(Wander, -Wander, 900.0 * Life), FVector(0.09 * (1.0 - Life))));
+			FlameShapes.Add(Card(From + FVector(Wind.X, Wind.Y, 0) * (Life * 2.2) + FVector(Wander, -Wander, 900.0 * Life), 0.1 * (1.0 - Life), 0.16 * (1.0 - Life)));
 		}
 		const int32 Puffs = 34 + FMath::RoundToInt32(40 * Strength);
 		for (int32 I = 0; I < Puffs; ++I)
 		{
 			const double Life = FMath::Frac(Time * 0.11 + SmokeDice.FRand());
 			const FVector From(Plan.Min.X + SmokeDice.FRand() * Size.X, Plan.Min.Y + SmokeDice.FRand() * Size.Y, Eaves + 150.0);
-			const double Wide = (2.0 + 6.0 * Life) * FMath::Min(1.0, 5.0 * (1.0 - Life)) * (0.5 + 0.5 * Strength);
-			SmokeShapes.Add(FTransform(FRotator(SmokeDice.FRandRange(0.f, 360.f), Time * 8.0, 0), From + FVector(Wind.X, Wind.Y, 0) * (Life * 5.0) + FVector(0, 0, 1900.0 * Life), FVector(Wide, Wide, Wide * 0.8)));
+			const double Wide = (2.5 + 7.0 * Life) * FMath::Min(1.0, 5.0 * (1.0 - Life)) * (0.5 + 0.5 * Strength);
+			SmokeShapes.Add(Card(From + FVector(Wind.X, Wind.Y, 0) * (Life * 5.0) + FVector(0, 0, 1900.0 * Life), Wide, Wide));
 		}
 		if (Burning < Lights.Num())
 		{
 			const float Flicker = 1.f + 0.3f * FMath::PerlinNoise1D(static_cast<float>(Time) * 6.f + Pl.id * 3.1f);
 			Lights[Burning]->SetVisibility(true);
-			Lights[Burning]->SetWorldLocation(FVector(Plan.GetCenter(), Eaves + FMath::Min(Size.X, Size.Y) * 0.35 + 200.0));
+			Lights[Burning]->SetWorldLocation(FVector(Plan.GetCenter(), Eaves + FMath::Min(Size.X, Size.Y) * 0.35 + 450.0));
 			Lights[Burning]->SetIntensity((8000.f + 60000.f * Pl.fire) * Flicker);
 		}
 		++Burning;
