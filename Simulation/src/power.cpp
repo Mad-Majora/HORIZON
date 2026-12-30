@@ -493,7 +493,7 @@ void Region::setPlayerFaction() { for (auto& t : towns_) if (t->player_ >= 0) { 
 DeedResult Region::askToJoin(Id member) {
   sync(); Powers& w = *powers_; if (player_ < 0) return {false, ""};
   Town& c = at(player_); DeedResult near = c.approach(member); if (!near.ok) return near;
-  sync(); const Person& p = c.P(member); if (p.act.kind == Act::Sleep) return {false, p.given + " is asleep."};
+  sync(); const Person& p = c.P(member); if (c.asleep(p)) return {false, p.given + " is asleep."};
   const int f = p.faction; if (f < 0) return {false, p.given + " looks puzzled. \"Join what?\""};
   if (w.mine == f) return {false, "\"You're already one of us,\" says " + p.given + "."};
   if (w.mine >= 0) return {false, "\"You're sworn to " + w.list[ix(w.mine)].name + ". Come back when you aren't,\" says " + p.given + "."};
@@ -501,7 +501,7 @@ DeedResult Region::askToJoin(Id member) {
   float bar = q.kind == PowerKind::House ? 16.0f : q.kind == PowerKind::Outlaw ? 18.0f : q.kind == PowerKind::Guild ? 10.0f : 4.0f; if (q.kind == PowerKind::House && me.house == q.house) bar = -20;
   if (q.kind == PowerKind::Outlaw && like < 6) return {false, "\"I don't know what you mean,\" says " + p.given + ", and watches you until you leave."};
   if (like < bar) { c.advance(2); sync(); return {false, w.regard[ix(f)] < -15 ? "\"After what you've done to us? No,\" says " + p.given + "." : "\"We don't know you well enough,\" says " + p.given + ". \"Talk to our people. Be useful to them. Then ask again.\""}; }
-  w.mine = static_cast<int16_t>(f); w.rank = Sworn; w.favour = 0; w.task = {}; setPlayerFaction(); const std::string n = p.given; { Intrigue g(*this); if (q.kind != PowerKind::Outlaw) g.event(player_, Ev::Joined, c.player_, None, c.P(member).act.place, 0, 1, f); for (int o = 0; o < g.powers(); ++o) if (o != f) g.regard(o, w.stance(f, o) * 0.12f); g.note(f, player_, -1, "you swore to " + q.name, 2, q.kind != PowerKind::Outlaw); }
+  w.mine = static_cast<int16_t>(f); w.rank = Sworn; w.favour = 0; w.task = {}; setPlayerFaction(); const std::string n = p.given; { Intrigue g(*this); if (q.kind != PowerKind::Outlaw) g.event(player_, Ev::Joined, c.player_, None, c.P(c.player_).act.place, 0, 1, f); for (int o = 0; o < g.powers(); ++o) if (o != f) g.regard(o, w.stance(f, o) * 0.12f); g.note(f, player_, -1, "you swore to " + q.name, 2, q.kind != PowerKind::Outlaw); }
   c.advance(2); sync();
   return {true, q.kind == PowerKind::House && me.house == q.house ? "\"Blood is blood,\" says " + n + ". You are sworn to " + q.name + "." : n + " takes your hand and doesn't let go straight away. \"Then you're one of us.\" You are sworn to " + q.name + "."};
 }
@@ -515,7 +515,7 @@ DeedResult Region::leavePower() {
 DeedResult Region::askTask(Id member) {
   sync(); Powers& w = *powers_; if (player_ < 0 || w.mine < 0) return {false, "You answer to nobody."};
   Town& c = at(player_); DeedResult near = c.approach(member); if (!near.ok) return near;
-  sync(); const Person& p = c.P(member); if (p.act.kind == Act::Sleep) return {false, p.given + " is asleep."};
+  sync(); const Person& p = c.P(member); if (c.asleep(p)) return {false, p.given + " is asleep."};
   if (p.faction != w.mine) return {false, p.given + " is not one of yours."};
   if (w.task.kind != TaskKind::None) return {false, "\"Finish what you've got first,\" says " + p.given + ". \"" + taskText() + "\""};
   if (w.rank == Leader) return {false, "\"You tell us,\" says " + p.given + "."};

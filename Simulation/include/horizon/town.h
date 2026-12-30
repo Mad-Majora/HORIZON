@@ -93,6 +93,11 @@ class Town {
   Id player() const { return player_; }
   DeedResult approach(Id target);                      // walk over; time passes
   DeedResult goTo(Id place);
+  // For a game that moves the player itself. Puts them in a place at once: no time passes and nobody is disturbed.
+  // From then on whoever they speak to is taken to be right in front of them, even somebody walking past, so
+  // approach() takes no time. Saved, and carried along to the next town. placePlayer(None) goes back to walking.
+  bool placePlayer(Id place);
+  bool playerIsPlaced() const { return placed_; }
   DeedResult deed(Deed d, Id target, Id about = None, int amount = 0);
   int storiesKnown(const Person& p) const;
   std::vector<int32_t> ancestors(const Person& p) const;  // nearest first; -1 for those who are people on record here
@@ -137,6 +142,7 @@ class Town {
   void bedtime(const Person& p, int& bed, int& up) const;
   float computeMood(const Person& p) const;
   bool present(const Person& p, Id place) const { return p.alive && p.inTown && p.act.place == place && p.arriveT <= now_; }
+  bool asleep(const Person& p) const { return p.act.kind == Act::Sleep && p.arriveT <= now_; }  // and not still on the way to bed
   bool awakeHere(const Person& p, Id place) const { return present(p, place) && p.act.kind != Act::Sleep; }
   Id findPlace(PlaceKind k, Id near) const;
   // social.cpp
@@ -243,6 +249,7 @@ class Town {
   std::string name_;
   uint64_t seed_ = 0;
   bool aging_ = true, inRegion_ = false;
+  bool placed_ = false;                     // the game says where the player stands, not goTo()
   float pace_ = 75;                         // metres walked in a minute
   SiteKind kind_ = SiteKind::Town; Living living_ = Living::Market;
   int16_t index_ = 0; float scale_ = 1;  // size against a town of 330

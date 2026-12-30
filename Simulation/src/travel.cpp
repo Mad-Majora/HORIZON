@@ -69,7 +69,7 @@ DeedResult Region::walkTo(int to) {
   hb.coin = ha.coin; ha.coin = 0; for (int g = 0; g < kGoods; ++g) { hb.pantry[g] = ha.pantry[g]; ha.pantry[g] = 0; }
   const Person& was = a.P(a.player_); for (int i = 0; i < kBizKinds; ++i) you.skill[i] = was.skill[i];
   you.inTown = true; you.away = false; you.act = {}; you.act.place = b.findPlace(PlaceKind::Gate, None); b.L(you.act.place).occupants.push_back(id); you.from = None; you.departT = you.arriveT = b.now_; you.endT = INT64_MAX; you.settledT = b.now_;
-  player_ = to;
+  player_ = to; b.placed_ = a.placed_;
   if (firstTime) b.happen(Ev::Arrived, id, None, you.act.place, 0, 1);
   return {true, "You walked " + std::to_string(mins / 60) + (mins / 60 == 1 ? " hour" : " hours") + (mins % 60 >= 10 ? " and " + std::to_string(mins % 60 / 10 * 10) + " minutes" : "") + " to " + b.name_ + "."};
 }
