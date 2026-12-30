@@ -101,7 +101,9 @@ bool FHorizonCountryTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("Settlements left behind are taken down (%d standing)"), Land->GetTowns().Num()), Land->GetTowns().Num() < Sim->GetTownCount() - 1);
 
 			// Landmarks stand all about, and near ones can be touched.
-			TestTrue(FString::Printf(TEXT("Landmarks are in sight (%d)"), Land->GetSightCount()), Land->GetSightCount() > 10);
+			int32 Near = 0;
+			for (const hz::Country::Landmark& L : Sim->GetCountry()->landmarks) { if (FVector::Dist2D(FVector(L.x, L.y, 0) * 100.0, Feet()) < 150000.0) { ++Near; } }
+			TestTrue(FString::Printf(TEXT("Every landmark nearby is standing (%d of at least %d)"), Land->GetSightCount(), Near), Land->GetSightCount() >= FMath::Max(1, Near));
 			for (const hz::Country::Landmark& L : Sim->GetCountry()->landmarks)
 			{
 				if (L.kind != static_cast<int>(hz::LandmarkKind::Tomb) && L.kind != static_cast<int>(hz::LandmarkKind::Beacon)) { continue; }  // solid in the middle
