@@ -77,7 +77,7 @@ void Town::bedtime(const Person& p, int& bed, int& up) const {
     int s = p.shiftStart, e = p.shiftEnd;
     if (s >= hm(20)) { up = hm(15) + p.id % 40; bed = up - 460; return; }  // night watch
     if (e >= hm(22)) up = hm(8, 30) + p.id % 30;
-    else up = std::min(up, s - 70);
+    else up = std::min(up, s - 70 - (p.household >= 0 && houseOf(p).home >= 0 ? extra(houseOf(p).home, B(p.business).place) : 0));
   }
   bed = up - need; if (bed < 0) bed += kDay;
 }
@@ -112,10 +112,11 @@ void Town::decide(Person& p) {
   Choice best;
   auto add = [&](Act k, Why w, Id place, int dur, float score, Id who = None, Good g = Good::Bread, int item = 0) {
     if (place < 0) return;
-    score += rng_.range(-4, 4) - static_cast<float>(travelMinutes(p.act.place, place)) * 0.5f;
+    score += rng_.range(-4, 4) - static_cast<float>(reach(p.act.place, place)) * 0.5f - static_cast<float>(extra(p.act.place, place)) * 0.1f;
     if (score > best.score) { best.score = score; best.minutes = dur; best.act = Activity{k, w, place, who, g, item}; }
   };
 
+  auto sooner = [&](int dur, Id place) { const int e = place < 0 ? 0 : extra(p.act.place, place); return e > 0 ? std::max(15, dur - e) : dur; };  // a slow walk comes out of the time spent there
   // --- no choice at all
   if (p.jailUntilDay > day && findPlace(PlaceKind::Watch, None) >= 0) { begin(p, {Act::Jail, Why::Sentence, findPlace(PlaceKind::Watch, None), None, Good::Bread, 0}, 600); return; }
 
@@ -127,12 +128,12 @@ void Town::decide(Person& p) {
   if (fires_ > 0 && a >= 14 && p.illness < 0.4f) {
     for (const Place& pl : places_) {
       if (pl.fire <= 0) continue;
-      float near = 26.0f - static_cast<float>(travelMinutes(p.act.place, pl.id)) * 4;
+      float near = 26.0f - static_cast<float>(reach(p.act.place, pl.id)) * 4;
       add(Act::FightFire, Why::Alarm, pl.id, 20, 80 + near + p.trait[Courage] * 26 + p.trait[Kindness] * 10 + (pl.id == home ? 60.0f : 0.0f) - static_cast<float>(pl.occupants.size()) * 0.9f);
     }
   }
   // --- body
-  if (night) add(Act::Sleep, Why::Night, shelter, std::min(untilUp, 700), 86 + (60 - p.rest) * 0.5f);
+  if (night) add(Act::Sleep, Why::Night, shelter, sooner(std::min(untilUp, 700), shelter), 86 + (60 - p.rest) * 0.5f);
   else if (p.rest < 18) add(Act::Sleep, Why::Exhausted, shelter, 120, 92 - p.rest);
   if (p.illness > 0.35f || p.injury > 0.5f) {
     Why w = p.illness > 0.35f ? Why::Ill : Why::Injured;
@@ -158,7 +159,7 @@ void Town::decide(Person& p) {
   }
   // --- gatherings
   for (const Gathering& g : gatherings_) {
-    if (now_ < g.start - 40 || now_ > g.end - 15 || p.illness > 0.35f || a < 6) continue;
+    if (now_ < g.start - 40 - extra(p.act.place, g.place) || now_ > g.end - 15 - extra(p.act.place, g.place) || p.illness > 0.35f || a < 6) continue;
     float s = 0; Why w = Why::Festival;
     if (g.kind == GatherKind::Festival) s = 74 + p.trait[Sociability] * 14;
     else if (g.kind == GatherKind::Meeting) { w = Why::Meeting; s = p.faction == g.power && !p.visitor ? (p.id == g.a ? 95.0f : 76.0f) : 0; }
@@ -169,7 +170,7 @@ void Town::decide(Person& p) {
       for (Id who : {g.a, g.b}) if (who >= 0 && who != p.id) { const Rel* r = findRel(p.id, who); if (r) tie = std::max(tie, r->affection + (related(p, P(who)) ? 40.0f : 0.0f)); }
       s = self ? 200 : tie > 22 ? 78 + tie * 0.3f : 0;
     }
-    if (s > 0) add(Act::Attend, w, g.place, static_cast<int>(std::max<Minute>(15, g.end - now_ - 5)), s, g.a);
+    if (s > 0) add(Act::Attend, w, g.place, sooner(static_cast<int>(std::max<Minute>(15, g.end - now_ - 5)), g.place), s, g.a);
   }
   // --- business in someone else's town
   if (p.visitor && !night) {
@@ -179,15 +180,15 @@ void Town::decide(Person& p) {
   }
   // --- duty
   bool working = false;
-  if (a >= 6 && a < 14 && date.weekday != kRestDay && inWindow(m, hm(8, 15), hm(13, 45))) {
+  if (a >= 6 && a < 14 && date.weekday != kRestDay && m < hm(13, 45)) {
     Id sc = p.visitor ? None : findPlace(PlaceKind::School, p.act.place);
-    if (sc >= 0) add(Act::School, Why::Lessons, sc, std::min(100, hm(14) - m), 76 + p.trait[Diligence] * 8);
+    if (sc >= 0 && m >= hm(8, 15) - extra(p.act.place, sc)) add(Act::School, Why::Lessons, sc, sooner(std::min(100, hm(14) - m), sc), 76 + p.trait[Diligence] * 8);
   }
   if (p.business >= 0) {
     const Business& b = B(p.business);
     bool nightJob = b.kind == BizKind::Tavern || b.kind == BizKind::Watch || b.kind == BizKind::Temple;
     bool off = date.weekday == kRestDay && !nightJob;
-    if (!off && b.open && L(b.place).usable() && inWindow(m, p.shiftStart - 12, p.shiftEnd - 5)) {
+    if (!off && b.open && L(b.place).usable() && inWindow(m, p.shiftStart - 12 - extra(p.act.place, b.place), p.shiftEnd - 5)) {
       working = true;
       int left = minutesUntil(m, p.shiftEnd % kDay);
       Id where = b.workplace >= 0 && !(wet && weather_.rain > 0.75f) ? b.workplace : b.place;
@@ -199,7 +200,7 @@ void Town::decide(Person& p) {
       bool newborn = false;
       for (Id c : p.children) if (P(c).alive && day - P(c).birthDay < 40 && p.female) newborn = true;
       if (newborn) s -= 40;
-      add(Act::Work, Why::Shift, where, std::min({left, where == b.place ? 110 : 90, m < hm(12) && m > hm(5) ? hm(12, 5) - m + 5 : 999}), s);
+      add(Act::Work, Why::Shift, where, sooner(std::min({left, where == b.place ? 110 : 90, m < hm(12) && m > hm(5) ? hm(12, 5) - m + 5 : 999}), where), s);
     }
   }
   // --- household

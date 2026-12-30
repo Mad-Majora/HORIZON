@@ -114,7 +114,7 @@ Id Town::findPlace(PlaceKind k, Id near) const {
   for (Id i : byKind_[static_cast<size_t>(k)]) {
     const Place& pl = L(i);
     if ((!pl.outdoor && !pl.usable())) continue;
-    int d = near >= 0 ? travelMinutes(near, pl.id) : 0;
+    int d = near >= 0 ? reach(near, pl.id) : 0;
     if (d < bestD) { bestD = d; best = pl.id; }
   }
   return best;
@@ -255,7 +255,7 @@ void Town::seedRelationships() {
     int gap = std::abs(a.birthDay - b.birthDay) / kDaysPerYear;
     float know = 0.05f;
     if (a.business >= 0 && a.business == b.business) know = 1; else if (gap < 6) know = 0.16f;
-    if (travelMinutes(houseOf(a).home, houseOf(b).home) <= 1) know += 0.4f;
+    if (reach(houseOf(a).home, houseOf(b).home) <= 1) know += 0.4f;
     if (!r.chance(know)) continue;
     float c = compat(a, b) * 55 + r.bell() * 20;
     bond(a.id, b.id, c, c * 0.7f, r.range(20, 80)); bond(b.id, a.id, c, c * 0.7f, r.range(20, 80));
@@ -277,7 +277,7 @@ Id Town::addPlayer(const std::string& given, const std::string& family) {
 }
 
 Town::Town(const TownConfig& cfg) {
-  seed_ = cfg.seed; aging_ = cfg.aging; kind_ = cfg.kind; living_ = cfg.living; index_ = static_cast<int16_t>(cfg.index); inRegion_ = cfg.inRegion; past_ = cfg.past;
+  seed_ = cfg.seed; aging_ = cfg.aging; kind_ = cfg.kind; living_ = cfg.living; index_ = static_cast<int16_t>(cfg.index); inRegion_ = cfg.inRegion; past_ = cfg.past; pace_ = clampf(cfg.walkMetresPerMinute, 4, 200);
   scale_ = clampf(static_cast<float>(cfg.population) / 330.0f, 0.25f, 4); if (!inRegion_) scale_ = 1; rng_ = Rng(cfg.seed);
   now_ = static_cast<Minute>(cfg.startYear) * kDaysPerYear * kDay + 20 * static_cast<Minute>(kDay);
   Rng nr(cfg.seed ^ 0x4e414d45ULL);

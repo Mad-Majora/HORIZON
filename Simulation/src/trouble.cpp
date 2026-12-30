@@ -64,14 +64,14 @@ void Town::ignite(Id place, Id culprit) {
   Id saved = None;
   for (Person& p : people_) {
     if (!p.alive || !p.inTown || p.player) continue;
-    int d = p.act.place >= 0 ? travelMinutes(p.act.place, place) : 99;
+    int d = p.act.place >= 0 ? reach(p.act.place, place) : 99;
     bool asleep = p.act.kind == Act::Sleep && p.arriveT <= now_;
     if (p.act.place == place && asleep && saved < 0 && rng_.chance(0.35f)) { saved = p.id; p.injury = clampf(p.injury + rng_.range(0.1f, 0.5f), 0, 1); }
     if (d <= (asleep ? 2 : 7)) { learn(p, e, culprit >= 0 && p.act.place == place ? culprit : None, None, 0, 0.9f); interrupt(p, 1 + d / 2 + rng_.below(4)); }
   }
   if (saved >= 0) {
     Id hero = None; float bs = 0.0f;
-    for (const Person& p : people_) { if (!p.alive || !p.inTown || p.id == saved || p.player || ageOn(p, today()) < 16 || travelMinutes(p.act.place, place) > 3) continue; const Rel* r = findRel(p.id, saved); float s = p.trait[Courage] + (r ? r->affection / 90 : 0) + rng_.range(0, 0.5f); if (s > bs) { bs = s; hero = p.id; } }
+    for (const Person& p : people_) { if (!p.alive || !p.inTown || p.id == saved || p.player || ageOn(p, today()) < 16 || reach(p.act.place, place) > 3) continue; const Rel* r = findRel(p.id, saved); float s = p.trait[Courage] + (r ? r->affection / 90 : 0) + rng_.range(0, 0.5f); if (s > bs) { bs = s; hero = p.id; } }
     if (hero >= 0) { int32_t r = happen(Ev::Rescue, hero, saved, place, 0, 3); noteLife(hero, r); noteLife(saved, r); witness(r, place); }
   }
 }

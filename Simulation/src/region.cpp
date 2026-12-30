@@ -195,7 +195,7 @@ Region::Region(const RegionConfig& cfg) {
   history_ = std::make_unique<History>(); history_->make(cfg.seed, map_, sites_, roads_, name_, cfg.startYear);
   std::vector<std::string> names; for (const Site& s : sites_) names.push_back(s.name);
   for (size_t i = 0; i < sites_.size(); ++i) {
-    TownConfig c; c.seed = mix64(cfg.seed * 1000003u + i); c.startYear = cfg.startYear; c.aging = cfg.aging; c.kind = sites_[i].kind; c.living = sites_[i].living; c.name = sites_[i].name; c.index = static_cast<int>(i); c.inRegion = true; c.past = history_.get();
+    TownConfig c; c.seed = mix64(cfg.seed * 1000003u + i); c.startYear = cfg.startYear; c.aging = cfg.aging; c.walkMetresPerMinute = cfg.walkMetresPerMinute; c.kind = sites_[i].kind; c.living = sites_[i].living; c.name = sites_[i].name; c.index = static_cast<int>(i); c.inRegion = true; c.past = history_.get();
     c.population = c.kind == SiteKind::City ? 900 : c.kind == SiteKind::Town ? 300 : 90; c.population += land.between(-c.population / 12, c.population / 12);
     towns_.push_back(std::make_unique<Town>(c)); towns_.back()->siteNames_ = names;
   }
