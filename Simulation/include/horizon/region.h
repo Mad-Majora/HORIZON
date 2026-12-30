@@ -46,7 +46,7 @@ struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villa
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
-  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave;
+  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Surveyor;
  public:
   explicit Region(const RegionConfig& cfg);
   Region() = default;
@@ -74,6 +74,7 @@ class Region {
   const Depths& depths() const { return *depths_; }
   const Magic& magic() const { return *magic_; }
   const Life& life() const { return *life_; }
+  const std::vector<Landmark>& landmarks() const { return sights_->list; }  // fixed when the region is made, apart from `seen`
   Vec2 where(const Venture& v, double t) const;
   Vec2 where(const Band& b, double t) const;            // in cells
   Vec2 where(const Hunt& h, double t) const;
@@ -152,6 +153,13 @@ class Region {
   DeedResult nameHeir(int32_t soul);
   DeedResult handOver(int32_t soul);                    // while still living, once they are old enough
 
+  // What stands on the skyline. landmark.cpp
+  std::vector<int32_t> inSight(Vec2 cell) const;        // landmarks near enough to be seen on a clear day, nearest first; hills in the way are up to whoever draws them
+  std::string landmarkText(int id) const;               // what it looks like, and more once the player has been
+  std::string landmarkPast(int id) const;               // who made it, when, and why
+  int landmarkMinutes(int id) const;                    // on foot from the player's town
+  DeedResult visitLandmark(int id, Id with = None);     // there and back, alone or with somebody from this town
+
   // --- outside forces
   void closeRoad(int road, int days);
 
@@ -203,6 +211,9 @@ class Region {
   void mortality();
   std::string passOn(int32_t soul, bool dies);
   bool lifeSound() const;
+  // landmark.cpp
+  void raiseLandmarks(uint64_t seed);
+  bool sightsSound() const;
   // power.cpp
   void raisePowers();
   void intrigue();
@@ -260,6 +271,7 @@ class Region {
   std::unique_ptr<Depths> depths_;
   std::unique_ptr<Magic> magic_;
   std::unique_ptr<Life> life_;
+  std::unique_ptr<Sights> sights_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
   bool outside_ = false; Vec2 cell_{};                  // out in the country, when the game says so

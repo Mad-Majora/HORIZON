@@ -299,6 +299,7 @@ DeedResult Region::enter(int mark, int helpers, int torches) {
   Household& mine = c.houseOf(c.P(self)); mine.coin -= fee + wax; for (Id i : party) c.houseOf(c.P(i)).coin += 25; bool paid = false; for (Business& b : c.businesses_) if (!paid && b.kind == BizKind::Store) { b.coin += wax; paid = true; }
   { Person& p = c.P(self); std::vector<Id>& o = c.L(p.act.place).occupants; o.erase(std::remove(o.begin(), o.end(), self), o.end()); p.inTown = false; p.away = true; p.act.place = c.findPlace(PlaceKind::Gate, None); }
   for (Id i : party) depart(player_, i, Why::Delve);
+  sights_->list[ix(mark)].seen = 1;
   w.party = party; w.inside = static_cast<int16_t>(mark); w.at = w.was = 0; w.light = torches * 60; w.haunt = w.band = -1; w.since = now_ + mins; w.rested = false; w.slain.clear();
   advance(mins); Delving g(*this); g.see(0); ++g.here().visits; return {true, "You walk " + std::to_string(std::max(1, static_cast<int>(static_cast<float>(mins) / 19 + 0.5f))) + " km, and there it is."};
 }

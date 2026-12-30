@@ -174,7 +174,8 @@ EMSCRIPTEN_KEEPALIVE const char* hz_region() {
   Arr sites, roads; for (const Site& s : R->sites()) sites.add("[" + q(s.name) + "," + n(int(s.kind)) + "," + n(int(s.living)) + "," + n(s.x) + "," + n(s.y) + "]");
   for (const Road& r : R->roads()) { Arr c; for (int32_t x : r.cells) c.add(n(int(x))); roads.add("[" + n(int(r.a)) + "," + n(int(r.b)) + "," + n(r.km) + "," + c.end() + "]"); }
   const History& past = R->history(); Arr marks, ways; for (const Mark& k : past.marks) marks.add("[" + n(int(k.kind)) + "," + q(k.name) + "," + n(int(k.x)) + "," + n(int(k.y)) + "," + n(int(k.event)) + "]"); for (const std::string& w : past.roads) ways.add(q(w));
-  return done(Obj().raw("marks", marks.end()).raw("ways", ways.end()).str("name", R->name()).num("n", m.n).raw("land", "\"" + land + "\"").raw("high", q(high)).raw("flow", q(flow)).raw("sites", sites.end()).raw("roads", roads.end()).end());
+  Arr sights; for (const Landmark& m : R->landmarks()) if (m.id >= static_cast<int>(past.marks.size())) sights.add("[" + n(int(m.kind)) + "," + q(m.name) + "," + n(int(m.x)) + "," + n(int(m.y)) + "," + n(int(m.town)) + "," + n(int(m.reach)) + "," + n(m.ruined ? 1 : 0) + "," + n(int(m.look)) + "]");
+  return done(Obj().raw("sights", sights.end()).raw("marks", marks.end()).raw("ways", ways.end()).str("name", R->name()).num("n", m.n).raw("land", "\"" + land + "\"").raw("high", q(high)).raw("flow", q(flow)).raw("sites", sites.end()).raw("roads", roads.end()).end());
 }
 EMSCRIPTEN_KEEPALIVE const char* hz_country() {  // what changes from hour to hour
   Arr ruler; for (int16_t f : R->powers().ruler) ruler.add(n(int(f)));
@@ -311,6 +312,19 @@ EMSCRIPTEN_KEEPALIVE const char* hz_wilds() {
   for (const Band& b : w.bands) if (b.legend >= 0 || monstrous(b.kind)) named.add("[" + n(int(b.id)) + "," + q(nameBand(b)) + "," + q(R->beastPlace(b.id, R->playerTown())) + "," + n(int(b.kills)) + "," + n(int(b.kind)) + "]");
   for (float d : w.dread) dread.add(n(d)); for (const Hunt& h : w.hunts) parties.add("[" + n(int(h.id)) + "," + n(int(h.town)) + "," + n(static_cast<int>(h.party.size())) + "," + n(h.paid ? 1 : 0) + "]");
   return done(Obj().raw("kinds", kinds.end()).raw("price", price.end()).raw("named", named.end()).raw("dread", dread.end()).raw("parties", parties.end()).num("craft", w.craft).num("killed", int(w.killed)).num("taken", int(w.taken)).num("eaten", int(w.eaten)).end());
+}
+// ---------- what stands on the skyline
+EMSCRIPTEN_KEEPALIVE const char* hz_sight(int i) {
+  if (i < 0 || i >= static_cast<int>(R->landmarks().size())) return done("null"); const Landmark& m = R->landmarks()[static_cast<size_t>(i)]; Arr with; int asked = 0;
+  if (R->playerTown() >= 0) { const Town& t = home(); for (const Person& p : t.people()) { if (!p.alive || !p.inTown || p.visitor || p.player || t.age(p) < 12 || asked > 7) continue; const Rel* r = t.findRel(p.id, t.player()); if (r && r->affection >= 14) { with.add("[" + n(p.id) + "," + q(t.fullName(p.id)) + "]"); ++asked; } } }
+  return done(Obj().num("id", i).str("name", m.name).str("what", landmarkKindName(m.kind)).num("kind", int(m.kind)).num("ruined", m.ruined ? 1 : 0).num("look", int(m.look)).num("town", int(m.town)).num("event", int(m.event)).num("seen", int(m.seen)).str("text", R->landmarkText(i)).str("past", R->landmarkPast(i)).num("mins", R->landmarkMinutes(i)).raw("with", with.end()).end());
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_visit(int i, int with) { return done(result(R->visitLandmark(i, with))); }
+EMSCRIPTEN_KEEPALIVE const char* hz_worth(int site) {  // what can be seen from a settlement: its own first, then the nearest
+  if (site < 0 || site >= R->size()) return done("[]"); const Site& s = R->sites()[static_cast<size_t>(site)]; Arr a; int k = 0; std::vector<int32_t> l = R->inSight({static_cast<float>(s.x) + 0.5f, static_cast<float>(s.y) + 0.5f});
+  std::stable_partition(l.begin(), l.end(), [&](int32_t i) { return R->landmarks()[static_cast<size_t>(i)].town == site; });
+  for (int32_t i : l) if (k++ < 6) { const Landmark& m = R->landmarks()[static_cast<size_t>(i)]; const float dx = static_cast<float>(m.x - s.x), dy = static_cast<float>(m.y - s.y); a.add("[" + n(int(i)) + "," + q(m.name) + "," + q(landmarkKindName(m.kind)) + "," + n(std::sqrt(dx * dx + dy * dy) * kCellKm) + "," + n(int(m.seen)) + "," + n(m.town == site ? 1 : 0) + "]"); }
+  return done(a.end());
 }
 // ---------- the old places
 static std::string relicRow(int id, const Relic& r) { return "[" + n(id) + "," + q(R->relicName(id)) + "," + n(int(r.kind)) + "," + n(r.read ? 1 : 0) + "," + n(r.worth) + "," + n(int(r.house)) + "," + q(r.house >= 0 ? R->history().houses[static_cast<size_t>(r.house)].name : "") + "," + q(R->relicText(id)) + "]"; }
