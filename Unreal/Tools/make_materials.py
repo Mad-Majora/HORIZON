@@ -2,6 +2,8 @@
 
 M_Paint   everything solid: a colour with grain, which rain darkens and snow covers
 M_Cloth   the same, seen from both sides
+M_Flame   a tongue of fire
+M_Smoke   a puff of smoke
 M_Drop    falling rain and snow, slightly see-through
 """
 import unreal
@@ -47,6 +49,25 @@ SWAY = """
 float up = max(Pos.z + 15, 0) / 1000, phase = dot(Pos.xy, float2(0.0021, 0.0017));
 float s = 0.6 + 0.4 * sin(Tim * 1.7 + phase) + 0.15 * sin(Tim * 4.3 + phase * 3.1);
 return float3(Wnd.xy * (Sway * up * up * s), 0);
+"""
+
+# Fire and smoke are drawn on upright cards that face the viewer. Moving noise eats into a simple shape on each card.
+CARD = NOISE + """
+float rising = dot(float2(ddx(Uv.y), ddy(Uv.y)), float2(ddx(Pos.z), ddy(Pos.z)));
+float across = Uv.x * 2 - 1, up = rising > 0 ? Uv.y : 1 - Uv.y;
+"""
+FLAME = CARD + """
+float lick = z.f(float3(Pos.xy / 42, (Pos.z - 300 * Tim) / 75));
+float curl = z.n(float3(Pos.xy / 90, (Pos.z - 190 * Tim) / 120)) - 0.5;
+float edge = abs(across + curl * up * 1.3) / (0.2 + 0.75 * sqrt(saturate(1 - up)));
+float body = 1 - edge - up * 0.75 + (lick - 0.42) * 2.1 * (0.25 + up);
+float shape = smoothstep(0.0, 0.45, body) * smoothstep(0.0, 0.12, up) * smoothstep(1.0, 0.8, up) * smoothstep(1.0, 0.75, abs(across));
+return lerp(Tint, float3(1.0, 0.62, 0.2), smoothstep(0.35, 1.0, body)) * shape * Strength;
+"""
+SMOKE = CARD + """
+float rim = length(float2(across, up * 2 - 1));
+float churn = z.f(float3(Pos.xy / 130, (Pos.z - 110 * Tim) / 130));
+return smoothstep(1.0, 0.2, rim + (churn - 0.45) * 1.1) * smoothstep(1.0, 0.8, rim) * Strength;
 """
 
 lib = unreal.MaterialEditingLibrary
@@ -114,6 +135,54 @@ def make(name, two_sided=False, see_through=False):
     unreal.log("Made " + path)
 
 
+def make_card(name, code, glows, colour, strength):
+    path = "/Game/Horizon/" + name
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        unreal.EditorAssetLibrary.delete_asset(path)
+    m = tools.create_asset(name, "/Game/Horizon", unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE if glows else unreal.BlendMode.BLEND_TRANSLUCENT)
+    if glows:
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+
+    def node(kind, y, **values):
+        e = lib.create_material_expression(m, kind, -900, y)
+        for key, value in values.items():
+            e.set_editor_property(key, value)
+        return e
+
+    tint = node(unreal.MaterialExpressionVectorParameter, 480, parameter_name="Color", default_value=unreal.LinearColor(*colour, 1))
+    source = {
+        "Pos": node(unreal.MaterialExpressionWorldPosition, 0), "Uv": node(unreal.MaterialExpressionTextureCoordinate, 120),
+        "Tim": node(unreal.MaterialExpressionTime, 240), "Strength": node(unreal.MaterialExpressionScalarParameter, 360, parameter_name="Strength", default_value=strength),
+    }
+    if glows:
+        source["Tint"] = tint
+    shape = lib.create_material_expression(m, unreal.MaterialExpressionCustom, -400, 200)
+    inputs = []
+    for n in source:
+        i = unreal.CustomInput()
+        i.set_editor_property("input_name", n)
+        inputs.append(i)
+    shape.set_editor_property("inputs", inputs)
+    shape.set_editor_property("output_type", FLOAT3 if glows else FLOAT1)
+    shape.set_editor_property("code", code)
+    for n, e in source.items():
+        assert lib.connect_material_expressions(e, "", shape, n), "%s: could not connect %s" % (name, n)
+    P = unreal.MaterialProperty
+    if glows:
+        assert lib.connect_material_property(shape, "", P.MP_EMISSIVE_COLOR)
+    else:
+        assert lib.connect_material_property(tint, "", P.MP_BASE_COLOR)
+        assert lib.connect_material_property(shape, "", P.MP_OPACITY)
+    lib.recompile_material(m)
+    assert unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False), "could not save " + path
+    unreal.log("Made " + path)
+
+
+make_card("M_Flame", FLAME, True, (1.0, 0.2, 0.025), 3.0)
+make_card("M_Smoke", SMOKE, False, (0.05, 0.045, 0.04), 0.45)
 make("M_Paint")
 make("M_Cloth", two_sided=True)
 make("M_Drop", see_through=True)

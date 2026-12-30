@@ -94,6 +94,8 @@ public:
 	int32 FindResident(const FVector& Eye, const FVector& Direction, float Range) const;
 	/** Where the stairs within reach of these feet lead. With a choice of both, bUp decides. */
 	bool FindStairs(const FVector& Feet, bool bUp, FVector& OutFeet) const;
+	/** Sets the building nearest this spot on fire. The town decides how it spreads and who fights it. */
+	UFUNCTION(BlueprintCallable, Category = "Horizon") void Ignite(const FVector& Near);
 	UFUNCTION(BlueprintCallable, Category = "Horizon") void SkipDays(int32 Days);
 
 	/** Runs the town forward to the next time the clock shows this hour, 0 to 24. */
