@@ -5,6 +5,7 @@
 #include "horizon/history.h"
 #include "horizon/power.h"
 #include "horizon/types.h"
+#include "horizon/wild.h"
 #include <unordered_map>
 
 namespace hz {
@@ -18,7 +19,7 @@ struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = 412
 
 struct PersonView { Vec2 pos; int8_t floor; bool walking, indoors; };  // metres
 
-enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power };  // for Past, `about` counts how many old stories they have already told
+enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds };  // for Past, `about` counts how many old stories they have already told
 enum class Deed : uint8_t { Chat, Compliment, Joke, Insult, Gift, Flirt, HelpWork, Threaten, Fight, Rumour, Steal, AskWork, Apologise };
 
 struct DeedResult { bool ok = false; std::string text; };
@@ -34,7 +35,7 @@ class Region;
 constexpr Id kOutsider = -3;  // describe() for the ears of someone from elsewhere
 
 class Town {
-  friend class Region; friend struct Intrigue;
+  friend class Region; friend struct Intrigue; friend struct Wildlife;
  public:
   explicit Town(const TownConfig& cfg);
   Town() = default;  // empty; only useful as a target for load()
@@ -205,6 +206,10 @@ class Town {
   std::string powerTalk(const Person& p, bool trusted) const;
   bool secretive(const Person& p) const { return powers_ && p.faction >= 0 && powers_->list[static_cast<size_t>(p.faction)].kind == PowerKind::Outlaw; }
 
+  // wild.cpp
+  std::string beastText(int code, bool sure) const;     // "the wolves", "a bear", "Old Ragged"
+  std::string wildTalk(const Person& p) const;
+
   // people from elsewhere
   Id localOf(int32_t soul) const;                      // this settlement's record of a person, or None
   bool resident(const Person& p) const { return p.alive && p.inTown && !p.visitor && !p.player; }
@@ -225,6 +230,8 @@ class Town {
 
   const History* past_ = nullptr;         // belongs to the region; null in a town on its own
   const Powers* powers_ = nullptr;        // likewise
+  const Wilds* wilds_ = nullptr;          // likewise
+  Vec2 homeCell_;                         // where the settlement stands in the region
   std::vector<float> view_;               // the town's opinion of each power; it moves as people see and hear things
   std::string name_;
   uint64_t seed_ = 0;

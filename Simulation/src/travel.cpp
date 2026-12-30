@@ -52,6 +52,12 @@ void Region::renamePlayer(const std::string& given, const std::string& family) {
 
 DeedResult Region::travel(int to) {
   sync();
+  if (wilds_->facing >= 0) return {false, facingText()};
+  if (player_ >= 0 && to >= 0 && to < size() && to != player_ && minutesBetween(player_, to) >= 0 && waylaid(to)) return {false, facingText()};
+  return walkTo(to);
+}
+
+DeedResult Region::walkTo(int to) {
   if (player_ < 0 || to < 0 || to >= size() || to == player_) return {false, "You are already here."};
   const int mins = minutesBetween(player_, to); if (mins < 0) return {false, "There is no open road to " + sites_[static_cast<size_t>(to)].name + "."};
   Town& a = at(player_); Person& me = a.P(a.player_);
@@ -101,7 +107,7 @@ void Region::arrive(Journey& j) {
   for (Id i : j.party) {
     const Id id = mirror(j.from, i, j.to, 2); const Person& s = home.P(i); Person& v = w.P(id); j.there.push_back(id);
     v.family = s.family; v.house = s.house; v.faction = s.faction; v.rank = s.rank; v.birthDay = s.birthDay; v.inTown = v.visitor = true; v.away = false; v.errand = j.errand; v.host = host; v.lodging = room; v.livesIn = j.from; v.partner = None; v.bond = Bond::None;
-    v.food = std::max(45.0f, s.food); v.rest = 65; v.social = s.social; v.joy = s.joy; v.faith = s.faith; v.mood = s.mood; v.health = s.health; v.illness = 0; v.injury = 0; v.jailUntilDay = 0;
+    v.food = std::max(45.0f, s.food); v.rest = 65; v.social = s.social; v.joy = s.joy; v.faith = s.faith; v.mood = s.mood; v.health = s.health; v.illness = 0; v.injury = s.injury; v.jailUntilDay = 0;
     for (int k = 0; k < kBizKinds; ++k) v.skill[k] = s.skill[k];
     Household& hh = home.houseOf(s); const float purse = home.age(s) < 14 ? 0 : std::min(j.errand == Errand::Trade ? 20.0f : 60.0f, hh.coin * 0.3f); hh.coin -= purse;
     if (v.household < 0) { const Id g = w.newHousehold(None, 0); w.households_.back().guest = true; for (float& q : w.households_.back().pantry) q = 0; v.household = g; }
@@ -116,6 +122,7 @@ void Region::arrive(Journey& j) {
   }
   if (home.feverUntil_ > home.today() && w.feverUntil_ < w.today() - 200 && rng_.chance(0.10f)) w.startFever();  // sickness travels too
   if (j.robbed >= 0) { robbedOnRoad(j.robbed, j.to, j.there[0]); j.robbed = -1; }
+  if (j.met >= 0) toldOfBeasts(j, j.to, j.there);
   if (!j.cargo.empty()) sell(j.to, j.from, j.cargo);
   j.stage = Stage::There;
   const Minute day = now_ - now_ % kDay;
@@ -165,6 +172,7 @@ void Region::comeHome(Journey& j) {
       if (close) w.learn(p, ev.id, None, None, 0, 0.9f);
     }
   }
+  if (j.met >= 0) toldOfBeasts(j, j.from, j.party);
   if (j.robbed >= 0 && at(j.from).P(j.party[0]).alive) robbedOnRoad(j.robbed, j.from, j.party[0]);
   if (!j.cargo.empty()) sell(j.from, j.from, j.cargo);
   j.stage = Stage::Done;
@@ -182,7 +190,8 @@ bool Region::tell(int src, const Memory& m, Tale& out, bool everything) const {
   out.kind = e->kind; out.power = e->power; out.t = e->t; out.amount = e->amount; out.blamed = soul(m.blamed); out.day = m.day; out.strength = m.strength; out.feeling = m.feeling; out.retellings = m.retellings; out.firsthand = m.firsthand;
   out.soulA = im.moral < -0.1f || e->kind == Ev::Rumour ? out.blamed : soul(e->a); out.soulB = soul(e->b);  // the teller only knows who they think it was
   if (e->origin >= 0 || !e->tale.empty()) out.text = e->tale;
-  else { out.text = w.describe(*e, m.blamed, everything ? None : kOutsider); if (out.text.find(w.name_) == std::string::npos) out.text += ", over in " + w.name_; }
+  else { const bool known = m.blamed < 0 && e->kind >= Ev::Mauled && e->kind <= Ev::Slain;  // nobody hides having faced a beast
+    out.text = w.describe(*e, known ? e->a : m.blamed, everything ? None : kOutsider); if (out.text.find(w.name_) == std::string::npos) out.text += ", over in " + w.name_; }
   return true;
 }
 
@@ -240,6 +249,7 @@ void Region::visits() {
     Tie t = ties_[i]; if (rng_.chance(0.5f)) std::swap(t.a, t.b);
     if (!rng_.chance(1.0f / 40)) continue;
     const int from = homeOf(t.a), to = homeOf(t.b); if (from == to) continue;
+    if (rng_.chance(wilds_->dread[static_cast<size_t>(from)] * 0.007f)) continue;  // not with those things on the road
     Town& w = at(from); const Id a = w.localOf(t.a), b = at(to).localOf(t.b); if (a < 0 || b < 0) continue;
     if (!canGo(from, w.P(a)) || w.age(w.P(a)) < 18) continue;
     const Person& h = at(to).P(b);
@@ -268,7 +278,7 @@ void Region::marketDay() {
     for (const Person& p : w.people()) {
       if (go.size() >= 12 || !canGo(i, p) || w.age(p) < 18 || w.age(p) > 65) continue;
       const Household& h = w.houseOf(p); const float need = (h.clothesWear > 60 || h.toolWear > 60) && h.coin > 80 ? 0.06f : 0;
-      if (rng_.chance(0.02f + need + 0.02f * p.trait[Openness])) go.push_back(p.id);
+      if (rng_.chance((0.02f + need + 0.02f * p.trait[Openness]) * (1 - wilds_->dread[static_cast<size_t>(i)] * 0.007f))) go.push_back(p.id);
     }
     for (Id p : go) send(Errand::Market, i, to, {p}, 0, {});
   }

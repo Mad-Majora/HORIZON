@@ -19,5 +19,5 @@ int main(int c, char** v) {
   for (int k = 0; k < 10; ++k) for (int j = 0; j < (k == 5 ? 3 : 1); ++j) printf("[%s] %s\n", tn[k], t.talk(who, static_cast<Topic>(k), k == 7 && !p.rels.empty() ? p.rels[0].other : None).c_str());
   int foes = 0, friends = 0, wrong = 0, thefts = 0, un = 0; for (auto& q : t.people()) if (q.alive && q.inTown) { for (auto& r : q.rels) { foes += r.affection < -30; friends += r.affection > 45; } for (auto& m : q.memories) { auto* e = t.findEvent(m.event); if (e && e->kind == Ev::Theft) { ++thefts; un += m.blamed < 0; wrong += m.blamed >= 0 && m.blamed != e->a; } } }
   printf("town: friends %d foes %d | theft memories %d, culprit unknown %d, wrong person blamed %d\n", friends, foes, thefts, un, wrong);
-  int cnt[60] = {}; for (auto& e : t.events()) ++cnt[(int)e.kind]; for (int i = 0; i < (int)Ev::Count; ++i) printf("%d:%d ", i, cnt[i]); printf("\n");
+  int cnt[(int)Ev::Count] = {}; for (auto& e : t.events()) ++cnt[(int)e.kind]; for (int i = 0; i < (int)Ev::Count; ++i) printf("%d:%d ", i, cnt[i]); printf("\n");
 }

@@ -28,6 +28,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 `Powers` (`horizon/power.h`) are the great houses, guilds, temple orders and outlaws who hold territory, scheme, tax and fight. Their members are ordinary people in the towns. The player can join, serve, betray or lead one. `hzpower [seed] [days]` prints a region's politics.
 
+`Wilds` (`horizon/wild.h`) are the herds, packs and monsters between the settlements. They graze, hunt, breed and starve, raid farms and waylay travellers. Towns put a price on the worst of them, and the player can hunt. `hzwild [seed] [days]` prints what lived, and what it did.
+
 The same seed always gives the same world, on every compiler and in the browser. Keep it that way: take all randomness from the town's own `Rng`, never draw from it twice inside one call or expression (compilers differ on the order), and add any new state to `serialize()` in `save.cpp`.
 
 ## Build the browser viewer

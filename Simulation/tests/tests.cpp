@@ -155,6 +155,9 @@ static void wholeRegion(const Region& r) {
   for (auto& [s, n] : stands) { CHECK(n <= 1, "someone is in %d places", n); if (s != kPlayerSoul) CHECK(lives[s] == 1, "a visitor from nowhere"); }
   for (auto& [s, n] : lives) CHECK(n == 1, "someone lives in %d places", n);
   std::set<int32_t> gone; for (const Journey& j : r.journeys()) { CHECK(j.stage != Stage::Done); for (const Lot& l : j.cargo) CHECK(std::isfinite(l.qty) && l.qty >= 0); for (Id p : j.party) { const Person& q = r.town(j.from).people()[(size_t)p]; CHECK(q.away); CHECK(gone.insert(q.soul).second, "on two journeys at once"); } }
+  auto out = [&](int t, Id p) { const Person& q = r.town(t).people()[(size_t)p]; if (!q.alive) return; CHECK(q.away); CHECK(gone.insert(q.soul).second, "hunting and travelling at once"); };
+  for (const Hunt& h : r.wilds().hunts) for (Id p : h.party) out(h.town, p);
+  for (const Lost& l : r.wilds().lost) out(l.town, l.who);
   int away = 0; for (int i = 0; i < r.size(); ++i) for (const Person& p : r.town(i).people()) away += p.alive && p.away && !p.player; CHECK(away == (int)gone.size(), "%d away, %zu travelling", away, gone.size());
 }
 static Region region(uint64_t seed) { RegionConfig c; c.seed = seed; return Region(c); }
@@ -266,7 +269,7 @@ static void power() {
       if (d == 115) mid = r.save();
     }
     CHECK(plots.size() >= 9, "only %zu kinds of plot", plots.size()); CHECK(most <= 14); for (const Power& p : w.list) purse += p.coin;
-    // Savings already grow without any powers (about double over this time), so only what powers hold is judged here.
+    // A new region grows richer for its first year and then levels off, powers or no powers, so what powers hold is judged against it.
     CHECK(purse < coins() * 0.05, "powers hold %.0f", purse); CHECK(coins() < before * 2.4 && coins() > before * 0.4, "%.0f from %.0f", coins(), before);
     std::set<int> rulers; for (int16_t f : w.ruler) if (f >= 0) rulers.insert(f); CHECK(rulers.size() >= 2, "one power has everything");
     for (const Deedlog& l : w.log) CHECK(l.text.size() > 8 && l.text.find("nobody ") == std::string::npos && l.text.find("  ") == std::string::npos, "%s", l.text.c_str());
@@ -296,8 +299,18 @@ static void career() {
     r.sync(); if (w.task.kind == TaskKind::None) ++doneTasks; else r.advance(180);
   }
   CHECK(w.rank == RightHand, "rank %d after %d tasks", (int)w.rank, doneTasks); CHECK(!r.order({Plot::Feast, 0, -1}).ok);
+  // Nobody follows a stranger: win the members over before asking them to.
+  if (r.playerTown() != 0) r.travel(0);
+  auto friends = [&]() { int n = 0; const Town& c = r.town(0); for (const Person& p : c.people()) if (p.alive && !p.player && p.faction == f) for (const Rel& k : p.rels) n += k.other == c.player() && k.affection > 8; return n; };
+  const int before = friends();
+  for (int d = 0; d < 12; ++d) {
+    const int hour = (int)(r.now() % kDay) / 60; r.advance(((33 - hour) % 24) * 60 + 60);
+    for (Id i = 0; i < (Id)r.town(0).people().size(); ++i) { const Person& p = r.town(0).people()[(size_t)i]; if (p.alive && p.inTown && !p.visitor && !p.player && p.faction == f && p.act.kind != Act::Sleep) { r.at(0).deed(Deed::Compliment, i); r.at(0).talk(i, Topic::Family); } }
+    r.sync();
+  }
+  CHECK(friends() > before + 4, "%d friends, then %d", before, friends()); CHECK(w.rank == RightHand);
   std::vector<uint8_t> save = r.save(); bool led = false, sold = false, caught = false;
-  for (int k = 0; k < 12 && !led; ++k) { Region q; CHECK(q.load(save)); q.advance(k * 60); q.challenge(); led = q.powers().rank == Leader; if (!led) { CHECK(q.powers().mine < 0 || q.powers().rank == RightHand); continue; }
+  for (int k = 0; k < 12 && !led; ++k) { Region q; CHECK(q.load(save)); q.advance(k * kDay); q.challenge(); led = q.powers().rank == Leader; if (!led) { CHECK(q.powers().mine < 0 || q.powers().rank == RightHand); continue; }
     const Powers& v = q.powers(); CHECK(v.list[(size_t)f].lead == kPlayerSoul); const float had = v.list[(size_t)f].coin; int given = 0;
     for (int p = 1; p < kPlots; ++p) for (int foe : {-1, 0, 3}) { const Order o{(Plot)p, 0, foe}; const std::string no = q.chance(o); const DeedResult d = q.order(o); CHECK(no.empty() || !d.ok); CHECK(!d.text.empty()); given += d.ok; }
     CHECK(given >= 1 && given <= 3, "%d orders", given); CHECK(v.list[(size_t)f].coin <= had); q.advance(10 * kDay); CHECK(v.rank == Leader || v.mine < 0); Region z; CHECK(z.load(q.save())); CHECK(z.hash() == q.hash()); q.leavePower(); CHECK(q.powers().mine < 0 && q.powers().list[(size_t)f].lead != kPlayerSoul); q.advance(8 * kDay); }
@@ -313,6 +326,48 @@ static void doorways() {
     CHECK(doors > 300 && bad == 0, "%d of %d doors blocked", bad, doors); CHECK(pieces > doors, "%d pieces", pieces); }
 }
 
+// Animals live, eat and breed without dying out or overrunning the place, and what they do to people leaves traces.
+static void wilds() {
+  std::set<int> seen; int peopleKilled = 0;
+  for (uint64_t seed : {5, 7}) {
+    Region r = region(seed); const Wilds& w = r.wilds(); std::vector<uint8_t> mid; int days = 200;
+    auto count = [&](Beast k) { int c = 0; for (const Band& b : w.bands) if (b.kind == k) c += b.count; return c; };
+    CHECK(count(Beast::Deer) > 300 && count(Beast::Wolf) > 20);
+    for (int d = 0; d < days; ++d) {
+      r.advance(kDay); if (d == 90) mid = r.save(); if (d % 5) continue;
+      for (const Band& b : w.bands) { CHECK(b.count > 0 && b.count < 80, "%d %s", b.count, beastName(b.kind, true)); CHECK(b.fed >= 0 && b.fed <= 100); const Land l = r.map().at((int)b.x, (int)b.y); if (b.kind != Beast::Gryphon && b.kind != Beast::Wyrm) CHECK(l != Land::Sea, "%s in the sea", beastName(b.kind, true)); }
+      for (const Hunt& h : w.hunts) for (Id i : h.party) { const Person& p = r.town(h.town).people()[(size_t)i]; CHECK(p.away && !p.inTown && r.town(h.town).age(p) >= 18, "a hunter who never left"); }
+      for (int i = 0; i < r.size(); ++i) for (const Person& p : r.town(i).people()) if (p.away && p.alive) { bool out = false; for (const Journey& j : r.journeys()) if (j.from == i) for (Id q : j.party) out |= q == p.id; for (const Hunt& h : w.hunts) if (h.town == i) for (Id q : h.party) out |= q == p.id; for (const Lost& l : w.lost) out |= l.town == i && l.who == p.id; CHECK(out, "%s is nowhere", r.town(i).fullName(p.id).c_str()); }
+    }
+    for (int i = 0; i < r.size(); ++i) for (const Event& e : r.town(i).events()) if (e.kind >= Ev::Mauled && e.kind <= Ev::Slain) { seen.insert((int)e.kind); const std::string s = r.town(i).describe(e); CHECK(s.size() > 12 && s.find("omeone") == std::string::npos && s.find("  ") == std::string::npos, "%s", s.c_str()); }
+    peopleKilled += w.killed; CHECK(w.killed < 14, "%d people killed", w.killed); CHECK(count(Beast::Deer) > 90 && count(Beast::Deer) < 2500, "%d deer", count(Beast::Deer)); CHECK(count(Beast::Wolf) > 8 && count(Beast::Wolf) < 150); CHECK(count(Beast::Hare) > 50); CHECK(w.eaten > 100 && w.taken > 50);
+    Region q; CHECK(q.load(mid)); q.advance((days - 91) * kDay); CHECK(q.hash() == r.hash(), "a loaded region went its own way");
+    std::set<std::string> said; for (const Person& p : r.town(0).people()) if (p.alive && p.inTown && p.id < 260) { const std::string s = r.town(0).say(p.id, Topic::Wilds); CHECK(s.size() > 5 && s.find("  ") == std::string::npos, "%s", s.c_str()); said.insert(s); } CHECK(said.size() > 7, "%zu answers", said.size());
+  }
+  CHECK(seen.size() >= 5, "%zu kinds of trouble", seen.size());
+}
+
+// The player goes hunting, gets better at it, gets hurt, is paid for it, and meets things on the road.
+static void hunter() {
+  Region r = region(7); r.addPlayer(0, "Ryn", "Ashford"); const Wilds& w = r.wilds(); r.advance(8 * 60); int won = 0, lost = 0, met = 0, through = 0, turned = 0; std::set<int> ways;
+  CHECK(!r.hunt(-5, Way::Stalk, 0).ok); CHECK(r.facingText().empty()); CHECK(!r.face(Stance::Run).ok); const float craft = w.craft;
+  auto me = [&]() -> const Person& { const Town& t = r.town(r.playerTown()); return t.people()[(size_t)t.player()]; };
+  for (int k = 0; k < 40; ++k) {
+    int best = -1, mins = 1 << 20; const bool brave = k % 8 == 7; for (const Band& b : w.bands) if (dangerous(b.kind) == brave) { const int m = r.huntMinutes(b.id, Way::Stalk); if (m < mins) { mins = m; best = b.id; } } if (best < 0) continue;
+    const float p = r.odds(best, Way::Stalk, 0); CHECK(p > 0 && p < 1); CHECK(r.odds(best, Way::Stalk, 3) >= p); const Minute t0 = r.now(); const int taken = w.taken; const DeedResult d = r.hunt(best, (Way)(k % 3), brave ? 0 : k % 5 == 4 ? 1 : 0); CHECK(!d.text.empty());
+    if (d.ok) { CHECK(r.now() - t0 >= 60); (w.taken > taken ? won : lost)++; } CHECK(me().inTown && !me().away && me().alive); if (me().injury > 0.4f) r.advance(8 * kDay); r.advance(10 * 60);
+  }
+  CHECK(won >= 5 && lost >= 3, "%d good hunts, %d bad", won, lost); CHECK(w.craft > craft + 5);
+  Region z; CHECK(z.load(r.save())); CHECK(z.hash() == r.hash());
+  for (int k = 0; k < 260 && (through < 3 || turned < 2); ++k) {
+    const int from = r.playerTown(), to = (from + 1 + k % (r.size() - 1)) % r.size(); if (from == to || r.minutesBetween(from, to) < 0) continue;
+    const DeedResult d = r.travel(to); if (w.facing < 0) { CHECK(d.ok && r.playerTown() == to); continue; }
+    ++met; CHECK(!d.ok && d.text.size() > 20 && r.playerTown() == from); CHECK(!r.travel(to).ok); Region y; CHECK(y.load(r.save())); CHECK(y.facingText() == r.facingText());
+    DeedResult f = r.face((Stance)(met % 4)); if (w.facing >= 0) f = r.face(Stance::Hide); ways.insert(met % 4); CHECK(w.facing < 0 && !f.text.empty()); if (f.ok) { ++through; CHECK(r.playerTown() == to); } else { ++turned; CHECK(r.playerTown() == from && me().injury > 0.1f); r.advance(12 * kDay); } CHECK(me().inTown);
+  }
+  CHECK(met >= 4 && through >= 1 && turned >= 1, "met %d, got past %d, turned back %d", met, through, turned);
+}
+
 static void yearOf(uint64_t seed) {
   Region r = region(seed); int start = 0; for (int i = 0; i < r.size(); ++i) start += r.town(i).stats().population; int moved = 0;
   for (int q = 0; q < 4; ++q) { for (int d = 0; d < 84; ++d) r.advance(kDay); wholeRegion(r); for (int i = 0; i < r.size(); ++i) { TownStats s = r.town(i).stats(); CHECK(s.avgFood > 45, "season %d: %s goes hungry, %f", q, r.town(i).name().c_str(), s.avgFood); CHECK(s.population > (i ? 45 : 600), "%s has %d people", r.town(i).name().c_str(), s.population); CHECK(s.avgMood > -40 && s.avgMood < 45, "%f", s.avgMood); } }
@@ -323,13 +378,13 @@ static void yearOf(uint64_t seed) {
 static void everywhere() {
   Region r = region(5); r.addPlayer(2, "Ryn", "Ashford"); r.advance(20 * kDay); r.travel(0); r.advance(5 * kDay);
   TownConfig k; k.seed = 7; Town t(k); t.advance(kDaysPerYear * kDay);
-  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 7083617354097184660ULL && b == 15633971017006055069ULL, "region %lluULL town %lluULL", a, b);
+  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 3105098499757305027ULL && b == 15633971017006055069ULL, "region %lluULL town %lluULL", a, b);
 }
 static void year_a() { yearOf(6); }
 static void year_b() { yearOf(11); }
 
 int main(int c, char** v) {
-  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"year_a", year_a}, {"year_b", year_b}};
+  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"year_a", year_a}, {"year_b", year_b}};
   for (auto& t : all) if (c < 2 || !strcmp(v[1], t.n)) t.f();
   printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }
