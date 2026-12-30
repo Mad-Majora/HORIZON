@@ -6,7 +6,7 @@
 
 namespace hz {
 namespace {
-constexpr uint32_t kMagic = 0x315a4f48, kVersion = 12;
+constexpr uint32_t kMagic = 0x315a4f48, kVersion = 13;
 
 struct Writer { std::vector<uint8_t>& out; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); out.insert(out.end(), b, b + n); } };
 struct Hasher { uint64_t h = 1469598103934665603ULL; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ULL; } };
@@ -87,6 +87,12 @@ template <class A> void fields(A& ar, Hearth& h) { all(ar, h.bought, h.hopes, h.
 template <class A> void fields(A& ar, Forebear& f) { all(ar, f.soul, f.name, f.heir, f.born, f.ended, f.town, f.died); }
 template <class A> void fields(A& ar, Landmark& l) { all(ar, l.id, l.kind, l.name, l.x, l.y, l.year, l.house, l.figure, l.event, l.ruined, l.reach, l.town, l.look, l.seen); }
 template <class A> void fields(A& ar, Sights& s) { all(ar, s.list); }
+template <class A> void fields(A& ar, Part& p) { all(ar, p.stuff, p.share); }
+template <class A> void fields(A& ar, Thing& t) { all(ar, t.id, t.form, t.parts, t.count, t.size, t.cooked, t.burnt, t.dry, t.work, t.edge, t.temper, t.polish, t.fired, t.made, t.kept, t.tint, t.hafted, t.strung, t.leather, t.name, t.how); }
+template <class A> void fields(A& ar, Kept& k) { all(ar, k.soul, k.what, k.day, k.liked); }
+template <class A> void fields(A& ar, Discovery& d) { all(ar, d.name, d.how, d.times); }
+template <class A> void fields(A& ar, Sale& s) { all(ar, s.town, s.business, s.day, s.full); }
+template <class A> void fields(A& ar, Craft& c) { all(ar, c.things, c.next, c.dice, c.wield, c.wear, c.forage, c.book, c.kept, c.picked, c.sales, c.praised); }
 template <class A> void fields(A& ar, Life& l) { all(ar, l.dying, l.chosen, l.line, l.dice); }
 
 template <class T> struct IsList : std::false_type {};
@@ -142,8 +148,8 @@ template <class A> void Region::serialize(A& ar) {
   uint32_t n = static_cast<uint32_t>(moved_.size()); io(ar, n);
   if constexpr (A::reading) { if (!ar.ok || n > ar.in.size() - ar.at) { ar.ok = false; return; } moved_.resize(n); }
   for (Moved& m : moved_) all(ar, m.soul, m.town);
-  if constexpr (A::reading) { history_ = std::make_unique<History>(); powers_ = std::make_unique<Powers>(); wilds_ = std::make_unique<Wilds>(); depths_ = std::make_unique<Depths>(); magic_ = std::make_unique<Magic>(); life_ = std::make_unique<Life>(); sights_ = std::make_unique<Sights>(); }
-  if (history_ && powers_ && wilds_ && depths_ && magic_ && life_ && sights_) all(ar, *history_, chronicled_, *powers_, *wilds_, *depths_, *magic_, *life_, *sights_);
+  if constexpr (A::reading) { history_ = std::make_unique<History>(); powers_ = std::make_unique<Powers>(); wilds_ = std::make_unique<Wilds>(); depths_ = std::make_unique<Depths>(); magic_ = std::make_unique<Magic>(); life_ = std::make_unique<Life>(); sights_ = std::make_unique<Sights>(); craft_ = std::make_unique<Craft>(); }
+  if (history_ && powers_ && wilds_ && depths_ && magic_ && life_ && sights_ && craft_) all(ar, *history_, chronicled_, *powers_, *wilds_, *depths_, *magic_, *life_, *sights_, *craft_);
 }
 
 std::vector<uint8_t> Region::save() const {
@@ -162,8 +168,8 @@ bool Region::load(const std::vector<uint8_t>& bytes) {
   if (!r.ok || m != kMagic + 1 || v != kVersion || n == 0 || n > 200) return false;
   Region t; t.serialize(r); if (!r.ok || t.sites_.size() != n || t.flow_.size() != static_cast<size_t>(n) * n * static_cast<size_t>(kGoods) || t.map_.land.size() != static_cast<size_t>(t.map_.n) * static_cast<size_t>(t.map_.n) || t.player_ >= static_cast<int>(n)) return false;
   for (uint32_t i = 0; i < n; ++i) { std::vector<uint8_t> b; io(r, b); t.towns_.push_back(std::make_unique<Town>()); if (!r.ok || !t.towns_.back()->load(b)) return false; }
-  if (r.at + 8 != bytes.size() || !t.historySound() || !t.powersSound() || !t.wildsSound() || !t.depthsSound() || !t.magicSound() || !t.lifeSound() || !t.sightsSound()) return false;
-  for (size_t i = 0; i < t.towns_.size(); ++i) { Town& w = *t.towns_[i]; w.past_ = t.history_.get(); w.powers_ = t.powers_.get(); w.wilds_ = t.wilds_.get(); w.depths_ = t.depths_.get(); w.magic_ = t.magic_.get(); w.life_ = t.life_.get(); w.sights_ = t.sights_.get(); w.homeCell_ = {static_cast<float>(t.sites_[i].x) + 0.5f, static_cast<float>(t.sites_[i].y) + 0.5f}; }
+  if (r.at + 8 != bytes.size() || !t.historySound() || !t.powersSound() || !t.wildsSound() || !t.depthsSound() || !t.magicSound() || !t.lifeSound() || !t.sightsSound() || !t.craftSound()) return false;
+  for (size_t i = 0; i < t.towns_.size(); ++i) { Town& w = *t.towns_[i]; w.past_ = t.history_.get(); w.powers_ = t.powers_.get(); w.wilds_ = t.wilds_.get(); w.depths_ = t.depths_.get(); w.magic_ = t.magic_.get(); w.life_ = t.life_.get(); w.sights_ = t.sights_.get(); w.craft_ = t.craft_.get(); w.homeCell_ = {static_cast<float>(t.sites_[i].x) + 0.5f, static_cast<float>(t.sites_[i].y) + 0.5f}; }
   *this = std::move(t); return true;
 }
 

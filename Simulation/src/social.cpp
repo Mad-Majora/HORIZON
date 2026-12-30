@@ -129,6 +129,8 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::Settled: return {0.05f, 0, 0.3f};     case Ev::Evicted: return {0, 0, 0.35f};
     case Ev::Jilted: return {-0.5f, 0.95f, 0.85f}; case Ev::Adopted: return {0.45f, -0.6f, 0.6f};
     case Ev::PassedOn: return {0.1f, -0.2f, 0.6f};
+    case Ev::Crafted: return {0.2f, 0, 0.4f};      case Ev::Made: return {0.4f, -0.5f, 0.25f};
+    case Ev::Poisoned: return {-0.9f, 0.95f, 0.85f};
     default: return {0, 0, 0.2f};
   }
 }
@@ -149,7 +151,7 @@ void Town::feel(Person& p, const Event& e, Id blamed, float strength, bool first
       case Ev::Delved: feeling = 0.3f; break; case Ev::Rescued: feeling = 0.8f; break; case Ev::Returned: feeling = 0.5f; break;
       case Ev::Laid: feeling = 0.5f; break; case Ev::CameBack: feeling = 0.8f; break; case Ev::Accused: feeling = 0.1f; break;
       case Ev::Slain: feeling = 0.8f; break; case Ev::Faced: feeling = 0.2f; break; case Ev::Fled: feeling = -0.4f; break;
-      case Ev::Elected: feeling = 0.9f; break;   case Ev::DreamCameTrue: feeling = 0.9f; break; case Ev::Gift: case Ev::Helped: feeling = 0.2f; break;
+      case Ev::Elected: feeling = 0.9f; break;   case Ev::DreamCameTrue: feeling = 0.9f; break; case Ev::Gift: case Ev::Helped: case Ev::Made: feeling = 0.2f; break;
       case Ev::FellIll: feeling = -0.2f; break;  case Ev::Recovered: feeling = 0.3f; break; case Ev::Reconciled: feeling = 0.3f; break; case Ev::CameOfAge: feeling = 0.3f; break;
       case Ev::Rescue: feeling = 0.6f; break;    case Ev::Freed: feeling = 0.4f; break; case Ev::Inherited: feeling = 0.1f; break;
       default: break;

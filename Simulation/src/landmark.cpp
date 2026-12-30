@@ -299,6 +299,7 @@ DeedResult Region::visitLandmark(int id, Id with) {
     Person& q = c.P(with); for (int k = 0; k < 2; ++k) { Rel& v = c.rel(k ? me : with, k ? with : me); v.affection = clampf(v.affection + (first ? 9.0f : 4.0f), -100, 100); v.trust = clampf(v.trust + 5, -100, 100); v.familiarity = clampf(v.familiarity + 8, 0, 100); if (q.partner == me) v.attraction = clampf(v.attraction + 4, 0, 100); v.lastMetDay = c.today(); }
     q.joy = clampf(q.joy + 18, 0, 100); q.social = clampf(q.social + 30, 0, 100); s += " " + friendly + " says, \"" + c.landmarkStory(q, id) + "\"" + (q.partner == me ? " Then neither of you says anything for a while, and it is a good while." : "");
   }
+  if (const DeedResult got = glean(id); got.ok) s += " " + got.text;
   advance(mins); enterTown(player_); if (with >= 0) homecome(player_, with); watchPlayer(); return {true, s};
 }
 

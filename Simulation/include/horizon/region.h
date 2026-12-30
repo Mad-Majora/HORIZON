@@ -160,6 +160,25 @@ class Region {
   int landmarkMinutes(int id) const;                    // on foot from the player's town
   DeedResult visitLandmark(int id, Id with = None);     // there and back, alone or with somebody from this town
 
+  // Working with their hands. Any combination can be tried: the result comes from what the materials are like. craft.cpp
+  const Craft& craft() const { return *craft_; }
+  std::vector<Growing> growing(Ground g) const;         // what can be found within a short walk, at this time of year; empty when there is no such ground
+  DeedResult gather(Ground g, Stuff want = Stuff::Count);  // two and a half hours, looking out for one thing in particular or for anything
+  static Stuff gleaning(LandmarkKind k);                // what is found there and nowhere else, or Count
+  DeedResult glean(int landmark);                       // once a season; visitLandmark does it by itself
+  std::string shopRefusal() const;                      // why nothing can be bought or sold where the player stands, or empty
+  std::vector<Offer> offers() const;                    // unworked materials for sale here
+  DeedResult buyStuff(Stuff s, int n);
+  float offerFor(int32_t thing) const;                  // what they would pay for one here; 0 when they don't want it
+  DeedResult sellThing(int32_t thing);
+  std::string whyNotMake(Verb v, const std::vector<int32_t>& things) const;  // the wrong place, or empty
+  float toll(Verb v) const;                             // for the use of somebody else's fire
+  DeedResult make(Verb v, const std::vector<int32_t>& things, Form shape = Form::Raw, Heat heat = Heat::Steady);  // one of each; 0 is water
+  DeedResult nameThing(int32_t thing, const std::string& name);
+  DeedResult useThing(int32_t thing);                   // eat it, drink it, rub it in, light it, play it, put it on or take it in hand
+  DeedResult giveThing(int32_t thing, Id who);
+  DeedResult dropThing(int32_t thing);
+
   // --- outside forces
   void closeRoad(int road, int days);
 
@@ -214,6 +233,10 @@ class Region {
   // landmark.cpp
   void raiseLandmarks(uint64_t seed);
   bool sightsSound() const;
+  // craft.cpp
+  float armed() const;                                  // how much better a fight goes for what is in their hand
+  float turned(float hit) const;                        // what is left of a blow after what they are wearing
+  bool craftSound() const;
   // power.cpp
   void raisePowers();
   void intrigue();
@@ -272,6 +295,7 @@ class Region {
   std::unique_ptr<Magic> magic_;
   std::unique_ptr<Life> life_;
   std::unique_ptr<Sights> sights_;
+  std::unique_ptr<Craft> craft_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
   bool outside_ = false; Vec2 cell_{};                  // out in the country, when the game says so

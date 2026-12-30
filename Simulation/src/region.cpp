@@ -203,7 +203,7 @@ Region::Region(const RegionConfig& cfg) {
   for (int i = 0; i < size(); ++i) at(i).homeCell_ = {static_cast<float>(sites_[static_cast<size_t>(i)].x) + 0.5f, static_cast<float>(sites_[static_cast<size_t>(i)].y) + 0.5f};
   bindFamilies(); tracePeople(); commemorate(); raisePowers(); fillWilds(); openDepths(); wakeMagic();
   life_ = std::make_unique<Life>(); life_->dice = mix64(cfg.seed ^ 0x4c494645ULL); for (auto& t : towns_) t->life_ = life_.get();
-  raiseLandmarks(cfg.seed);
+  raiseLandmarks(cfg.seed); craft_ = std::make_unique<Craft>(); craft_->dice = mix64(cfg.seed ^ 0x4352414654ULL); for (auto& t : towns_) t->craft_ = craft_.get();
 }
 
 void Region::advance(int minutes) {

@@ -201,7 +201,7 @@ std::string Town::relationText(Id a, Id b) const {
 
 // reader None: a chronicler. Otherwise the event as that person would tell it to the player.
 std::string Town::describe(const Event& e, Id blamed, Id reader) const {
-  if (!e.tale.empty()) return e.tale;
+  if (!e.tale.empty() && (e.origin >= 0 || e.kind < Ev::Crafted)) return e.tale;  // for these, the tale is only the name of the thing
   if (blamed == -2) blamed = e.a;
   auto nm = [&](Id i, bool subject) -> std::string {
     if (i < 0) return "someone";
@@ -301,6 +301,9 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::CameBack: t = A + was(blamed) + "let back into " + name_; break;
     case Ev::Haunted: t = nm(e.b, true) + " has been seen in the house, though we buried them"; if (reader == None) t = Bs + " was seen at home, days after dying"; break;
     case Ev::Laid: t = blamed < 0 ? "The ghost of " + fullName(e.b) + " is at rest" : A + " talked to the ghost of " + fullName(e.b) + ", and it went"; break;
+    case Ev::Crafted: t = A + " made " + (e.tale.empty() ? "something" : e.tale) + ", as good as any seen here"; break;
+    case Ev::Made: t = A + " gave " + B1 + " " + (e.tale.empty() ? "something" : e.tale) + " they had made themselves"; break;
+    case Ev::Poisoned: t = blamed < 0 ? B1 + " was poisoned" : A + " poisoned " + B1 + (e.tale.empty() ? "" : " with " + e.tale); break;
     case Ev::Settled: t = e.amount > 1 ? A + " picked up where somebody else left off" : A + (e.amount > 0 ? " bought a house" : " took a room") + " in " + name_; break;
     case Ev::Evicted: t = A + was(blamed) + "put out for not paying the rent"; break;
     case Ev::Jilted: t = blamed == reader && reader >= 0 ? "I left " + B1 + " standing at the temple" : A + " never came to the temple, and left " + B1 + " standing there"; break;
@@ -335,6 +338,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     case Topic::Depths: return deepTalk(p);
     case Topic::Magic: return magicTalk(p);
     case Topic::Sights: return sightTalk(p);
+    case Topic::Tastes: return tasteTalk(p);
     case Topic::Power: return powerTalk(p, r.trust > 32 || (powers_ && p.faction >= 0 && powers_->mine == p.faction));
     case Topic::Greeting: {
       if (player_ >= 0 && a >= 14 && r.familiarity < 18) if (const Past* g = grudgeStory(p, P(player_))) { const Teller tl = teller(p); return "A " + P(player_).family + ". You've some nerve. " + past_->tell(*g, &tl) + "."; }

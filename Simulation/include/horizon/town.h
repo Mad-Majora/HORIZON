@@ -6,6 +6,7 @@
 #include "horizon/history.h"
 #include "horizon/magic.h"
 #include "horizon/landmark.h"
+#include "horizon/matter.h"
 #include "horizon/own.h"
 #include "horizon/power.h"
 #include "horizon/types.h"
@@ -24,7 +25,7 @@ struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = 412
 
 struct PersonView { Vec2 pos; int8_t floor; bool walking, indoors; };  // metres
 
-enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths, Magic, Sights };  // for Past, `about` counts how many old stories they have already told
+enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths, Magic, Sights, Tastes };  // for Past, `about` counts how many old stories they have already told
 enum class Deed : uint8_t { Chat, Compliment, Joke, Insult, Gift, Flirt, HelpWork, Threaten, Fight, Rumour, Steal, AskWork, Apologise };
 
 struct DeedResult { bool ok = false; std::string text; };
@@ -131,6 +132,7 @@ class Town {
   bool playersChild(Id who) const;
   bool nameChild(Id who, const std::string& given);    // in their first year
   DeedResult teach(Id who);
+  float delight(const Person& p, const Thing& t, std::string* why = nullptr) const;  // how pleased they would be with it, -1..1. craft.cpp
 
   // --- outside forces
   void igniteBuilding(Id place);
@@ -260,6 +262,9 @@ class Town {
   std::string sightTalk(const Person& p) const;
   std::string landmarkStory(const Person& p, int id) const;
 
+  // craft.cpp
+  std::string tasteTalk(const Person& p) const;
+
   // own.cpp
   void mastery(Person& p, float before);
   void part(Id who);
@@ -293,6 +298,7 @@ class Town {
   const Magic* magic_ = nullptr;          // likewise
   const Life* life_ = nullptr;            // likewise
   const Sights* sights_ = nullptr;        // likewise
+  const Craft* craft_ = nullptr;          // likewise
   Hearth hearth_;                         // the player's home and work here
   Vec2 homeCell_;                         // where the settlement stands in the region
   std::vector<float> view_;               // the town's opinion of each power; it moves as people see and hear things
