@@ -4,6 +4,7 @@
 #include "EngineUtils.h"
 #include "HorizonCountryside.h"
 #include "HorizonFire.h"
+#include "HorizonFolk.h"
 #include "HorizonHUD.h"
 #include "HorizonPhotographer.h"
 #include "HorizonRainfall.h"
@@ -23,6 +24,7 @@ void AHorizonGameMode::StartPlay()
 	UWorld* World = GetWorld();
 	if (!TActorIterator<AHorizonTownPreview>(World)) { World->SpawnActor<AHorizonTownPreview>(); }
 	if (!TActorIterator<AHorizonCountryside>(World)) { World->SpawnActor<AHorizonCountryside>(); }
+	if (!TActorIterator<AHorizonFolk>(World)) { World->SpawnActor<AHorizonFolk>(); }
 	if (!TActorIterator<AHorizonSky>(World)) { World->SpawnActor<AHorizonSky>(); }
 	if (!TActorIterator<AHorizonRainfall>(World)) { World->SpawnActor<AHorizonRainfall>(); }
 	if (!TActorIterator<AHorizonFire>(World)) { World->SpawnActor<AHorizonFire>(); }

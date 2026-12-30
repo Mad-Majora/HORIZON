@@ -12,6 +12,7 @@ struct FShape
 	TArray<FVector> At, Out;
 	TArray<FIntVector> Faces;
 	TArray<int32> Paint;
+	TArray<FVector4f> Tints;  // empty for plain white
 
 	int32 Point(const FVector& P, const FVector& N) { Out.Add(N.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector)); return At.Add(P); }
 	/** Turned so that its front looks the way its corners' normals point. */
@@ -92,6 +93,7 @@ struct FShape
 		TVertexInstanceAttributesRef<FVector3f> Normals = Has.GetVertexInstanceNormals(), Tangents = Has.GetVertexInstanceTangents();
 		TVertexInstanceAttributesRef<float> Signs = Has.GetVertexInstanceBinormalSigns();
 		TVertexInstanceAttributesRef<FVector2f> Marks = Has.GetVertexInstanceUVs();
+		TVertexInstanceAttributesRef<FVector4f> Colours = Has.GetVertexInstanceColors();
 		TPolygonGroupAttributesRef<FName> Slots = Has.GetPolygonGroupMaterialSlotNames();
 		TArray<FName> Names;
 		TArray<FPolygonGroupID> Groups;
@@ -113,6 +115,7 @@ struct FShape
 			Tangents[Corner] = FVector3f(Along);
 			Signs[Corner] = 1.f;
 			Marks.Set(Corner, 0, FVector2f(static_cast<float>(At[I].X), static_cast<float>(At[I].Z)) / 100.f);
+			if (Tints.IsValidIndex(I)) { Colours[Corner] = Tints[I]; }
 			Corners.Add(Corner);
 		}
 		for (int32 I = 0; I < Faces.Num(); ++I)
@@ -213,46 +216,19 @@ UStaticMesh* HorizonShapes::Boulder(UObject* Owner)
 	return Mesh;
 }
 
-UStaticMesh* HorizonShapes::Leg(UObject* Owner)
+UStaticMesh* HorizonShapes::Sculpted(UObject* Owner, const hz::figure::Mesh& Shape)
 {
 	FShape S;
-	S.Tube(FVector(0, 0, -100), FVector(0, 0, 8), 5, 10, 6, 0);
-	return S.Build(Owner, 1);
-}
-
-UStaticMesh* HorizonShapes::Beast(UObject* Owner, const FBeastPlan& P)
-{
-	FShape S;
-	const double Half = P.Long / 2;
-	if (P.bUpright)
+	for (size_t I = 0; I < Shape.at.size(); ++I)
 	{
-		const double Hip = P.Legs, Chest = (P.Tall - P.Head * 2 + Hip) / 2;
-		S.Ball(FVector(0, 0, Chest), FVector(P.Thick * 0.75, P.Thick, (P.Tall - P.Head * 2 - Hip) / 2 + P.Thick * 0.2), 2, 0.25f, 0, 1);
-		S.Ball(FVector(P.Head * 0.4, 0, P.Tall - P.Head), FVector(P.Head, P.Head * 0.85, P.Head), 1, 0.2f, 0, 2);
-		for (int32 I = -1; I <= 1; I += 2) { S.Tube(FVector(0, I * P.Thick * 0.95, P.Tall - P.Head * 2.4), FVector(P.Thick * 0.5, I * P.Thick * 1.25, Hip * 0.85), P.Thick * 0.28, P.Thick * 0.2, 6, 0); }
-		return S.Build(Owner, 1);
+		S.At.Add(FVector(Shape.at[I].x, Shape.at[I].y, Shape.at[I].z));
+		S.Out.Add(FVector(Shape.out[I].x, Shape.out[I].y, Shape.out[I].z));
+		S.Tints.Add(FVector4f(Shape.colour[I].x, Shape.colour[I].y, Shape.colour[I].z, 8.f) / 8.f);
 	}
-	const double Back = P.Tall - P.Thick;  // height of the middle of the body
-	S.Ball(FVector(-Half * 0.1, 0, Back), FVector(Half, P.Thick * 0.8, P.Thick), 2, 0.12f, 0, 1);
-	S.Ball(FVector(Half * 0.5, 0, Back + P.Thick * 0.12), FVector(Half * 0.45, P.Thick * 0.85, P.Thick * 1.05), 1, 0.1f, 0, 2);
-	const FVector Face(Half + P.Neck * 0.7, 0, Back + P.Thick * 0.5 + P.Neck);
-	S.Tube(FVector(Half * 0.6, 0, Back + P.Thick * 0.2), Face, P.Thick * 0.6, P.Head * 0.6, 7, 0);
-	S.Ball(Face + FVector(P.Head * 0.6, 0, 0), FVector(P.Head * 1.35, P.Head * 0.62, P.Head * 0.72), 1, 0.05f, 0, 3, FRotator(-18, 0, 0));
-	S.Tube(FVector(-Half * 0.95, 0, Back + P.Thick * 0.4), FVector(-Half * 1.35, 0, Back - P.Thick * 0.5), P.Thick * 0.16, P.Thick * 0.05, 5, 0);
-	for (int32 I = -1; I <= 1; I += 2)
+	for (size_t I = 0; I + 2 < Shape.faces.size(); I += 3)
 	{
-		const FVector Ear = Face + FVector(0, I * P.Head * 0.4, P.Head * 0.5);
-		S.Tube(Ear, Ear + FVector(-P.Head * 0.2, I * P.Head * 0.35, P.Head * 0.6), P.Head * 0.2, 1, 4, 0);
-		if (P.Horns > 0.f)
-		{
-			S.Tube(Ear, Ear + FVector(-P.Horns * 0.3, I * P.Horns * 0.5, P.Horns * 0.7), 3, 2, 5, 0);
-			S.Tube(Ear + FVector(-P.Horns * 0.3, I * P.Horns * 0.5, P.Horns * 0.7), Ear + FVector(P.Horns * 0.1, I * P.Horns * 0.6, P.Horns * 1.15), 2.4, 0.5, 5, 0);
-		}
-		if (P.bWings)
-		{
-			// Folded along the back.
-			S.Ball(FVector(-Half * 0.35, I * P.Thick * 0.85, Back + P.Thick * 0.5), FVector(Half * 1.1, P.Thick * 0.16, P.Thick * 0.75), 1, 0.1f, 0, 5, FRotator(12, 0, 0));
-		}
+		S.Faces.Add(FIntVector(Shape.faces[I], Shape.faces[I + 1], Shape.faces[I + 2]));
+		S.Paint.Add(0);
 	}
 	return S.Build(Owner, 1);
 }

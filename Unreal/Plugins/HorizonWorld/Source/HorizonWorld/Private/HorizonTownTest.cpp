@@ -9,6 +9,7 @@
 #include "EngineUtils.h"
 #include "HorizonCloth.h"
 #include "HorizonFire.h"
+#include "HorizonFolk.h"
 #include "HorizonRainfall.h"
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
@@ -77,11 +78,29 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 			TestNotNull(FString::Printf(TEXT("%s has a mesh"), *Part->GetName()), Part->GetStaticMesh().Get());
 			if (Part->GetName() == TEXT("Rocks") || Part->GetName() == TEXT("Firs")) { continue; }  // not every town has any
 			TestTrue(FString::Printf(TEXT("%s are drawn (%d)"), *Part->GetName(), Part->GetInstanceCount()), Part->GetInstanceCount() > 0);
-			if (Part->GetName() == TEXT("Heads")) { TestEqual(TEXT("Everyone in town has a marker"), Part->GetInstanceCount(), Ids.Num()); }
 		}
 
 		TestTrue(FString::Printf(TEXT("There are loose things to pick up (%d)"), Preview->GetPropCount()), Preview->GetPropCount() > 50);
 		TestTrue(FString::Printf(TEXT("Fires are lit (%d)"), Preview->GetLitCount()), Preview->GetLitCount() > 0);
+
+		// People: by day some are up and doing things, by night they lie in bed.
+		TActorIterator<AHorizonFolk> Folk(World);
+		if (TestTrue(TEXT("There is something to draw people"), static_cast<bool>(Folk)))
+		{
+			using hz::figure::Doing;
+			FVector Street;
+			FRotator Way;
+			Sim->GetStart(Street, Way);
+			Folk->SetActorLocation(Street);  // it follows the player's eyes, and there is no player here
+			Sim->MinutesPerSecond = 0.2f;
+			Sim->SkipToHour(12.f);
+			for (int32 Frame = 0; Frame < 30; ++Frame) { ++GFrameCounter; World->Tick(LEVELTICK_All, 1.f / 30.f); }
+			const int32 Up = Folk->GetNearCount() - Folk->GetDoingCount(Doing::Lie), Walkers = Folk->GetDoingCount(Doing::Walk);
+			TestTrue(FString::Printf(TEXT("People are drawn close by (%d, %d of them walking) and far off (%d)"), Folk->GetNearCount(), Walkers, Folk->GetFarCount()), Folk->GetNearCount() > 10 && Folk->GetFarCount() > 10);
+			Sim->SkipToHour(3.f);
+			for (int32 Frame = 0; Frame < 5; ++Frame) { ++GFrameCounter; World->Tick(LEVELTICK_All, 1.f / 30.f); }
+			TestTrue(FString::Printf(TEXT("At noon %d are up. At three in the morning %d of %d are in bed"), Up, Folk->GetDoingCount(Doing::Lie), Folk->GetNearCount()), Up > 5 && Folk->GetDoingCount(Doing::Lie) * 3 > Folk->GetNearCount() * 2);
+		}
 
 		// Push a person-sized capsule through every doorway in town.
 		int32 Doors = 0, Walled = 0, Cluttered = 0;

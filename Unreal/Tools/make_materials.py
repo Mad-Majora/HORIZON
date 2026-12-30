@@ -3,6 +3,7 @@
 M_Paint   everything solid: a colour with grain, which rain darkens and snow covers
 M_Cloth   the same, seen from both sides
 M_Land    the same, with a colour for each corner of the ground and snow that never melts
+M_Folk    skin, cloth and fur: a colour for each person or beast, times the colours sculpted into the shape
 M_Flame   a tongue of fire
 M_Smoke   a puff of smoke
 M_Drop    falling rain and snow, slightly see-through
@@ -76,7 +77,7 @@ tools = unreal.AssetToolsHelpers.get_asset_tools()
 FLOAT1, FLOAT3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
 
 
-def make(name, two_sided=False, see_through=False, land=False):
+def make(name, two_sided=False, see_through=False, land=False, folk=False):
     path = "/Game/Horizon/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         unreal.EditorAssetLibrary.delete_asset(path)
@@ -117,6 +118,11 @@ def make(name, two_sided=False, see_through=False, land=False):
         source["Corner"] = node(unreal.MaterialExpressionVertexColor)
         source["White"], outputs["White"] = source["Corner"], "A"
 
+    if folk:
+        # Shapes hold their colours at an eighth of their strength, so that some can be brighter than the dye.
+        source["Corner"] = node(unreal.MaterialExpressionVertexColor)
+        source["Dye"] = node(unreal.MaterialExpressionPerInstanceCustomData3Vector, data_index=0, const_default_value=unreal.LinearColor(0.5, 0.5, 0.5, 1))
+
     def write(code, gives, target, *names):
         inputs = []
         for n in names:
@@ -135,6 +141,9 @@ def make(name, two_sided=False, see_through=False, land=False):
     if land:
         write(COLOUR.replace("Tint", "Corner * Corner").replace("Snow)", "max(Snow, White))"), FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Corner", "White", "Grain", "Wet", "Snow")
         write(ROUGH.replace("Snow)", "max(Snow, White))"), FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "White", "Wet", "Snow")
+    elif folk:
+        write(COLOUR.replace("Tint", "min(Dye * pow(max(Corner, 0.0001), 2.2) * 8, 0.9)"), FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Corner", "Dye", "Grain", "Wet", "Snow")
+        write(ROUGH, FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "Wet", "Snow")
     else:
         write(COLOUR, FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Tint", "Grain", "Wet", "Snow")
         write(ROUGH, FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "Wet", "Snow")
@@ -142,7 +151,7 @@ def make(name, two_sided=False, see_through=False, land=False):
         assert lib.connect_material_property(scalar("Opacity", 0.3), "", P.MP_OPACITY)
     else:
         write(NORMAL, FLOAT3, P.MP_NORMAL, "Pos", "Nrm", "Tim", "Grain", "Ripple", "Wet")
-        if not land:
+        if not land and not folk:
             write(SWAY, FLOAT3, P.MP_WORLD_POSITION_OFFSET, "Pos", "Foot", "Tim", "Wnd", "Sway")
     lib.recompile_material(m)
     assert unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False), "could not save " + path
@@ -200,5 +209,6 @@ make_card("M_Smoke", SMOKE, False, (0.05, 0.045, 0.04), 0.45)
 make("M_Paint")
 make("M_Cloth", two_sided=True)
 make("M_Land", land=True)
+make("M_Folk", folk=True)
 make("M_Drop", see_through=True)
 unreal.log("MATERIALS DONE")

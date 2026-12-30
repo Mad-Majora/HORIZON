@@ -42,6 +42,7 @@ void UHorizonTownSubsystem::CreateTown(int64 Seed, bool bPeopleAge)
 // The first market town is home. Everything else is measured from there.
 void UHorizonTownSubsystem::LayOut()
 {
+	Glances.Reset();
 	Home = 0;
 	for (int32 I = 0; I < Region->size(); ++I)
 	{
@@ -256,7 +257,7 @@ void UHorizonTownSubsystem::Ignite(const FVector& Near)
 		const double Away = FVector2D::DistSquared(Middle, FVector2D(ToLocal(Near)));
 		if (Away < Nearest) { Nearest = Away; Best = Pl.id; }
 	}
-	if (Best != hz::None) { Town->igniteBuilding(Best); }
+	if (Best != hz::None) { Town->igniteBuilding(Best); ++Changes; }
 }
 
 void UHorizonTownSubsystem::SkipDays(int32 Days) { if (Region && Days > 0) { Region->advance(Days * hz::kDay); SettleGround(); } }
@@ -296,25 +297,59 @@ void UHorizonTownSubsystem::GetResidentLocations(TArray<int32>& OutIds, TArray<F
 {
 	OutIds.Reset();
 	OutLocations.Reset();
-	const hz::Town* Town = GetTown(Index);
-	if (!Town) { return; }
-	const FVector Origin = GetTownOrigin(Index < 0 ? Here : Index);
-	const double T = static_cast<double>(Town->now()) + Fraction;
+	for (const FHorizonStanding& S : GetStanding(Index))
+	{
+		OutIds.Add(S.Id);
+		OutLocations.Add(S.Location);
+	}
+}
+
+const TArray<FHorizonStanding>& UHorizonTownSubsystem::GetStanding(int32 Index) const
+{
+	const int32 Which = Index < 0 ? Here : Index;
+	TUniquePtr<FGlance>& Kept = Glances.FindOrAdd(Which);
+	if (!Kept) { Kept = MakeUnique<FGlance>(); }
+	const hz::Town* Town = GetTown(Which);
+	if (!Town) { Kept->People.Reset(); return Kept->People; }
+	const double Now = static_cast<double>(Town->now()) + Fraction;
+	if (Kept->When == Now && Kept->Changes == Changes) { return Kept->People; }
+	Kept->When = Now;
+	Kept->Changes = Changes;
+	Kept->People.Reset();
+	const FVector Origin = GetTownOrigin(Which);
 	for (const hz::Person& P : Town->people())
 	{
 		if (!P.alive || !P.inTown || P.player) { continue; }
-		OutIds.Add(P.id);
-		OutLocations.Add(Origin + ToUnreal(Town->view(P.id, T)));
+		const hz::PersonView V = Town->view(P.id, Now);
+		Kept->People.Add({ P.id, Origin + ToUnreal(V), V.walking });
 	}
+	return Kept->People;
 }
 
 FString UHorizonTownSubsystem::Talk(int32 Id, EHorizonTopic Topic, int32 About)
 {
 	hz::Town* Town = Local();
 	if (!Town || Region->playerTown() != Here || Region->playerOutside() || !IsPerson(*Town, Id)) { return FString(); }
+	++Changes;
 	const FString Said = ToF(Town->talk(Id, static_cast<hz::Topic>(Topic), About));
 	Region->sync();  // everywhere else has to live through the same minutes
 	return Said;
+}
+
+bool UHorizonTownSubsystem::FindBeasts(int32 Kind, const FVector& Near, FVector& Out) const
+{
+	if (!Region) { return false; }
+	double Least = TNumericLimits<double>::Max();
+	for (const hz::Band& B : Region->wilds().bands)
+	{
+		if (static_cast<int32>(B.kind) != Kind || B.count < 1) { continue; }
+		const hz::Vec2 At = Country->place(Region->where(B, GetMinutes()));
+		const FVector Spot(At.x * 100.0, At.y * 100.0, 0);
+		const double Away = FVector::DistSquared2D(Spot, Near);
+		if (Away < Least && GetDistanceToTown(Spot) > 6000.f && GetWaterHeight(Spot) < GetLandHeight(Spot)) { Least = Away; Out = Spot; }
+	}
+	Out.Z = GetLandHeight(Out);
+	return Least < TNumericLimits<double>::Max();
 }
 
 FString UHorizonTownSubsystem::GetThreat() const { return Region ? ToF(Region->facingText()) : FString(); }
@@ -322,6 +357,7 @@ FString UHorizonTownSubsystem::GetThreat() const { return Region ? ToF(Region->f
 FString UHorizonTownSubsystem::FaceThreat(EHorizonStance Stance)
 {
 	if (!Region || Region->facingText().empty()) { return FString(); }
+	++Changes;
 	const FString Told = ToF(Region->face(static_cast<hz::Stance>(Stance)).text);
 	Region->sync();
 	return Told;
@@ -331,6 +367,7 @@ FString UHorizonTownSubsystem::DoDeed(EHorizonDeed Deed, int32 Target, int32 Abo
 {
 	hz::Town* Town = Local();
 	if (!Town || Region->playerTown() != Here || Region->playerOutside()) { return FString(); }
+	++Changes;
 	const FString Told = ToF(Town->deed(static_cast<hz::Deed>(Deed), Target, About, Coins).text);
 	Region->sync();
 	return Told;
