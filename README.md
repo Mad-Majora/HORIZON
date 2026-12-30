@@ -30,6 +30,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 `Wilds` (`horizon/wild.h`) are the herds, packs and monsters between the settlements. They graze, hunt, breed and starve, raid farms and waylay travellers. Towns put a price on the worst of them, and the player can hunt. `hzwild [seed] [days]` prints what lived, and what it did.
 
+`Depths` (`horizon/deep.h`) turn every ruin, barrow, lair, holy house and fort on the map into a place with rooms, laid out by who built it and what happened there. They hold traps, locked doors, belongings of the region's real dead, and whatever moved in since. Townspeople go in too, and do not always come out. `hzdeep [seed] [days]` prints what is down there.
+
 The same seed always gives the same world, on every compiler and in the browser. Keep it that way: take all randomness from the town's own `Rng`, never draw from it twice inside one call or expression (compilers differ on the order), and add any new state to `serialize()` in `save.cpp`.
 
 ## Build the browser viewer

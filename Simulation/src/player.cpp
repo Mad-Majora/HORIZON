@@ -9,7 +9,7 @@ void Town::renamePlayer(const std::string& given, const std::string& family) { i
 
 DeedResult Town::goTo(Id place) {
   if (player_ < 0 || place < 0 || place >= static_cast<Id>(places_.size())) return {false, "There is nowhere to go."};
-  Person& me = P(player_);
+  Person& me = P(player_); if (me.away) return {false, "You are not in " + name_ + "."};
   int mins = travelMinutes(me.act.place, place);
   if (me.act.place != place) {
     std::vector<Id>& o = L(me.act.place).occupants; o.erase(std::remove(o.begin(), o.end(), me.id), o.end());
@@ -21,6 +21,7 @@ DeedResult Town::goTo(Id place) {
 
 DeedResult Town::approach(Id target) {
   if (player_ < 0 || target < 0 || target >= static_cast<Id>(people_.size()) || target == player_) return {false, ""};
+  if (P(player_).away) return {false, "You are not in " + name_ + "."};
   for (int i = 0; i < 6; ++i) {  // they may be on the move, so follow
     const Person& q = P(target);
     if (!q.alive) return {false, q.given + " is dead."};
@@ -60,7 +61,8 @@ DeedResult Town::deed(Deed d, Id target, Id about, int amount) {
   if (about >= static_cast<Id>(people_.size())) about = None;
   if (d == Deed::Steal) {
     if (target < 0 || target >= static_cast<Id>(places_.size()) || L(target).business < 0) return {false, "There is nothing worth taking here."};
-    goTo(target); Person& me = P(player_);
+    if (const DeedResult go = goTo(target); !go.ok) return go;
+    Person& me = P(player_);
     float before = houseOf(me).coin; size_t seen = 0; int32_t e = nextEvent_;
     commitTheft(me, target); advance(2);
     if (houseOf(P(player_)).coin <= before && nextEvent_ == e) return {false, "The strongbox is empty."};

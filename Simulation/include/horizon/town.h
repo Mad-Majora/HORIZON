@@ -2,6 +2,7 @@
 // sequence of player commands. Towns share nothing; a Region carries people,
 // goods and news between them.
 #pragma once
+#include "horizon/deep.h"
 #include "horizon/history.h"
 #include "horizon/power.h"
 #include "horizon/types.h"
@@ -19,7 +20,7 @@ struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = 412
 
 struct PersonView { Vec2 pos; int8_t floor; bool walking, indoors; };  // metres
 
-enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds };  // for Past, `about` counts how many old stories they have already told
+enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths };  // for Past, `about` counts how many old stories they have already told
 enum class Deed : uint8_t { Chat, Compliment, Joke, Insult, Gift, Flirt, HelpWork, Threaten, Fight, Rumour, Steal, AskWork, Apologise };
 
 struct DeedResult { bool ok = false; std::string text; };
@@ -35,7 +36,7 @@ class Region;
 constexpr Id kOutsider = -3;  // describe() for the ears of someone from elsewhere
 
 class Town {
-  friend class Region; friend struct Intrigue; friend struct Wildlife;
+  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving;
  public:
   explicit Town(const TownConfig& cfg);
   Town() = default;  // empty; only useful as a target for load()
@@ -209,6 +210,8 @@ class Town {
   // wild.cpp
   std::string beastText(int code, bool sure) const;     // "the wolves", "a bear", "Old Ragged"
   std::string wildTalk(const Person& p) const;
+  std::string markName(int i) const { return past_ && i >= 0 && i < static_cast<int>(past_->marks.size()) ? past_->marks[static_cast<size_t>(i)].name : "the old places"; }
+  std::string deepTalk(const Person& p) const;          // deep.cpp
 
   // people from elsewhere
   Id localOf(int32_t soul) const;                      // this settlement's record of a person, or None
@@ -231,6 +234,7 @@ class Town {
   const History* past_ = nullptr;         // belongs to the region; null in a town on its own
   const Powers* powers_ = nullptr;        // likewise
   const Wilds* wilds_ = nullptr;          // likewise
+  const Depths* depths_ = nullptr;        // likewise
   Vec2 homeCell_;                         // where the settlement stands in the region
   std::vector<float> view_;               // the town's opinion of each power; it moves as people see and hear things
   std::string name_;
