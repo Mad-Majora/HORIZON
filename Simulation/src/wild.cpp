@@ -459,6 +459,7 @@ DeedResult Region::hunt(int32_t band, Way how, int helpers) {
   Wilds& w = *wilds_; const Band* seen = w.find(band); if (!seen) return {false, "They have moved on."};
   if (w.facing >= 0) return {false, "Something is standing in your way."};
   if (depths_->inside >= 0) return {false, "Not from in here."};
+  if (outside_) return {false, "Set out from a town."};
   const Band was = *seen; const int t = player_; Town& c = at(t); const Id me = c.player_; helpers = clampi(helpers, 0, 6);
   if (c.P(me).injury > 0.6f) return {false, "You are too badly hurt to go anywhere."};
   const int mins = huntMinutes(band, how); if (mins > 1200) return {false, "That is more than a day away. Get closer first."};
@@ -505,6 +506,8 @@ DeedResult Region::hunt(int32_t band, Way how, int helpers) {
   watchPlayer(); return {true, text};
 }
 
+static bool hostile(const Band& b, bool dark) { return dangerous(b.kind) && (b.kind != Beast::Wight || dark) && (b.act != Roam::Den || b.kind == Beast::Wight) && (b.kind != Beast::Wolf || b.fed <= 70); }
+
 // Called as the player sets out for somewhere: the first thing dangerous enough to stop them. Hunters come to the road from a
 // couple of kilometres off, so about one journey in eleven is stopped.
 bool Region::waylaid(int to) {
@@ -512,27 +515,66 @@ bool Region::waylaid(int to) {
   const int hours = static_cast<int>((j.arriveT - j.departT) / 60) + 1; Wildlife g(*this);
   for (int k = 0; k <= hours * 2; ++k) {
     const Vec2 p = where(j, static_cast<double>(j.departT) + k * 30.0); const int hour = static_cast<int>((now_ + k * 30) % kDay) / 60; const bool dark = hour >= 21 || hour < 5;
-    for (const Band& b : w.bands) { if (!dangerous(b.kind) || (b.kind == Beast::Wight && !dark) || (b.act == Roam::Den && b.kind != Beast::Wight) || (b.kind == Beast::Wolf && b.fed > 70)) continue; if (Wildlife::apart(p.x, p.y, b.x, b.y) > (b.kind == Beast::Boar ? 2.0f : 6.0f)) continue; if (g.rng.chance(b.kind == Beast::Boar ? 0.05f : 0.16f)) { w.facing = b.id; w.bound = static_cast<int16_t>(to); return true; } }
+    for (const Band& b : w.bands) { if (!hostile(b, dark)) continue; if (Wildlife::apart(p.x, p.y, b.x, b.y) > (b.kind == Beast::Boar ? 2.0f : 6.0f)) continue; if (g.rng.chance(b.kind == Beast::Boar ? 0.05f : 0.16f)) { w.facing = b.id; w.bound = static_cast<int16_t>(to); return true; } }
   }
   return false;
+}
+// The same chance for somebody the game is walking across the map, minute by minute, wherever they have got to.
+void Region::noticed(Minute until) {
+  Wilds& w = *wilds_; Wildlife g(*this);
+  for (Minute t = now_ + 1; t <= until; ++t) {
+    if (w.facing >= 0) { const Band* b = w.find(w.facing); if (b) { const Vec2 q = where(*b, static_cast<double>(t)); if (Wildlife::apart(cell_.x, cell_.y, q.x, q.y) <= 9) continue; } w.facing = -1; }  // gone, or left behind
+    if (t < wary_) continue;
+    const int hour = static_cast<int>(t % kDay) / 60; const bool dark = hour >= 21 || hour < 5;
+    for (const Band& b : w.bands) { if (!hostile(b, dark)) continue; const Vec2 q = where(b, static_cast<double>(t)); if (Wildlife::apart(cell_.x, cell_.y, q.x, q.y) > (b.kind == Beast::Boar ? 2.0f : 6.0f)) continue; if (g.rng.chance((b.kind == Beast::Boar ? 0.05f : 0.16f) / 30)) { w.facing = b.id; w.bound = -1; break; } }
+  }
 }
 std::string Region::facingText() const {
   const Band* b = wilds_->facing >= 0 ? wilds_->find(wilds_->facing) : nullptr; if (!b) return "";
   const std::string what = b->legend >= 0 ? capital(wilds_->legends[ix(b->legend)]) : capital(beastGroup(b->kind, b->count));
   static const char* const how[kBeasts] = {"", "", " breaks out of the undergrowth ahead of you, head down.", "", "", " step out onto the road. They are thin, and in no hurry.", " stands up on its hind legs in the middle of the road, and looks at you.", " is sitting on the bridge stones, breaking something open. It has not finished eating, but it has seen you.", " drop out of the sun and land on the road between you and where you are going.", " are standing along both sides of the road, quite still. It has gone very cold.", " lies across the road like a fallen wall. One eye opens."};
-  return what + how[static_cast<int>(b->kind)];
+  static const char* const open[kBeasts] = {"", "", " breaks out of the undergrowth, head down.", "", "", " come out of the long grass, spread wide. They are thin, and in no hurry.", " stands up on its hind legs, and looks at you.", " is sitting on a rock, breaking something open. It has not finished eating, but it has seen you.", " drop out of the sun and land in front of you.", " are standing all around you, quite still. It has gone very cold.", " lies along the ground like a fallen wall. One eye opens."};
+  return what + (outside_ ? open : how)[static_cast<int>(b->kind)];
+}
+static int larder(const Household& h) { for (Good f : {Good::Meat, Good::Fish, Good::Livestock}) if (h.pantry[static_cast<int>(f)] >= 2) return static_cast<int>(f); return -1; }
+static float faceOdds(const Region& r, const Band& b, Stance s) {
+  const Beast k = b.kind; return s == Stance::Fight ? r.odds(b.id, Way::Fight, 0) : s == Stance::Run ? (flies(k) || k == Beast::Wolf ? 0.3f : 0.62f) : s == Stance::Hide ? 0.45f + r.wilds().craft * 0.004f : k == Beast::Wight ? 0.05f : k == Beast::Wyrm ? 0.4f : 0.86f;
+}
+static std::string faceText(Stance s, bool through, bool many) {
+  const std::string it = many ? "they" : "it";
+  if (through) return s == Stance::Fight ? "You fight, and somehow you are the one still standing." : s == Stance::Run ? "You run until your lungs burn. Nothing follows you far." : s == Stance::Hide ? "You lie flat in a ditch and count your breaths until " + it + (many ? " have" : " has") + " gone." : capital(it) + (many ? " take" : " takes") + " the food, and you walk past without looking back.";
+  return s == Stance::Fight ? "You fight, and you lose." : s == Stance::Run ? "You run, and " + it + (many ? " are" : " is") + " faster." : s == Stance::Hide ? capital(it) + (many ? " find" : " finds") + " you." : capital(it) + (many ? " want" : " wants") + " more than that.";
+}
+DeedResult Region::faceOutside(Stance s) {
+  Wilds& w = *wilds_; if (w.facing < 0 || !w.find(w.facing)) { w.facing = -1; return {false, "There is nothing there."}; }
+  Town& c = at(player_); const Id me = c.player_; Household& h = c.houseOf(c.P(me)); std::string text; bool through = false;
+  { Wildlife g(*this); Band* b = g.find(w.facing); const Beast k = b->kind; const bool many = b->count > 1; const int food = larder(h); if (s == Stance::Feed && food < 0) return {false, "You have no meat or fish to throw."};
+    const float p = faceOdds(*this, *b, s); if (s == Stance::Feed) h.pantry[food] -= 2;
+    through = g.rng.chance(p); text = faceText(s, through, many);
+    if (through) { w.craft = std::min(100.0f, w.craft + (s == Stance::Fight ? 6.0f : 1.0f)); if (s != Stance::Fight) g.seek(*b, 16); }
+    else { const float hit = g.rng.range(0.25f, 0.6f); g.wound(c.P(me), hit); mauled_ = g.code(*b, false); b->harm += 2; text += " You get away in the end, bleeding."; if (!monstrous(k) || flies(k)) g.seek(*b, 16); } }
+  if (through && s == Stance::Fight) { const int32_t what = cullBand(w.facing); if (trophies_.size() < 50) trophies_.push_back(what); Wildlife(*this).tidy(); }
+  w.facing = -1; w.bound = -1; wary_ = now_ + 90; return {through, text};
+}
+std::string Region::homeFromTheWild() {
+  std::string text; Town& c = at(player_); const Id gate = c.findPlace(PlaceKind::Gate, None);
+  if (mauled_ >= 0) { const int32_t code = mauled_; mauled_ = -1; Wildlife g(*this); const int32_t e = g.event(player_, Ev::Mauled, None, c.player_, gate, code, 2); c.witness(e, gate); }
+  float coin = 0; const std::vector<int32_t> won = std::move(trophies_); trophies_.clear(); for (int32_t code : won) coin += celebrate(code, {});
+  if (coin >= 1) text = "There was a price on what you killed, and " + coinText(coin) + " are yours.";
+  return text;
 }
 DeedResult Region::face(Stance s) {
+  if (outside_) return faceOutside(s);
   Wilds& w = *wilds_; const Band* seen = w.facing >= 0 ? w.find(w.facing) : nullptr; const int to = w.bound; if (!seen || player_ < 0 || to < 0 || to == player_) { w.facing = -1; return {false, "The road is clear."}; }
   Town& c = at(player_); const Id me = c.player_; Household& h = c.houseOf(c.P(me)); std::string text; bool through = false; const Id gate = c.findPlace(PlaceKind::Gate, None);
-  { Wildlife g(*this); Band* b = g.find(w.facing); const Beast k = b->kind; const bool many = b->count > 1; int food = -1; for (Good f : {Good::Meat, Good::Fish, Good::Livestock}) if (food < 0 && h.pantry[static_cast<int>(f)] >= 2) food = static_cast<int>(f);
+  { Wildlife g(*this); Band* b = g.find(w.facing); const bool many = b->count > 1; const int food = larder(h);
     if (s == Stance::Feed && food < 0) return {false, "You have no meat or fish to throw."};
-    const float p = s == Stance::Fight ? odds(b->id, Way::Fight, 0) : s == Stance::Run ? (flies(k) || k == Beast::Wolf ? 0.3f : 0.62f) : s == Stance::Hide ? 0.45f + w.craft * 0.004f : k == Beast::Wight ? 0.05f : k == Beast::Wyrm ? 0.4f : 0.86f;
+    const float p = faceOdds(*this, *b, s);
     if (s == Stance::Feed) h.pantry[food] -= 2;
-    through = g.rng.chance(p); const std::string it = many ? "they" : "it";
-    if (through && s == Stance::Fight) { const int what = g.code(*b, false); g.cull(*b, b->count); int by = player_; const float coin = g.reward(b->id, true, by); h.coin += coin; w.craft = std::min(100.0f, w.craft + 6); g.triumph(player_, me, what, gate, {}); text = "You fight, and somehow you are the one still standing." + (coin >= 1 ? " There was a price on " + std::string(many ? "their heads" : "its head") + ", and " + coinText(coin) + " are yours." : std::string("")); }
-    else if (through) { text = s == Stance::Run ? "You run until your lungs burn. Nothing follows you far." : s == Stance::Hide ? "You lie flat in a ditch and count your breaths until " + it + (many ? " have" : " has") + " gone." : capital(it) + (many ? " take" : " takes") + " the food, and you walk past without looking back."; w.craft = std::min(100.0f, w.craft + 1); g.seek(*b, 16); }
-    else { const float hit = g.rng.range(0.25f, 0.6f); g.wound(c.P(me), hit); const float drop = std::floor(h.coin * 0.2f); h.coin -= drop; text = std::string(s == Stance::Fight ? "You fight, and you lose." : s == Stance::Run ? "You run, and " + it + (many ? " are" : " is") + " faster." : s == Stance::Hide ? capital(it) + (many ? " find" : " finds") + " you." : capital(it) + (many ? " want" : " wants") + " more than that.") + " You crawl back to " + c.name_ + " bleeding" + (drop >= 1 ? ", and " + coinText(drop) + " lighter" : "") + "."; const int32_t e = g.event(player_, Ev::Mauled, None, me, gate, g.code(*b, false), 2); c.witness(e, gate); g.blame(*b, player_, 2); }
+    through = g.rng.chance(p); text = faceText(s, through, many);
+    if (through && s == Stance::Fight) { const int what = g.code(*b, false); g.cull(*b, b->count); int by = player_; const float coin = g.reward(b->id, true, by); h.coin += coin; w.craft = std::min(100.0f, w.craft + 6); g.triumph(player_, me, what, gate, {}); text += (coin >= 1 ? " There was a price on " + std::string(many ? "their heads" : "its head") + ", and " + coinText(coin) + " are yours." : std::string("")); }
+    else if (through) { w.craft = std::min(100.0f, w.craft + 1); g.seek(*b, 16); }
+    else { const float hit = g.rng.range(0.25f, 0.6f); g.wound(c.P(me), hit); const float drop = std::floor(h.coin * 0.2f); h.coin -= drop; text += std::string(" You crawl back to ") + c.name_ + " bleeding" + (drop >= 1 ? ", and " + coinText(drop) + " lighter" : "") + "."; const int32_t e = g.event(player_, Ev::Mauled, None, me, gate, g.code(*b, false), 2); c.witness(e, gate); g.blame(*b, player_, 2); }
     g.tidy(); }
   w.facing = -1; w.bound = -1;
   if (!through) { advance(90); return {false, text}; }
@@ -544,6 +586,9 @@ std::string Region::beastPlace(int32_t band, int from) const { const Band* b = w
 bool Region::wildsSound() const {
   const Wilds& w = *wilds_; const int t = size(), side = map_.n / kBlock, l = static_cast<int>(w.legends.size()); auto num = [](float v, float lo, float hi) { return v >= lo && v <= hi; }; const float n = static_cast<float>(map_.n);
   auto codeOk = [&](int c) { const int b = c & (kFatal - 1); return c >= 0 && c < 2 * kFatal && b % 16 < kBeasts && b / 16 <= l; }; auto who = [&](int q, Id i) { return q >= 0 && q < t && i >= 0 && i < static_cast<Id>(town(q).people_.size()); };
+  if (outside_ && (player_ < 0 || depths_->inside >= 0 || town(player_).player_ < 0 || !town(player_).P(town(player_).player_).away || !num(cell_.x, 0, n) || !num(cell_.y, 0, n))) return false;
+  if (trophies_.size() > 50 || (mauled_ != -1 && !codeOk(mauled_))) return false;
+  for (int32_t q : trophies_) if (!codeOk(q)) return false;
   if (w.grass.size() != ix(side * side) || w.dread.size() != ix(t) || !num(w.craft, 0, 100) || w.bound < -1 || w.bound >= t || l > 2000 || w.bands.size() > 5000) return false;
   for (float g : w.grass) if (!num(g, 0, 101)) return false;
   for (float g : w.dread) if (!num(g, 0, 101)) return false;

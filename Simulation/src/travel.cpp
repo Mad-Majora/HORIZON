@@ -53,24 +53,52 @@ void Region::renamePlayer(const std::string& given, const std::string& family) {
 DeedResult Region::travel(int to) {
   sync();
   if (depths_->inside >= 0) return {false, "You are inside " + history_->marks[static_cast<size_t>(depths_->inside)].name + ". Leave first."};
+  if (outside_) return {false, "You are already out in the country."};
   if (wilds_->facing >= 0) return {false, facingText()};
   if (player_ >= 0 && to >= 0 && to < size() && to != player_ && minutesBetween(player_, to) >= 0 && waylaid(to)) return {false, facingText()};
   return walkTo(to);
 }
 
-DeedResult Region::walkTo(int to) {
-  if (player_ < 0 || to < 0 || to >= size() || to == player_) return {false, "You are already here."};
-  const int mins = minutesBetween(player_, to); if (mins < 0) return {false, "There is no open road to " + sites_[static_cast<size_t>(to)].name + "."};
+void Region::leaveTown() {
   Town& a = at(player_); Person& me = a.P(a.player_);
   std::vector<Id>& o = a.L(me.act.place).occupants; o.erase(std::remove(o.begin(), o.end(), me.id), o.end()); me.inTown = false; me.away = true; me.act.place = a.findPlace(PlaceKind::Gate, None);
-  advance(mins);
-  const bool firstTime = at(to).player_ < 0 || at(to).P(at(to).player_).rels.empty();
-  const Id id = meetPlayer(to); Town& b = at(to); Person& you = b.P(id); Household &ha = a.houseOf(a.P(a.player_)), &hb = b.houseOf(you);
-  hb.coin = ha.coin; ha.coin = 0; for (int g = 0; g < kGoods; ++g) { hb.pantry[g] = ha.pantry[g]; ha.pantry[g] = 0; }
-  const Person& was = a.P(a.player_); for (int i = 0; i < kBizKinds; ++i) you.skill[i] = was.skill[i];
+}
+
+// At the gate, with everything they were carrying.
+void Region::enterTown(int to) {
+  const bool firstTime = at(to).player_ < 0 || (to != player_ && at(to).P(at(to).player_).rels.empty());
+  const Id id = meetPlayer(to); Town &a = at(player_), &b = at(to); Person& you = b.P(id);
+  if (to != player_) {
+    Household &ha = a.houseOf(a.P(a.player_)), &hb = b.houseOf(you);
+    hb.coin = ha.coin; ha.coin = 0; for (int g = 0; g < kGoods; ++g) { hb.pantry[g] = ha.pantry[g]; ha.pantry[g] = 0; }
+    const Person& was = a.P(a.player_); for (int i = 0; i < kBizKinds; ++i) you.skill[i] = was.skill[i];
+  }
   you.inTown = true; you.away = false; you.act = {}; you.act.place = b.findPlace(PlaceKind::Gate, None); b.L(you.act.place).occupants.push_back(id); you.from = None; you.departT = you.arriveT = b.now_; you.endT = INT64_MAX; you.settledT = b.now_;
   player_ = to; b.placed_ = a.placed_;
   if (firstTime) b.happen(Ev::Arrived, id, None, you.act.place, 0, 1);
+}
+
+DeedResult Region::placePlayer(int to) {
+  if (player_ < 0 || to < 0 || to >= size()) return {false, "There is nowhere to go."};
+  if (depths_->inside >= 0) return {false, "You are inside " + history_->marks[static_cast<size_t>(depths_->inside)].name + ". Leave first."};
+  sync(); at(player_).placed_ = true; if (!outside_ && to == player_) return {true, ""};
+  if (!outside_) leaveTown();
+  outside_ = false; wilds_->facing = -1; wilds_->bound = -1; enterTown(to);
+  std::string text = homeFromTheWild(); watchPlayer(); return {true, text};
+}
+
+bool Region::placeOutside(Vec2 cell) {
+  const float n = static_cast<float>(map_.n); if (player_ < 0 || depths_->inside >= 0 || !(cell.x >= 0 && cell.x <= n && cell.y >= 0 && cell.y <= n)) return false;
+  if (!outside_) { sync(); at(player_).placed_ = true; leaveTown(); outside_ = true; wilds_->facing = -1; wilds_->bound = -1; }
+  cell_ = cell; return true;
+}
+
+Vec2 Region::playerCell() const { if (outside_ || player_ < 0) return cell_; const Site& s = sites_[static_cast<size_t>(player_)]; return {static_cast<float>(s.x) + 0.5f, static_cast<float>(s.y) + 0.5f}; }
+
+DeedResult Region::walkTo(int to) {
+  if (player_ < 0 || to < 0 || to >= size() || to == player_) return {false, "You are already here."};
+  const int mins = minutesBetween(player_, to); if (mins < 0) return {false, "There is no open road to " + sites_[static_cast<size_t>(to)].name + "."};
+  leaveTown(); advance(mins); enterTown(to); const Town& b = at(to);
   return {true, "You walked " + std::to_string(mins / 60) + (mins / 60 == 1 ? " hour" : " hours") + (mins % 60 >= 10 ? " and " + std::to_string(mins % 60 / 10 * 10) + " minutes" : "") + " to " + b.name_ + "."};
 }
 
