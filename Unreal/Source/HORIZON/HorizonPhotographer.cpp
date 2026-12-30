@@ -43,10 +43,11 @@ FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = fals
 const FView Views[] = {
 	{ TEXT("1-peaks"), 8.5f, FVector(-2766, -6366, 1200), 1.f, 0.f, Sky(0.35f, 0.3f), false, true, -120.f },
 	{ TEXT("2-crags"), 17.f, FVector(-1566, -1666, 900), -2.f, 0.f, Sky(0.3f, 0.3f), false, true, -40.f },
-	{ TEXT("3-keep"), 17.8f, FVector(95, 0, 180), 8.f, 0.f, Sky(0.35f, 0.3f), false, false, 0.f, EFind::Sight },
-	{ TEXT("4-great-tree"), 10.f, FVector(62, 6, 170), 9.f, 0.f, Sky(0.25f, 0.4f), false, false, 0.f, EFind::Sight },
-	{ TEXT("5-columns"), 15.5f, FVector(110, 5, 180), 7.f, 0.f, Sky(0.4f, 0.4f), false, false, 0.f, EFind::Sight },
-	{ TEXT("6-woods-at-dawn"), 7.2f, FVector(-900, -1100, 170), 0.f, 0.f, Sky(0.2f, 0.1f), false, true, 60.f },
+	{ TEXT("3-arch"), 10.f, FVector(85, 7, 180), 7.f, 0.f, Sky(0.35f, 0.3f), false, false, 0.f, EFind::Sight },
+	{ TEXT("4-great-tree"), 16.5f, FVector(75, 9, 170), 12.f, 0.f, Sky(0.25f, 0.4f), false, false, 0.f, EFind::Sight },
+	{ TEXT("5-colossus"), 15.5f, FVector(80, 18, 180), 10.f, 0.f, Sky(0.4f, 0.4f), false, false, 0.f, EFind::Sight },
+	{ TEXT("6-falls"), 11.5f, FVector(52, 8, 200), 6.f, 0.f, Sky(0.3f, 0.3f), false, false, 0.f, EFind::Sight },
+	{ TEXT("7-woods-at-dawn"), 7.2f, FVector(-900, -1100, 170), 0.f, 0.f, Sky(0.2f, 0.1f), false, true, 60.f },
 };
 }
 
@@ -126,7 +127,7 @@ bool AHorizonPhotographer::SetUpShot()
 			{
 				FVector Stand = Foot + FRotator(0, Turn, 0).Vector() * View.Offset.X * 100.0;
 				Stand.Z = Sim->GetLandHeight(Stand) + View.Offset.Z;
-				const double Side = FMath::Cos(FMath::DegreesToRadians(Turn - (View.Hour < 12.f ? 40.0 : 140.0))) * 500.0, Score = FMath::Min(Stand.Z - Foot.Z, 900.0) + Side;
+				const double Side = FMath::Cos(FMath::DegreesToRadians(Turn - (View.Hour < 12.f ? 40.0 : 140.0))) * 500.0, Front = View.Offset.Y == 8.0 ? FMath::Cos(FMath::DegreesToRadians(Turn) - Best->turn) * 3000.0 : 0.0, Score = FMath::Min(Stand.Z - Foot.Z, 900.0) + Side + Front;
 				if (Score > Good) { Good = Score; Where = Stand; Aim.Yaw = Turn + 180.0; }
 			}
 			for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }

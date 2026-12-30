@@ -69,6 +69,15 @@ FString UHorizonTownSubsystem::GetWhereabouts() const
 {
 	const APlayerController* Player = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	const APawn* Body = Player ? Player->GetPawn() : nullptr;
+	if (Body && Region && Country)
+	{
+		const FVector Feet = Body->GetActorLocation();
+		for (size_t I = 0; I < Country->landmarks.size(); ++I)
+		{
+			const hz::Country::Landmark& L = Country->landmarks[I];
+			if (FVector::DistSquared2D(Feet, FVector(L.x, L.y, 0.0) * 100.0) < FMath::Square((L.flat + 40.0) * 100.0)) { return ToF(Region->landmarks()[I].name); }
+		}
+	}
 	return Body && GetDistanceToTown(Body->GetActorLocation()) > 1000.f ? FString::Printf(TEXT("Near %s"), *GetTownName()) : GetTownName();
 }
 

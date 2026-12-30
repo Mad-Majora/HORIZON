@@ -18,8 +18,8 @@ public:
 	using Line = std::vector<Point>;
 	struct Settlement { float x = 0, y = 0, w = 0, h = 0, level = 0, inner = 0, outer = 0; };  // corner, size, floor height, flat ground and where it ends
 	struct Bridge { float x = 0, y = 0, z = 0, turn = 0, length = 0, width = 0; };
-	/** Something to steer by. Kind counts as hz::plants::Sight does. Mark is its place in the chronicle's list, or -1 for a work of nature. */
-	struct Landmark { int kind = 0; float x = 0, y = 0, z = 0, turn = 0; uint32_t dice = 0; int mark = -1; };
+	/** Where one of the region's landmarks stands, with the same number, and how large. Look and ruined decide its shape. */
+	struct Landmark { int kind = 0, look = 0; bool ruined = false; float x = 0, y = 0, z = 0, turn = 0, size = 1, flat = 0, pool = 0, reach = 0; };  // flat: level ground about it. pool: water about it, just below that. reach: how far off it is seen
 	struct Colour { float r = 0, g = 0, b = 0, white = 0; };  // white: snow that never melts
 
 	/** The country is drawn at this many metres to a map cell. The simulation thinks of a cell as 300 m, which would make every walk three times as long. */
@@ -44,6 +44,8 @@ public:
 	Colour leaves(int kind, float x, float y, float luck) const;
 	/** Height of the water's surface where there is a river, a lake or the sea, else -10000. */
 	float waterAt(float x, float y) const;
+	/** The surface of the pool about a landmark that has one. */
+	static float poolLevel(const Landmark& l) { return l.z + 2.4f; }
 	/** From the simulation's map cells to metres, and back. */
 	Vec2 place(Vec2 cell) const { return {(cell.x - centreX_) * scale_ + offsetX_, (cell.y - centreY_) * scale_ + offsetY_}; }
 	Vec2 cell(Vec2 metres) const { return {(metres.x - offsetX_) / scale_ + centreX_, (metres.y - offsetY_) / scale_ + centreY_}; }

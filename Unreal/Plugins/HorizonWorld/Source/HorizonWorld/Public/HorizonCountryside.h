@@ -54,6 +54,7 @@ private:
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Cube;
 	UPROPERTY() TObjectPtr<UStaticMesh> Plane;
+	UPROPERTY() TObjectPtr<UStaticMesh> Cylinder;
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> TreeShapes;  // every shape of every kind, first the fine ones and then the plain ones for far away
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> HerbShapes;
 	UPROPERTY() TObjectPtr<UStaticMesh> BoulderShape;

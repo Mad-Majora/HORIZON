@@ -104,7 +104,7 @@ bool FHorizonCountryTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("Landmarks are in sight (%d)"), Land->GetSightCount()), Land->GetSightCount() > 10);
 			for (const hz::Country::Landmark& L : Sim->GetCountry()->landmarks)
 			{
-				if (L.kind < 5) { continue; }  // the others are open in the middle
+				if (L.kind != static_cast<int>(hz::LandmarkKind::Tomb) && L.kind != static_cast<int>(hz::LandmarkKind::Beacon)) { continue; }  // solid in the middle
 				const FVector Spot = FVector(L.x, L.y, 0) * 100.0;
 				Goto(Spot + FVector(2600, 0, 0), TEXT("At a landmark"));
 				FHitResult Hit;

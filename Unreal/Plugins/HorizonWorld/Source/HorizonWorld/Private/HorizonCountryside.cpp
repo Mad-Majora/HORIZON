@@ -24,7 +24,7 @@ constexpr double Biggest = 1600.0, Margin = 3200.0;       // the largest squares
 constexpr int32 Finest = 6, Steps = 32, SolidFrom = 5;    // squares of 50 m and less can be walked on
 constexpr double GroveSize = 96.0, GroveReach = 1200.0, GroveNear = 130.0, TreeEvery = 8.0;
 constexpr double SwardSize = 12.0, SwardReach = 52.0;
-constexpr double SightReach = 4500.0, SightSolid = 450.0;
+constexpr double SightReach = 1600.0, SightSolid = 450.0;
 constexpr double TownIn = 1100.0, TownOut = 1500.0, BeastReach = 700.0;
 
 double Square(int32 Level) { return Biggest / static_cast<double>(1 << Level); }
@@ -37,10 +37,12 @@ AHorizonCountryside::AHorizonCountryside()
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeAsset(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderAsset(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneAsset(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> PaintAsset(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	Cube = CubeAsset.Object;
 	Plane = PlaneAsset.Object;
+	Cylinder = CylinderAsset.Object;
 	Paint = PaintAsset.Object;
 }
 
@@ -105,6 +107,14 @@ void AHorizonCountryside::BuildWater()
 	Sea->SetCastShadow(false);
 	Sea->RegisterComponent();
 	const double Middle = Land.size / 2.0;
+	UInstancedStaticMeshComponent* Pools = Part(Cylinder, false);
+	Pools->SetMaterial(0, Water);
+	Pools->SetCastShadow(false);
+	Pools->RegisterComponent();
+	for (const hz::Country::Landmark& L : Land.landmarks)
+	{
+		if (L.pool > 0.f) { Pools->AddInstance(FTransform(FQuat::Identity, FVector(L.x, L.y, hz::Country::poolLevel(L) - 0.05) * 100.0, FVector(L.pool * 2, L.pool * 2, 0.1))); }
+	}
 	Sea->AddInstance(FTransform(FQuat::Identity, FVector(Land.left + Middle, Land.top + Middle, Land.sea) * 100.0, FVector(Land.size + 30000.0, Land.size + 30000.0, 1.0)));
 
 	UProceduralMeshComponent* Rivers = NewObject<UProceduralMeshComponent>(this, TEXT("Rivers"));
@@ -467,12 +477,13 @@ void AHorizonCountryside::BuildSight(int32 Index, bool bSolid)
 {
 	const hz::Country& Land = *GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetCountry();
 	const hz::Country::Landmark& L = Land.landmarks[static_cast<size_t>(Index)];
-	const uint32 Variant = L.dice % 3;
-	TSharedPtr<hz::plants::Plant>& Shape = SightShapes.FindOrAdd(L.kind * 3 + static_cast<int32>(Variant));
-	if (!Shape) { Shape = MakeShared<hz::plants::Plant>(hz::plants::sight(static_cast<hz::plants::Sight>(L.kind), Variant * 11 + 7)); }
+	const hz::plants::Sight Kind = static_cast<hz::plants::Sight>(L.kind);
+	TSharedPtr<hz::plants::Plant>& Shape = SightShapes.FindOrAdd(hz::plants::sightShape(Kind, L.look, L.ruined));
+	if (!Shape) { Shape = MakeShared<hz::plants::Plant>(hz::plants::sight(Kind, L.look, L.ruined)); }
 	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this);
 	Mesh->SetupAttachment(RootComponent);
 	Mesh->SetRelativeLocationAndRotation(FVector(L.x, L.y, L.z) * 100.0, FRotator(0, FMath::RadiansToDegrees(L.turn), 0));
+	Mesh->SetRelativeScale3D(FVector(L.size));
 	Mesh->SetCollisionProfileName(bSolid ? TEXT("BlockAll") : TEXT("NoCollision"));
 	Mesh->RegisterComponent();
 	const hz::Country::Colour Green = Land.leaves(0, L.x, L.y, 0.5f);
@@ -511,7 +522,7 @@ void AHorizonCountryside::UpdateSights(const FVector& Eye, bool bAll)
 		const hz::Country::Landmark& L = Land.landmarks[static_cast<size_t>(I)];
 		const double Away = FVector2D::Distance(FVector2D(L.x, L.y), FVector2D(Eye) / 100.0);
 		const FSight* Old = Sights.Find(I);
-		const bool bWanted = Away < SightReach + (Old ? 300.0 : 0.0), bSolid = Away < SightSolid + (Old && Old->bSolid ? 100.0 : 0.0);
+		const bool bWanted = Away < FMath::Max(SightReach, static_cast<double>(L.reach)) + (Old ? 300.0 : 0.0), bSolid = Away < SightSolid + (Old && Old->bSolid ? 100.0 : 0.0);
 		if (Old && bWanted && Old->bSolid == bSolid) { continue; }
 		if (!Old && !bWanted) { continue; }
 		if (bWanted && !bAll && ++Made > 1) { continue; }  // one at a time while playing

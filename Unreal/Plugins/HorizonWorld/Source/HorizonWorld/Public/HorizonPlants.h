@@ -23,9 +23,14 @@ enum class Herb : uint8_t { Grass, Bush, Fern, Flower, Reed, Count };
 constexpr int Herbs = static_cast<int>(Herb::Count);
 Plant herb(Herb kind, int which);
 
-/** Something seen from far away that people steer by. */
-enum class Sight : uint8_t { Keep, Ring, Ribs, Obelisk, Arch, Needles, GreatTree, Count };
+/** Something seen from far away that people steer by. In the order of hz::LandmarkKind. */
+enum class Sight : uint8_t { Ruin, Spears, Bones, Rest, Watch, Horn, Needles, Arch, Falls, Elder, Table, Stack, SkyStone, StoneWood, Terraces, Ring, Stair, Giant, Colossus, Beacon, Bell, Span, Tomb, Harp, Count };
 constexpr int Sights = static_cast<int>(Sight::Count);
-/** Stands on level ground and reaches some metres below it. Dice makes each one different. */
-Plant sight(Sight kind, uint32_t dice);
+/**
+ * Stands on level ground and reaches some metres below it. Each looks the way landmarkText() in the simulation tells it,
+ * which has two or three ways for most kinds, chosen by look. X runs along a bridge, and away from the cliff of a waterfall.
+ */
+Plant sight(Sight kind, int look, bool ruined);
+/** Which look and state make a different shape, so that alike ones are only made once. */
+int sightShape(Sight kind, int look, bool ruined);
 }  // namespace hz::plants
