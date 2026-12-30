@@ -334,6 +334,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     case Topic::Wilds: return wildTalk(p);
     case Topic::Depths: return deepTalk(p);
     case Topic::Magic: return magicTalk(p);
+    case Topic::Sights: return sightTalk(p);
     case Topic::Power: return powerTalk(p, r.trust > 32 || (powers_ && p.faction >= 0 && powers_->mine == p.faction));
     case Topic::Greeting: {
       if (player_ >= 0 && a >= 14 && r.familiarity < 18) if (const Past* g = grudgeStory(p, P(player_))) { const Teller tl = teller(p); return "A " + P(player_).family + ". You've some nerve. " + past_->tell(*g, &tl) + "."; }

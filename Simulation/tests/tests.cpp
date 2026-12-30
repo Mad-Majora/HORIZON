@@ -397,18 +397,18 @@ struct Lived {
 static void everywhere() {
   Region r = region(5); r.addPlayer(2, "Ryn", "Ashford"); r.advance(20 * kDay); r.travel(0); r.advance(5 * kDay);
   TownConfig k; k.seed = 7; Town t(k); t.advance(kDaysPerYear * kDay);
-  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 6049782431093028578ULL && b == 1696848587378770950ULL, "region %lluULL town %lluULL", a, b);
+  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 9864539596340939274ULL && b == 1696848587378770950ULL, "region %lluULL town %lluULL", a, b);
   Rng g(5); for (int m = 0; m < (int)r.depths().delves.size(); ++m) {  // and the same for everything a player can do in the old places
     r.enter(m, 0, 4); const Depths& w = r.depths(); for (int q = 0; q < 50 && w.inside >= 0; ++q) { if (w.haunt >= 0 || w.band >= 0) { r.stand((Stance)(q % 4)); continue; } r.search(); const int n = (int)w.delves[(size_t)w.inside].halls.size(), at = g.below(n); for (int i = 0; i < 12; ++i) r.take(relicId(m, i)); r.force(at); r.step(g.below(n), q % 3 != 0); }
     for (int q = 0; q < 40 && w.inside >= 0; ++q) { r.stand(Stance::Fight); r.leaveDeep(); } r.advance(6 * kDay);
   }
-  const unsigned long long c = r.hash(); CHECK(r.depths().inside < 0 && c == 8506375928332049882ULL, "old places %lluULL", c);
+  const unsigned long long c = r.hash(); CHECK(r.depths().inside < 0 && c == 8294498745728285227ULL, "old places %lluULL", c);
   Magic& m = const_cast<Magic&>(r.magic()); for (float& v : m.known) v = 45;  // and for everything they can do that nobody else can
   for (int q = 0; q < 90; ++q) { const int town = r.playerTown(), people = (int)r.town(town).people().size(); const Gift what = (Gift)(q % kGifts); m.strain = 0; r.cast(what, what == Gift::Dead ? m.haunts.empty() ? 0 : m.haunts[0].id : g.below(people)); r.learnFrom(g.below(people)); r.answerCharge((Plea)(q % 3)); if (q % 9 == 0) r.askBlessing(); if (q % 20 == 0) r.visitHermit(0, true); if (q % 30 == 29) r.travel((town + 1) % r.size()); r.advance(700); }
-  const unsigned long long d = r.hash(); CHECK(d == 7640076627444330260ULL, "magic %lluULL", d);
+  const unsigned long long d = r.hash(); CHECK(d == 12338324023151070661ULL, "magic %lluULL", d);
   Lived l{r}; r.advance(9 * 60); l.coin() = 3000; const bool roof = r.takeHome(l.house(true), true).ok; l.job(); l.until(hm(9)); l.c().workShift(); l.c().adopt(); r.sync(); int asked = 0; for (const Person& p : l.c().people()) if (asked < 25 && p.alive && p.inTown && !p.player) { ++asked; l.until(hm(18)); l.c().deed(Deed::Flirt, p.id); r.suit(Suit::AskOut, p.id); }  // and for an ordinary life, and the one after it
   for (const Business& x : l.c().businesses()) if (l.c().buyShop(x.id).ok) break;
-  r.sync(); const_cast<Life&>(r.life()).dying = 1; r.advance(12 * kDay); const unsigned long long e = r.hash(); CHECK(roof && r.life().line.size() == 1 && e == 1660838290113360635ULL, "a life %lluULL", e);
+  r.sync(); const_cast<Life&>(r.life()).dying = 1; r.advance(12 * kDay); const unsigned long long e = r.hash(); CHECK(roof && r.life().line.size() == 1 && e == 17103099216505535986ULL, "a life %lluULL", e);
 }
 static void year_a() { yearOf(6); }
 static void year_b() { yearOf(11); }
@@ -627,6 +627,37 @@ static void lifeOf(uint64_t seed) {
   }
 }
 
+// Something on the skyline wherever you stand, nothing standing where it could not, and everyone with something to say about it.
+static void skyline() {
+  for (uint64_t seed : {3, 5, 8, 21}) {
+    Region r = region(seed); const RegionMap& m = r.map(); const std::vector<Landmark>& l = r.landmarks(); const History& h = r.history(); CHECK(l.size() > 50 && l.size() < 160, "%zu landmarks", l.size());
+    std::set<std::string> names, looks; std::set<int> kinds; std::vector<int> own((size_t)r.size(), -1); std::set<int32_t> road; for (const Road& w : r.roads()) road.insert(w.cells.begin(), w.cells.end());
+    for (size_t i = 0; i < l.size(); ++i) {
+      const Landmark& a = l[i]; CHECK(a.id == (int)i); CHECK(names.insert(a.name).second, "two called %s", a.name.c_str()); kinds.insert((int)a.kind); looks.insert(r.landmarkText((int)i)); CHECK(!r.landmarkText((int)i).empty() && std::string(landmarkKindName(a.kind)).size() > 3);
+      if (i < h.marks.size()) { CHECK((int)a.kind == (int)h.marks[i].kind && a.name == h.marks[i].name && a.x == h.marks[i].x && a.y == h.marks[i].y); continue; }
+      const Land g = m.at(a.x, a.y); CHECK((g == Land::Sea) == (a.kind == LandmarkKind::Stack) && (g == Land::River) == (a.kind == LandmarkKind::Falls || a.kind == LandmarkKind::Span), "%s stands in the wrong place", a.name.c_str()); CHECK(!road.count(a.y * m.n + a.x), "%s blocks the road", a.name.c_str());
+      if (raised(a.kind)) CHECK(a.year > h.from && a.year < h.to && a.house >= 0 && !r.landmarkPast((int)i).empty(), "%s was built in %d", a.name.c_str(), a.year); else CHECK(a.year == -1 && a.house == -1 && !a.ruined);
+      if (a.event >= 0) CHECK(h.events[(size_t)a.event].year < a.year && r.landmarkPast((int)i).find("after") != std::string::npos);
+      for (const Site& s : r.sites()) CHECK(std::abs(s.x - a.x) + std::abs(s.y - a.y) > 1);
+      for (size_t k = 0; k < i; ++k) CHECK(l[k].x != a.x || l[k].y != a.y, "two in one place");
+    }
+    for (const Landmark& a : l) if (a.town >= 0) { CHECK(own[(size_t)a.town] < 0); own[(size_t)a.town] = (int)a.kind; const Site& s = r.sites()[(size_t)a.town]; CHECK(std::hypot(s.x - a.x, s.y - a.y) < 11.5); }
+    std::set<int> given; for (int k : own) CHECK(k >= 0 && given.insert(k).second, "a settlement with nothing of its own"); CHECK(kinds.size() >= 18, "%zu kinds", kinds.size()); CHECK(looks.size() > 30);
+    // From every cell anyone can walk to there is something to walk towards, and usually more than one.
+    std::vector<uint8_t> land((size_t)(m.n * m.n), 0); std::vector<int> todo{r.sites()[0].y * m.n + r.sites()[0].x}; land[(size_t)todo[0]] = 1; int all = 0, bare = 0, rich = 0;
+    while (!todo.empty()) { const int c = todo.back(); todo.pop_back(); const int x = c % m.n, y = c / m.n; ++all; const size_t n = r.inSight({x + 0.5f, y + 0.5f}).size(); bare += n == 0; rich += n > 1; for (auto [i, j] : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) if (m.at(x + i, y + j) != Land::Sea && !land[(size_t)((y + j) * m.n + x + i)]) { land[(size_t)((y + j) * m.n + x + i)] = 1; todo.push_back((y + j) * m.n + x + i); } }
+    CHECK(bare * 200 < all, "%d of %d cells see nothing", bare, all); CHECK(rich * 10 > all * 9, "%d of %d", rich, all); printf("seed %d: %zu landmarks, %zu kinds, %d of %d cells see none, %d see several\n", (int)seed, l.size(), kinds.size(), bare, all, rich);
+    std::set<std::string> said; for (int t = 0; t < r.size(); ++t) for (Id i = 0; i < 40; ++i) said.insert(r.town(t).say(i, Topic::Sights)); CHECK(said.size() > 80, "%zu things to say", said.size());
+  }
+  Region r = hamlet(5); CHECK(!r.visitLandmark(0).ok); r.addPlayer(1, "Ryn", "Ashford"); r.advance(10 * 60); const int n = (int)r.landmarks().size(); CHECK(!r.visitLandmark(-1).ok && !r.visitLandmark(n).ok); const std::vector<int32_t> see = r.inSight(r.playerCell()); CHECK(!see.empty());
+  const int go = see[0]; const Minute t0 = r.now(); const std::string before = r.landmarkText(go); DeedResult d = r.visitLandmark(go); CHECK(d.ok, "%s", d.text.c_str()); CHECK(r.now() >= t0 + 2 * r.landmarkMinutes(go) && r.landmarks()[(size_t)go].seen == 1 && r.landmarkText(go).size() > before.size() && r.playerTown() == 1); wholeRegion(r);
+  int with = 0, no = 0; for (int day = 0; day < 6 && !with; ++day) { for (int k = 0; k < 2000 && (int)(r.now() % kDay) / 60 != 18; ++k) r.advance(30); const Town& c = r.town(1); for (const Person& p : c.people()) { if (with || !p.alive || p.player || !p.inTown || p.visitor || c.age(p) < 20) continue; const Id who = p.id; for (int k = 0; k < 5; ++k) r.at(1).deed(Deed::Gift, who, None, 5); r.sync(); const Rel* q = c.findRel(who, c.player()); const float was = q ? q->affection : 0; d = r.visitLandmark(go, who); if (!d.ok) { ++no; continue; } ++with; CHECK(d.text.find("says, \"") != std::string::npos); CHECK(c.findRel(who, c.player())->affection > std::min(was, 99.0f), "%f then %f", was, c.findRel(who, c.player())->affection); CHECK(c.people()[(size_t)who].inTown && !c.people()[(size_t)who].away); break; } wholeRegion(r); }
+  CHECK(with > 0, "nobody would come, %d refusals", no); CHECK(!r.visitLandmark(go, 99999).ok && !r.visitLandmark(go, r.town(1).player()).ok);
+  const Landmark& far = r.landmarks().back(); CHECK(r.placeOutside({far.x + 0.5f, far.y + 0.5f}) && far.seen == 1); CHECK(!r.visitLandmark(go).ok);
+  const uint64_t was = r.hash(); Region q; CHECK(q.load(r.save()) && q.hash() == was && q.landmarks().size() == r.landmarks().size() && q.landmarks().back().name == far.name); for (Id i = 0; i < 20; ++i) CHECK(q.town(0).say(i, Topic::Sights) == r.town(0).say(i, Topic::Sights));
+  std::vector<Landmark>& bad = const_cast<std::vector<Landmark>&>(q.landmarks()); const int keep = bad[3].house; bad[3].house = 9999; CHECK(!Region().load(q.save())); bad[3].house = (int16_t)keep; bad[3].x = -1; CHECK(!Region().load(q.save()));
+}
+
 static void settling() { lifeOf(3); }
 static void rooted() { lifeOf(8); }
 
@@ -653,7 +684,7 @@ static void lineage() {
 }
 
 int main(int c, char** v) {
-  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"depths", depths}, {"delver", delver}, {"strolling", strolling}, {"placing", placing}, {"roaming", roaming}, {"magic", magic}, {"gifted", gifted}, {"settling", settling}, {"rooted", rooted}, {"heirs", heirs}, {"lineage", lineage}, {"year_a", year_a}, {"year_b", year_b}};
+  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"depths", depths}, {"delver", delver}, {"strolling", strolling}, {"placing", placing}, {"roaming", roaming}, {"magic", magic}, {"gifted", gifted}, {"skyline", skyline}, {"settling", settling}, {"rooted", rooted}, {"heirs", heirs}, {"lineage", lineage}, {"year_a", year_a}, {"year_b", year_b}};
   for (auto& t : all) if (c < 2 || !strcmp(v[1], t.n)) t.f();
   printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }
