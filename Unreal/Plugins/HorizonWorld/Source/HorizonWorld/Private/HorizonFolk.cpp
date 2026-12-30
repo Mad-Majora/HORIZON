@@ -14,7 +14,7 @@ namespace
 {
 constexpr double NearReach = 6500.0, FarReach = 45000.0, FaceReach = 1600.0;  // centimetres
 
-const FLinearColor Dyes[] = { FLinearColor(0.09f, 0.14f, 0.27f), FLinearColor(0.27f, 0.07f, 0.05f), FLinearColor(0.1f, 0.18f, 0.08f), FLinearColor(0.31f, 0.21f, 0.07f), FLinearColor(0.24f, 0.2f, 0.16f), FLinearColor(0.16f, 0.09f, 0.05f), FLinearColor(0.2f, 0.09f, 0.18f), FLinearColor(0.38f, 0.34f, 0.27f), FLinearColor(0.07f, 0.17f, 0.17f) };
+const FLinearColor ClothDyes[] = { FLinearColor(0.09f, 0.14f, 0.27f), FLinearColor(0.27f, 0.07f, 0.05f), FLinearColor(0.1f, 0.18f, 0.08f), FLinearColor(0.31f, 0.21f, 0.07f), FLinearColor(0.24f, 0.2f, 0.16f), FLinearColor(0.16f, 0.09f, 0.05f), FLinearColor(0.2f, 0.09f, 0.18f), FLinearColor(0.38f, 0.34f, 0.27f), FLinearColor(0.07f, 0.17f, 0.17f) };
 const FLinearColor Trousers[] = { FLinearColor(0.12f, 0.09f, 0.06f), FLinearColor(0.09f, 0.085f, 0.08f), FLinearColor(0.2f, 0.16f, 0.11f), FLinearColor(0.07f, 0.08f, 0.1f) };
 const FLinearColor Hairs[] = { FLinearColor(0.02f, 0.015f, 0.012f), FLinearColor(0.07f, 0.035f, 0.015f), FLinearColor(0.16f, 0.08f, 0.03f), FLinearColor(0.36f, 0.24f, 0.09f), FLinearColor(0.27f, 0.08f, 0.02f), FLinearColor(0.045f, 0.025f, 0.015f) };
 const FLinearColor Skins[] = { FLinearColor(0.6f, 0.36f, 0.25f), FLinearColor(0.52f, 0.3f, 0.2f), FLinearColor(0.42f, 0.23f, 0.14f), FLinearColor(0.64f, 0.41f, 0.3f), FLinearColor(0.28f, 0.14f, 0.08f) };
@@ -174,7 +174,7 @@ void AHorizonFolk::Tick(float DeltaTime)
 		Soul.At = Now.Location;
 		Soul.bNew = false;
 
-		const FLinearColor Cloth = Dyes[Mixed(Now.Id, 4) % UE_ARRAY_COUNT(Dyes)];
+		const FLinearColor Cloth = ClothDyes[Mixed(Now.Id, 4) % UE_ARRAY_COUNT(ClothDyes)];
 		const FTransform Whole(FRotator(0, Soul.Yaw, 0), At, FVector(Tall));
 		if (Away > NearReach)
 		{
@@ -210,7 +210,7 @@ void AHorizonFolk::Tick(float DeltaTime)
 		if (Away < FaceReach) { Put(Bit::Eyes, B.head, Skin); }
 		if (Age >= 1) { Put(P.female && Age > 3 ? Bit::LongHair : Bit::Hair, B.head, Hair); }
 		if (!P.female && Age > 21 && Mixed(Now.Id, 8) % 5 < 2) { Put(Bit::Beard, B.head, Hair); }
-		if (bLies) { Put(Bit::Blanket, Joint::make({ 0, 0, B.hips.at.z }), Dyes[Mixed(P.household, 9) % UE_ARRAY_COUNT(Dyes)]); }
+		if (bLies) { Put(Bit::Blanket, Joint::make({ 0, 0, B.hips.at.z }), ClothDyes[Mixed(P.household, 9) % UE_ARRAY_COUNT(ClothDyes)]); }
 		else if (bSkirt) { Put(bDown ? Bit::Lap : Bit::Skirt, B.hips, Cloth); }
 		else if (!bDown) { Put(Bit::Hem, B.hips, Cloth); }
 		for (int32 S = 0; S < 2; ++S)
