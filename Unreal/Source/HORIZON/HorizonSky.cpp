@@ -55,7 +55,7 @@ void AHorizonSky::BeginPlay()
 	Eye->bUnbound = true;
 	FPostProcessSettings& Look = Eye->Settings;
 	Look.bOverride_AutoExposureBias = true;
-	Look.AutoExposureBias = -1.f;
+	Look.AutoExposureBias = 0.f;
 	Look.bOverride_AutoExposureMinBrightness = true;
 	Look.AutoExposureMinBrightness = -2.f;
 	Tick(0.f);
@@ -68,17 +68,27 @@ void AHorizonSky::Tick(float DeltaTime)
 	if (!Sim || !Sun) { return; }
 	const FHorizonWeather Weather = Sim->GetWeather();
 	const float Target = FMath::Clamp(Weather.Cloud * 0.5f + Weather.Rain * 0.5f, 0.f, 1.f);
-	Overcast = DeltaTime > 0.f ? FMath::FInterpTo(Overcast, Target, DeltaTime, 0.2f) : Target;
+	// Clouds gather slowly, unless time has just jumped.
+	const float Hour = Sim->GetHour();
+	const bool bSteady = DeltaTime > 0.f && FMath::Abs(Hour - LastHour) < 0.5f;
+	LastHour = Hour;
+	Overcast = bSteady ? FMath::FInterpTo(Overcast, Target, DeltaTime, 0.2f) : Target;
 
-	const FVector ToSun = SunDirection(Sim->GetHour());
+	const FVector ToSun = SunDirection(Hour);
+	constexpr float Noon = 120.f;  // far dimmer than the real sun, but far brighter than any fire
 	auto Aim = [this](ADirectionalLight* Light, const FVector& Towards, float Lux)
 	{
 		const float Up = FMath::SmoothStep(-0.08f, 0.12f, static_cast<float>(Towards.Z));
 		Light->SetActorRotation((-Towards).Rotation());
-		Light->GetLightComponent()->SetIntensity(Lux * Up * (1.f - 0.75f * Overcast));
+		Light->GetLightComponent()->SetIntensity(Lux * Up * (1.f - 0.88f * Overcast));
 		Light->GetLightComponent()->SetVisibility(Up > 0.f);
 	};
-	Aim(Sun, ToSun, 10.f);
-	Aim(Moon, -ToSun, 0.12f);
-	Haze->GetComponent()->SetFogDensity(0.003f + 0.03f * Overcast);
+	Aim(Sun, ToSun, Noon);
+	Aim(Moon, -ToSun, 0.25f);
+	// Under heavy cloud the haze reaches high up and glows grey, which hides the blue sky and the sun.
+	const float High = FMath::Max(0.f, static_cast<float>(ToSun.Z)), Day = FMath::SmoothStep(-0.08f, 0.12f, static_cast<float>(ToSun.Z));
+	UExponentialHeightFogComponent* Fog = Haze->GetComponent();
+	Fog->SetFogDensity(0.003f + 0.025f * Overcast);
+	Fog->SetFogHeightFalloff(FMath::Lerp(0.2f, 0.012f, FMath::SmoothStep(0.3f, 0.8f, Overcast)));
+	Fog->SetFogInscatteringColor(FLinearColor(0.86f, 0.93f, 1.f) * (Noon * (0.004f + 0.06f * High) * Day * Overcast));
 }

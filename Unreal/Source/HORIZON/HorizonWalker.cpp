@@ -157,8 +157,10 @@ void AHorizonWalker::Tick(float DeltaTime)
 	if (HeardFor <= 0.f) { Heard.Reset(); }
 
 	Facing = -1;
-	if (const UHorizonTownSubsystem* Town = Sim())
+	if (UHorizonTownSubsystem* Town = Sim())
 	{
+		const FVector Feet = GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+		if (FVector::DistSquared(Feet, Placed) > FMath::Square(50.0)) { Placed = Feet; Town->PlacePlayer(Feet); }
 		const FVector From = Eyes->GetComponentLocation();
 		const int32 Id = Town->FindResident(From, GetViewRotation().Vector(), 350.f);
 		if (Id >= 0)

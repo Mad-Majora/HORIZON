@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds or tests HORIZON inside an engine folder made by fetch-engine.sh.
-# usage (as root): in-engine.sh <engine folder> build|test
+# usage (as root): in-engine.sh <engine folder> build|materials|test
 set -euo pipefail
 root=$1 task=$2
 repo=$(cd "$(dirname "$0")/../.." && pwd)
@@ -20,6 +20,18 @@ project=/horizon/Unreal/HORIZON.uproject
 case $task in
   build)
     inside "$engine/Build/BatchFiles/Linux/Build.sh" HORIZONEditor Linux Development -project="$project" -waitmutex ;;
+  materials)
+    # The materials are made by a script. Remake them only when that script changes.
+    made=$repo/Unreal/Content/Horizon stamp=$(sha256sum "$repo/Unreal/Tools/make_materials.py" | cut -d' ' -f1)
+    if [ "$(cat "$made/made-by.txt" 2>/dev/null)" = "$stamp" ]; then echo "materials are up to date"; exit 0; fi
+    log=/tmp/materials.log
+    inside timeout 20m "$engine/Binaries/Linux/UnrealEditor-Cmd" "$project" -run=pythonscript -script=/horizon/Unreal/Tools/make_materials.py -EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities \
+      -unattended -nullrhi -nosound -nosplash -stdout -FullStdOutLogOutput >"$log" 2>&1 || echo "Unreal ended with code $?"
+    grep -q 'MATERIALS DONE' "$log" || { grep -E 'LogPython|Error|Fatal' "$log" | head -60; tail -40 "$log"; echo "the materials were not made" >&2; exit 1; }
+    grep -E 'LogPython|LogMaterial|LogShader' "$log" | head -60 || true
+    echo "$stamp" > "$made/made-by.txt"
+    # Printed so that they can be committed. Compressed first to keep the log short.
+    for f in "$made"/*; do echo "ASSET $(basename "$f")"; gzip -9c "$f" | base64 -w 1000 | sed 's/^/AST:/'; done ;;
   test)
     report=/horizon/Unreal/Saved/TestReport
     code=0

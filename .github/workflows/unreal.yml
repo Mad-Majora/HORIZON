@@ -56,6 +56,7 @@ jobs:
         if: steps.token.outputs.ready
         run: |
           sudo Unreal/Tools/in-engine.sh "$ROOT" build
+          sudo Unreal/Tools/in-engine.sh "$ROOT" materials
           df -h / "$ROOT"
       - name: Run the tests
         if: steps.token.outputs.ready && !inputs.photos

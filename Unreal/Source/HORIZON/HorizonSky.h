@@ -28,5 +28,5 @@ private:
 	UPROPERTY() TObjectPtr<ADirectionalLight> Sun;
 	UPROPERTY() TObjectPtr<ADirectionalLight> Moon;
 	UPROPERTY() TObjectPtr<AExponentialHeightFog> Haze;
-	float Overcast = 0.f;
+	float Overcast = 0.f, LastHour = 0.f;
 };

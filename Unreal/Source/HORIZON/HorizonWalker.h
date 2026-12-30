@@ -35,9 +35,10 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UPhysicsHandleComponent> Hands;
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UPointLightComponent> Lantern;
 	int32 Facing = -1;
+	FVector Placed = FVector(UE_BIG_NUMBER);
 	FString Heard;
 	float HeardFor = 0.f;
-	float NormalClock = 0.1f;
+	float NormalClock = 0.2f;
 
 	UHorizonTownSubsystem* Sim() const;
 	void Forward(float Value);
