@@ -73,6 +73,7 @@ class Region {
   const Wilds& wilds() const { return *wilds_; }
   const Depths& depths() const { return *depths_; }
   const Magic& magic() const { return *magic_; }
+  const Life& life() const { return *life_; }
   Vec2 where(const Venture& v, double t) const;
   Vec2 where(const Band& b, double t) const;            // in cells
   Vec2 where(const Hunt& h, double t) const;
@@ -141,6 +142,16 @@ class Region {
   std::string chargeText() const;                       // what the player stands accused of, or empty
   DeedResult answerCharge(Plea plea);
 
+  // A life of their own, and whoever carries it on. own.cpp
+  int homeTown() const;                                 // where the player lives, or -1
+  int loveTown() const;                                 // where whoever they love lives, or -1
+  DeedResult takeHome(Id place, bool buy);
+  DeedResult suit(Suit what, Id who);
+  void setPlayerBody(bool female);
+  std::vector<Heir> heirs() const;                      // best first
+  DeedResult nameHeir(int32_t soul);
+  DeedResult handOver(int32_t soul);                    // while still living, once they are old enough
+
   // --- outside forces
   void closeRoad(int road, int days);
 
@@ -188,6 +199,10 @@ class Region {
   DeedResult lesson(int32_t soul, const std::string& given, const std::string& scene);
   std::string secretOf(Id who) const;
   bool magicSound() const;
+  // own.cpp
+  void mortality();
+  std::string passOn(int32_t soul, bool dies);
+  bool lifeSound() const;
   // power.cpp
   void raisePowers();
   void intrigue();
@@ -244,6 +259,7 @@ class Region {
   std::unique_ptr<Wilds> wilds_;
   std::unique_ptr<Depths> depths_;
   std::unique_ptr<Magic> magic_;
+  std::unique_ptr<Life> life_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
   bool outside_ = false; Vec2 cell_{};                  // out in the country, when the game says so
