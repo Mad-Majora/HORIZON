@@ -381,12 +381,12 @@ static void yearOf(uint64_t seed) {
 static void everywhere() {
   Region r = region(5); r.addPlayer(2, "Ryn", "Ashford"); r.advance(20 * kDay); r.travel(0); r.advance(5 * kDay);
   TownConfig k; k.seed = 7; Town t(k); t.advance(kDaysPerYear * kDay);
-  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 7007142253218982239ULL && b == 17375225368953004509ULL, "region %lluULL town %lluULL", a, b);
+  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 443334605683877488ULL && b == 9876827530813332589ULL, "region %lluULL town %lluULL", a, b);
   Rng g(5); for (int m = 0; m < (int)r.depths().delves.size(); ++m) {  // and the same for everything a player can do in the old places
     r.enter(m, 0, 4); const Depths& w = r.depths(); for (int q = 0; q < 50 && w.inside >= 0; ++q) { if (w.haunt >= 0 || w.band >= 0) { r.stand((Stance)(q % 4)); continue; } r.search(); const int n = (int)w.delves[(size_t)w.inside].halls.size(), at = g.below(n); for (int i = 0; i < 12; ++i) r.take(relicId(m, i)); r.force(at); r.step(g.below(n), q % 3 != 0); }
     for (int q = 0; q < 40 && w.inside >= 0; ++q) { r.stand(Stance::Fight); r.leaveDeep(); } r.advance(6 * kDay);
   }
-  const unsigned long long c = r.hash(); CHECK(r.depths().inside < 0 && c == 11357879048684514880ULL, "old places %lluULL", c);
+  const unsigned long long c = r.hash(); CHECK(r.depths().inside < 0 && c == 7728556418320192965ULL, "old places %lluULL", c);
 }
 static void year_a() { yearOf(6); }
 static void year_b() { yearOf(11); }
@@ -403,6 +403,25 @@ static void strolling() {
   }
   CHECK(there > shift * 8 / 10, "at work %d of %d", there, shift); CHECK(pupils > 5000, "%d", pupils); CHECK(t.stats().avgFood > 45, "%f", t.stats().avgFood);
   Town z; CHECK(z.load(t.save())); CHECK(z.travelMinutes(0, far) == t.travelMinutes(0, far)); z.advance(kDay); t.advance(kDay); CHECK(z.hash() == t.hash());
+}
+
+// A game that moves the player itself says where they stand, and talking to whoever is in front of them takes a minute, not a walk.
+static void placing() {
+  TownConfig c; c.seed = 7; c.population = 600; c.walkMetresPerMinute = 7; Town t(c); CHECK(!t.placePlayer(0)); const Id me = t.addPlayer("Ryn", "Ashford"); t.advance(9 * 60);
+  CHECK(!t.placePlayer((Id)t.places().size())); CHECK(!t.playerIsPlaced());
+  int still = 0, walking = 0, homeward = 0, seen = 0; auto where = [&]() { return t.people()[(size_t)me].act.place; };
+  for (int k = 0; k < 400 && (still < 60 || walking < 60 || homeward < 1); ++k) {
+    t.advance(k % 4 ? 7 : 13 * 60 / 4); const Id spot = (Id)(k * 7 % (int)t.places().size()); Minute t0 = t.now(); CHECK(t.placePlayer(spot)); CHECK(t.now() == t0 && where() == spot && t.playerIsPlaced());
+    for (Id i = 0; i < (Id)t.people().size(); ++i) { const Person p = t.people()[(size_t)i]; if (i == me || !p.alive || !p.inTown || t.age(p) < 16) continue; const bool moving = p.arriveT > t.now(); if (!moving && (still > walking + 5 || (i + k) % 37)) continue;
+      const Id to = p.act.place; const Minute lands = p.arriveT; t0 = t.now(); const std::string s = t.talk(i, Topic::Work); CHECK(t.now() - t0 <= 1, "%s took %d minutes", s.c_str(), (int)(t.now() - t0)); CHECK(!s.empty());
+      if (moving) { ++walking; CHECK(where() == spot, "dragged along"); if (p.act.kind == Act::Sleep) { ++homeward; CHECK(s.find("asleep") == std::string::npos); } if (lands > t.now()) CHECK(t.people()[(size_t)i].arriveT == lands && t.people()[(size_t)i].act.place == to, "talk changed their way"); }
+      else { ++still; CHECK(where() == to || t.now() != t0); }
+      t0 = t.now(); const DeedResult d = t.deed(Deed::Insult, i); CHECK(t.now() - t0 <= 2); if (d.ok && moving && lands > t.now()) for (const Event& e : t.events()) if (e.kind == Ev::Insult && e.b == i && e.t == t0) { ++seen; CHECK(e.place == spot, "the insult happened somewhere else"); }
+      break; }
+  }
+  CHECK(still > 20 && walking > 20 && homeward > 0 && seen > 5, "%d standing, %d walking, %d on the way to bed, %d", still, walking, homeward, seen); invariants(t);
+  Town z; CHECK(z.load(t.save())); CHECK(z.playerIsPlaced() && z.hash() == t.hash()); CHECK(t.placePlayer(None)); CHECK(!t.playerIsPlaced());
+  Region r = region(7); r.addPlayer(0, "Ryn", "Ashford"); r.advance(9 * 60); CHECK(r.at(0).placePlayer(0)); r.travel(1); for (int k = 0; k < 9 && !r.facingText().empty(); ++k) r.face(Stance::Hide); const int here = r.playerTown(); CHECK(r.town(here).playerIsPlaced()); if (here) CHECK(!r.at(0).placePlayer(1), "in two towns at once");
 }
 
 // Every old place can be walked, every lock can be opened from the near side, and every restless name can be learned.
@@ -474,7 +493,7 @@ static void delver() {
 }
 
 int main(int c, char** v) {
-  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"depths", depths}, {"delver", delver}, {"strolling", strolling}, {"year_a", year_a}, {"year_b", year_b}};
+  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"depths", depths}, {"delver", delver}, {"strolling", strolling}, {"placing", placing}, {"year_a", year_a}, {"year_b", year_b}};
   for (auto& t : all) if (c < 2 || !strcmp(v[1], t.n)) t.f();
   printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }

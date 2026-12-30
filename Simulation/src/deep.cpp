@@ -444,10 +444,10 @@ DeedResult Region::sellRelic(int id) {
 DeedResult Region::giveRelic(int id, Id to) {
   sync(); const Relic* q = relic(id); if (!q || q->held != Held::Carried || player_ < 0 || depths_->inside >= 0 || q->kind == RelicKind::Key) return {false, "You have nothing like that to give."};
   Town& c = at(player_); const DeedResult near = c.approach(to); if (!near.ok) return near;
-  Person& p = c.P(to); if (p.act.kind == Act::Sleep) return {false, p.given + " is asleep."};
+  Person& p = c.P(to); const Id spot = c.P(c.player_).act.place; if (c.asleep(p)) return {false, p.given + " is asleep."};
   const bool theirs = q->house >= 0 && p.house == q->house; const std::string what = relicName(id), whose = q->figure >= 0 ? history_->nameOf(q->figure) : ""; Rel& x = c.rel(to, c.player_); const float warm = theirs ? 34.0f : std::min(16.0f, 3 + q->worth * 0.08f);
   x.affection = clampf(x.affection + warm, -100, 100); x.trust = clampf(x.trust + warm * 0.6f, -100, 100); x.respect = clampf(x.respect + warm * 0.7f, -100, 100); x.familiarity = clampf(x.familiarity + 12, 0, 100); x.lastMetDay = c.today(); p.joy = clampf(p.joy + warm, 0, 100);
-  c.houseOf(p).coin += 0; const int32_t e = c.happen(theirs ? Ev::Returned : Ev::Gift, c.player_, to, p.act.place, theirs ? static_cast<float>(q->figure) : q->worth, theirs ? 2 : 1); c.witness(e, p.act.place); if (theirs) c.noteLife(to, e); depths_->delves[ix(id / 256)].relics[ix(id % 256)].held = Held::Gone;
+  c.houseOf(p).coin += 0; const int32_t e = c.happen(theirs ? Ev::Returned : Ev::Gift, c.player_, to, spot, theirs ? static_cast<float>(q->figure) : q->worth, theirs ? 2 : 1); c.witness(e, spot); if (theirs) c.noteLife(to, e); depths_->delves[ix(id / 256)].relics[ix(id % 256)].held = Held::Gone;
   std::string said = p.given + " turns it over and thanks you. It is clearly the strangest present they have had this year."; if (theirs) said = q->kind == RelicKind::Bone ? p.given + " kneels down, right there. \"" + whose + " is one of ours,\" they say at last. \"You brought them home.\"" : p.given + " says nothing for a while. \"" + whose + " was one of ours,\" they say. \"We only had the story.\" They hold " + what + " as if it might break.";
   sync(); return {true, said};
 }
