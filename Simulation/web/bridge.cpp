@@ -63,7 +63,7 @@ EMSCRIPTEN_KEEPALIVE const char* hz_head() {
   const Person& me = home().people()[static_cast<size_t>(home().player())];
   return done(Obj().str("town", T->name()).num("view", view).num("mt", R->playerTown()).str("mtName", home().name()).num("site", int(T->kind())).num("far", view == R->playerTown() ? 0 : R->minutesBetween(R->playerTown(), view)).num("visitors", s.visitors).num("away", s.away).num("min", d.minute).num("day", d.dayOfSeason + 1).str("season", seasonName(d.season)).num("si", int(d.season)).num("year", d.year).str("weekday", weekdayName(d.weekday)).num("pop", s.population).num("kids", s.children).num("jobs", s.employed).num("idle", s.jobless).num("sick", s.sick).num("jail", s.jailed).num("homeless", s.homeless)
     .num("births", s.births).num("deaths", s.deaths).num("weddings", s.weddings).num("thefts", s.thefts).num("arrivals", s.arrivals).num("left", s.departures).num("mood", s.avgMood).num("food", s.foodDays).num("bread", T->price(Good::Bread)).num("grain", T->price(Good::Grain)).num("temp", w.temperature).num("rain", w.rain).num("snow", w.snow ? 1 : 0).num("cloud", w.cloud)
-    .num("mayor", T->mayor()).str("mayorName", T->mayor() >= 0 ? T->fullName(T->mayor()) : "").num("me", T->player()).num("meHere", view == R->playerTown() ? 1 : 0).str("meName", me.given + (me.family.empty() ? "" : " " + me.family)).num("mePlace", me.act.place).str("meAt", home().activityText(me)).str("meJob", home().jobTitle(me)).num("coin", home().households()[static_cast<size_t>(me.household)].coin).raw("st", st.end()).end());
+    .num("mayor", T->mayor()).str("mayorName", T->mayor() >= 0 ? T->fullName(T->mayor()) : "").num("me", T->player()).num("meHere", view == R->playerTown() && R->depths().inside < 0 ? 1 : 0).num("in", int(R->depths().inside)).str("inName", R->depths().inside >= 0 ? R->history().marks[static_cast<size_t>(R->depths().inside)].name : "").num("hurt", me.injury).str("meName", me.given + (me.family.empty() ? "" : " " + me.family)).num("mePlace", me.act.place).str("meAt", home().activityText(me)).str("meJob", home().jobTitle(me)).num("coin", home().households()[static_cast<size_t>(me.household)].coin).raw("st", st.end()).end());
 }
 EMSCRIPTEN_KEEPALIVE const char* hz_people() { Arr a; for (const Person& p : T->people()) if (p.alive && p.inTown && !p.player) a.add("[" + n(p.id) + "," + q(T->fullName(p.id)) + "," + n(T->age(p)) + "," + q(T->jobTitle(p)) + "]"); return done(a.end()); }
 EMSCRIPTEN_KEEPALIVE const char* hz_everyone() { Arr a; for (int i = 0; i < R->size(); ++i) { const Town& t = R->town(i); for (const Person& p : t.people()) if (p.alive && !p.player && ((p.inTown && !p.visitor) || p.away)) a.add("[" + n(p.id) + "," + q(t.fullName(p.id)) + "," + n(t.age(p)) + "," + q(t.jobTitle(p)) + "," + n(i) + "]"); } return done(a.end()); }
@@ -106,7 +106,7 @@ EMSCRIPTEN_KEEPALIVE const char* hz_news(int max) {
   Arr a; const auto& ev = T->events(); int k = 0; for (size_t i = ev.size(); i-- > 0 && k < max;) { const Event& e = ev[i]; bool mine = T->player() >= 0 && (e.a == T->player() || e.b == T->player()); if (e.weight < 1 && !mine) continue; ++k; const bool secret = e.kind == Ev::Theft && !e.closed && !mine;  /* an unsolved theft stays unsolved */ a.add("[" + n(int(e.id)) + "," + q(when(e.t)) + "," + q(secret ? T->describe(e, None) : T->describe(e)) + "," + n(secret ? -1 : e.a >= 0 ? e.a : e.b) + "," + n(e.place) + "," + n(int(e.weight)) + "," + n(int(e.kind)) + "]"); }
   return done(a.end());
 }
-EMSCRIPTEN_KEEPALIVE const char* hz_talk(int id, int topic, int about) { if (!okP(id) || view != R->playerTown()) return done("\"\""); std::string s = T->talk(id, static_cast<Topic>(clampi(topic, 0, 12)), about); R->sync(); return done(q(s)); }
+EMSCRIPTEN_KEEPALIVE const char* hz_talk(int id, int topic, int about) { if (!okP(id) || view != R->playerTown()) return done("\"\""); std::string s = T->talk(id, static_cast<Topic>(clampi(topic, 0, 13)), about); R->sync(); return done(q(s)); }
 EMSCRIPTEN_KEEPALIVE const char* hz_deed(int d, int target, int about, int amount) { if (view != R->playerTown()) return done(result({false, "You are not there."})); DeedResult r = T->deed(static_cast<Deed>(clampi(d, 0, 12)), target, about, amount); R->sync(); return done(result(r)); }
 EMSCRIPTEN_KEEPALIVE const char* hz_goto(int place) { if (view != R->playerTown()) return done(result({false, "You are not there."})); DeedResult r = T->goTo(place); R->sync(); return done(result(r)); }
 EMSCRIPTEN_KEEPALIVE void hz_fate(int k, int place) { if (k == 0) T->igniteBuilding(place); else if (k == 1) T->failHarvest(); else T->startFever(); }
@@ -143,8 +143,9 @@ EMSCRIPTEN_KEEPALIVE const char* hz_country() {  // what changes from hour to ho
   Arr ruler; for (int16_t f : R->powers().ruler) ruler.add(n(int(f)));
   Arr sites, shut; int pop = 0, k[5] = {}; for (int i = 0; i < R->size(); ++i) { TownStats s = R->town(i).stats(); pop += s.population + s.away; sites.add("[" + n(s.population) + "," + n(s.visitors) + "," + n(s.away) + "," + n(s.avgMood) + "," + n(s.avgFood) + "," + n(s.foodDays) + "," + n(R->town(i).price(Good::Bread)) + "]"); }
   for (const Road& r : R->roads()) shut.add(n(std::max(0, r.closedUntil - static_cast<int>(R->now() / kDay))));
+  Arr lost; for (const Missing& m : R->depths().missing) if (m.found && m.until > 0) lost.add(n(int(m.delve)));
   for (const Journey& j : R->journeys()) if (j.stage != Stage::There) ++k[static_cast<int>(j.errand)];
-  return done(Obj().num("pop", pop).num("carts", k[1]).num("kin", k[2]).num("market", k[3]).num("moving", k[4]).num("me", R->playerTown()).raw("ruler", ruler.end()).num("crown", int(R->powers().crown)).raw("sites", sites.end()).raw("shut", shut.end()).end());
+  return done(Obj().num("pop", pop).num("carts", k[1]).num("kin", k[2]).num("market", k[3]).num("moving", k[4]).num("me", R->playerTown()).raw("ruler", ruler.end()).num("crown", int(R->powers().crown)).raw("sites", sites.end()).raw("shut", shut.end()).raw("lost", lost.end()).end());
 }
 // id, x, y, errand, people
 EMSCRIPTEN_KEEPALIVE float* hz_traffic(double t) {
@@ -248,6 +249,7 @@ EMSCRIPTEN_KEEPALIVE float* hz_fauna(double t) {
   pos.clear(); pos.push_back(0); const Wilds& w = R->wilds();
   for (const Band& b : w.bands) { const Vec2 v = R->where(b, t); for (float f : {static_cast<float>(b.id), v.x, v.y, static_cast<float>(b.kind), static_cast<float>(b.count), static_cast<float>(b.act), b.legend >= 0 ? 1.0f : 0.0f}) pos.push_back(f); }
   for (const Hunt& h : w.hunts) { const Vec2 v = R->where(h, t); for (float f : {static_cast<float>(h.id), v.x, v.y, 100.0f, static_cast<float>(h.party.size()), h.back ? 1.0f : 0.0f, h.paid ? 1.0f : 0.0f}) pos.push_back(f); }
+  for (const Venture& h : R->depths().ventures) { const Vec2 v = R->where(h, t); for (float f : {static_cast<float>(h.id), v.x, v.y, 101.0f, static_cast<float>(h.party.size()), h.back ? 1.0f : 0.0f, 0.0f}) pos.push_back(f); }
   pos[0] = static_cast<float>((pos.size() - 1) / 7); return pos.data();
 }
 EMSCRIPTEN_KEEPALIVE const char* hz_beast(int id) {
@@ -272,6 +274,43 @@ EMSCRIPTEN_KEEPALIVE const char* hz_wilds() {
   for (const Band& b : w.bands) if (b.legend >= 0 || monstrous(b.kind)) named.add("[" + n(int(b.id)) + "," + q(nameBand(b)) + "," + q(R->beastPlace(b.id, R->playerTown())) + "," + n(int(b.kills)) + "," + n(int(b.kind)) + "]");
   for (float d : w.dread) dread.add(n(d)); for (const Hunt& h : w.hunts) parties.add("[" + n(int(h.id)) + "," + n(int(h.town)) + "," + n(static_cast<int>(h.party.size())) + "," + n(h.paid ? 1 : 0) + "]");
   return done(Obj().raw("kinds", kinds.end()).raw("price", price.end()).raw("named", named.end()).raw("dread", dread.end()).raw("parties", parties.end()).num("craft", w.craft).num("killed", int(w.killed)).num("taken", int(w.taken)).num("eaten", int(w.eaten)).end());
+}
+// ---------- the old places
+static std::string relicRow(int id, const Relic& r) { return "[" + n(id) + "," + q(R->relicName(id)) + "," + n(int(r.kind)) + "," + n(r.read ? 1 : 0) + "," + n(r.worth) + "," + n(int(r.house)) + "," + q(r.house >= 0 ? R->history().houses[static_cast<size_t>(r.house)].name : "") + "," + q(R->relicText(id)) + "]"; }
+EMSCRIPTEN_KEEPALIVE const char* hz_delve(int i) {
+  const Depths& w = R->depths(); if (i < 0 || i >= static_cast<int>(w.delves.size())) return done("null"); const Mark& m = R->history().marks[static_cast<size_t>(i)]; const Delve& d = w.delves[static_cast<size_t>(i)]; int been = 0; for (const Hall& a : d.halls) been += a.been;
+  Arr lost, out_; const int day = static_cast<int>(R->now() / kDay); for (const Missing& x : w.missing) if (x.delve == i && x.found && x.until > 0) lost.add("[" + n(int(x.town)) + "," + n(x.who) + "," + q(R->town(x.town).fullName(x.who)) + "," + n(day - x.since) + "]"); for (const Venture& v : w.ventures) if (v.delve == i && !v.back) out_.add("[" + n(int(v.town)) + "," + n(int(v.party.size())) + "]");
+  return done(Obj().num("id", i).str("name", m.name).num("kind", int(m.kind)).num("event", int(m.event)).str("text", R->delveText(i)).num("mins", R->delveMinutes(i)).num("been", been).num("halls", been == 0 ? 0 : static_cast<int>(d.halls.size())).num("left", been == 0 ? -1 : 1).raw("lost", lost.end()).raw("out", out_.end()).end());
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_deep() {
+  const Depths& w = R->depths(); if (w.inside < 0) return done("null"); const Delve& d = w.delves[static_cast<size_t>(w.inside)]; Arr halls, gaps, things, party, names, odds, lost, haunts; const std::string said = R->hallText(); const int day = static_cast<int>(R->now() / kDay);
+  for (size_t i = 0; i < d.halls.size(); ++i) { const Hall& a = d.halls[i]; if (a.seen) halls.add("[" + n(static_cast<int>(i)) + "," + q(a.been ? hallName(a.kind) : "") + "," + n(int(a.level)) + "," + n(a.x) + "," + n(a.y) + "," + n(a.w) + "," + n(a.h) + "," + n(a.been ? 1 : 0) + "," + n(a.been ? int(a.kind) : -1) + "," + n(int(a.gx)) + "," + n(int(a.gy)) + "," + n(int(a.look)) + "]"); }
+  for (size_t i = 0; i < d.gaps.size(); ++i) { const Gap& g = d.gaps[i]; const Hall &a = d.halls[static_cast<size_t>(g.a)], &b = d.halls[static_cast<size_t>(g.b)]; if ((!a.been && !b.been) || (g.kind == GapKind::Hidden && g.shut)) continue; bool key = false; for (const Relic& r : d.relics) key = key || (r.kind == RelicKind::Key && r.look == i && r.held == Held::Carried); gaps.add("[" + n(static_cast<int>(i)) + "," + n(int(g.a)) + "," + n(int(g.b)) + "," + n(int(g.kind)) + "," + n(g.shut ? 1 : 0) + "," + n(key ? 1 : 0) + "," + n(int(a.gx)) + "," + n(int(a.gy)) + "," + n(int(b.gx)) + "," + n(int(b.gy)) + "," + n(int(a.level)) + "," + n(int(b.level)) + "]"); }
+  for (size_t i = 0; i < d.relics.size(); ++i) { const Relic& r = d.relics[i]; if (r.hall == w.at && !r.hidden && r.held == Held::There) things.add(relicRow(relicId(w.inside, static_cast<int>(i)), r)); }
+  for (const Haunt& h : d.haunts) if (h.seen && !h.gone) haunts.add("[" + n(int(h.hall)) + "," + n(int(h.kind)) + "," + n(int(h.count)) + "]");
+  const Town& t = R->town(R->playerTown()); for (Id p : w.party) party.add(q(t.fullName(p))); for (const Missing& m : w.missing) if (m.delve == w.inside && m.until == -1) party.add(q(R->town(m.town).fullName(m.who)));
+  for (int32_t f : R->namesKnown()) names.add("[" + n(int(f)) + "," + q(R->history().nameOf(f)) + "]"); const std::string facing = R->deepFacing(); if (!facing.empty()) for (int s = 0; s < 4; ++s) odds.add(n(R->deepOdds(static_cast<Stance>(s)) * 100));
+  for (const Missing& m : w.missing) if (m.delve == w.inside && m.hall == w.at && m.until > 0) lost.add("[" + q(R->town(m.town).fullName(m.who)) + "," + n(m.dead ? 1 : 0) + "," + n(day - m.since) + "]");
+  return done(Obj().num("id", int(w.inside)).str("name", R->history().marks[static_cast<size_t>(w.inside)].name).num("kind", int(R->history().marks[static_cast<size_t>(w.inside)].kind)).num("at", int(w.at)).str("text", said).num("light", int(w.light)).num("dark", said.rfind("It is completely dark", 0) == 0 ? 1 : 0).str("facing", facing).num("beast", w.band >= 0 || (w.haunt >= 0 && d.haunts[static_cast<size_t>(w.haunt)].kind < HauntKind::Dead) ? 1 : 0).num("hurt", t.people()[static_cast<size_t>(t.player())].injury).num("nerve", w.nerve).num("home", R->delveMinutes(w.inside)).str("town", t.name()).raw("odds", odds.end()).raw("halls", halls.end()).raw("gaps", gaps.end()).raw("things", things.end()).raw("party", party.end()).raw("names", names.end()).raw("lost", lost.end()).raw("haunts", haunts.end()).end());
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_pack() { Arr a; const Depths& w = R->depths(); for (size_t i = 0; i < w.delves.size(); ++i) for (size_t k = 0; k < w.delves[i].relics.size(); ++k) if (w.delves[i].relics[k].held == Held::Carried && (w.delves[i].relics[k].kind != RelicKind::Key || w.inside == static_cast<int>(i))) a.add(relicRow(relicId(static_cast<int>(i), static_cast<int>(k)), w.delves[i].relics[k])); return done(a.end()); }
+EMSCRIPTEN_KEEPALIVE const char* hz_kin(int house) { Arr a; const Town& t = home(); int k = 0; if (house >= 0) for (const Person& p : t.people()) if (p.alive && p.inTown && !p.visitor && !p.player && p.house == house && t.age(p) > 12 && k++ < 5) a.add("[" + n(p.id) + "," + q(t.fullName(p.id)) + "," + n(t.age(p)) + "," + q(t.jobTitle(p)) + "]"); return done(a.end()); }
+EMSCRIPTEN_KEEPALIVE const char* hz_enter(int i, int help, int torches) { return done(result(R->enter(i, help, torches))); }
+EMSCRIPTEN_KEEPALIVE const char* hz_step(int to, int careful) { return done(result(R->step(to, careful != 0))); }
+EMSCRIPTEN_KEEPALIVE const char* hz_search() { return done(result(R->search())); }
+EMSCRIPTEN_KEEPALIVE const char* hz_force(int g) { return done(result(R->force(g))); }
+EMSCRIPTEN_KEEPALIVE const char* hz_take(int id) { return done(result(R->take(id))); }
+EMSCRIPTEN_KEEPALIVE const char* hz_read(int id) { return done(result(R->readRelic(id))); }
+EMSCRIPTEN_KEEPALIVE const char* hz_stand(int s) { return done(result(R->stand(static_cast<Stance>(clampi(s, 0, 3))))); }
+EMSCRIPTEN_KEEPALIVE const char* hz_speak(int f) { return done(result(R->speakName(f))); }
+EMSCRIPTEN_KEEPALIVE const char* hz_free() { return done(result(R->freeTrapped())); }
+EMSCRIPTEN_KEEPALIVE const char* hz_goout() { return done(result(R->leaveDeep())); }
+EMSCRIPTEN_KEEPALIVE const char* hz_sell(int id) { return done(result(R->sellRelic(id))); }
+EMSCRIPTEN_KEEPALIVE const char* hz_give(int id, int p) { return done(okP(p) || (p >= 0 && p < static_cast<int>(home().people().size())) ? result(R->giveRelic(id, p)) : result({false, ""})); }
+EMSCRIPTEN_KEEPALIVE const char* hz_venture(int id) {
+  for (const Venture& h : R->depths().ventures) if (h.id == id) { Arr who; const Town& t = R->town(h.town); for (Id p : h.party) who.add("[" + n(p) + "," + q(t.fullName(p)) + "," + q(std::to_string(t.age(t.people()[static_cast<size_t>(p)])) + ", " + t.jobTitle(t.people()[static_cast<size_t>(p)])) + "]");
+    return done(Obj().num("id", id).num("town", int(h.town)).num("mark", int(h.delve)).num("back", h.back ? 1 : 0).num("won", h.result == 1 ? 1 : 0).num("bad", h.result == 3 ? 1 : 0).raw("who", who.end()).end()); }
+  return done("null");
 }
 EMSCRIPTEN_KEEPALIVE void hz_close_road(int road, int days) { R->closeRoad(road, days); }
 EMSCRIPTEN_KEEPALIVE const char* hz_locate(int id) { if (!okP(id)) return done("null"); Spot s = locate(T->people()[static_cast<size_t>(id)].soul); return done("[" + n(s.town) + "," + n(s.id) + "," + n(s.away ? 1 : 0) + "]"); }

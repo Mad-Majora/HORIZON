@@ -55,7 +55,7 @@ void Town::dailyPerson(Person& p) {
     if (day - r.lastMetDay > 21) { r.familiarity *= 0.985f; r.affection *= 0.99f; r.attraction *= 0.97f; r.fear *= 0.97f; }
   }
   p.earnedToday = 0;
-  if (p.player) { p.food = p.rest = 80; return; }
+  if (p.player) { p.food = p.rest = 80; p.injury = std::max(0.0f, p.injury - 0.06f); p.health = std::min(100.0f, p.health + 3); return; }
   if (p.business < 0 && a >= 18 && a < 64) ++p.joblessDays;
   p.unhappyDays = p.mood < -30 ? p.unhappyDays + 1 : std::max(0, p.unhappyDays - 1);
   // Birthdays that change a life.

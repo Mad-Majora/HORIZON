@@ -158,6 +158,9 @@ static void wholeRegion(const Region& r) {
   auto out = [&](int t, Id p) { const Person& q = r.town(t).people()[(size_t)p]; if (!q.alive) return; CHECK(q.away); CHECK(gone.insert(q.soul).second, "hunting and travelling at once"); };
   for (const Hunt& h : r.wilds().hunts) for (Id p : h.party) out(h.town, p);
   for (const Lost& l : r.wilds().lost) out(l.town, l.who);
+  for (const Venture& v : r.depths().ventures) for (Id p : v.party) out(v.town, p);
+  for (const Missing& m : r.depths().missing) out(m.town, m.who);
+  for (Id p : r.depths().party) out(r.playerTown(), p);
   int away = 0; for (int i = 0; i < r.size(); ++i) for (const Person& p : r.town(i).people()) away += p.alive && p.away && !p.player; CHECK(away == (int)gone.size(), "%d away, %zu travelling", away, gone.size());
 }
 static Region region(uint64_t seed) { RegionConfig c; c.seed = seed; return Region(c); }
@@ -337,7 +340,7 @@ static void wilds() {
       r.advance(kDay); if (d == 90) mid = r.save(); if (d % 5) continue;
       for (const Band& b : w.bands) { CHECK(b.count > 0 && b.count < 80, "%d %s", b.count, beastName(b.kind, true)); CHECK(b.fed >= 0 && b.fed <= 100); const Land l = r.map().at((int)b.x, (int)b.y); if (b.kind != Beast::Gryphon && b.kind != Beast::Wyrm) CHECK(l != Land::Sea, "%s in the sea", beastName(b.kind, true)); }
       for (const Hunt& h : w.hunts) for (Id i : h.party) { const Person& p = r.town(h.town).people()[(size_t)i]; CHECK(p.away && !p.inTown && r.town(h.town).age(p) >= 18, "a hunter who never left"); }
-      for (int i = 0; i < r.size(); ++i) for (const Person& p : r.town(i).people()) if (p.away && p.alive) { bool out = false; for (const Journey& j : r.journeys()) if (j.from == i) for (Id q : j.party) out |= q == p.id; for (const Hunt& h : w.hunts) if (h.town == i) for (Id q : h.party) out |= q == p.id; for (const Lost& l : w.lost) out |= l.town == i && l.who == p.id; CHECK(out, "%s is nowhere", r.town(i).fullName(p.id).c_str()); }
+      for (int i = 0; i < r.size(); ++i) for (const Person& p : r.town(i).people()) if (p.away && p.alive) { bool out = false; for (const Journey& j : r.journeys()) if (j.from == i) for (Id q : j.party) out |= q == p.id; for (const Hunt& h : w.hunts) if (h.town == i) for (Id q : h.party) out |= q == p.id; for (const Lost& l : w.lost) out |= l.town == i && l.who == p.id; for (const Venture& v : r.depths().ventures) if (v.town == i) for (Id q : v.party) out |= q == p.id; for (const Missing& l : r.depths().missing) out |= l.town == i && l.who == p.id; CHECK(out, "%s is nowhere", r.town(i).fullName(p.id).c_str()); }
     }
     for (int i = 0; i < r.size(); ++i) for (const Event& e : r.town(i).events()) if (e.kind >= Ev::Mauled && e.kind <= Ev::Slain) { seen.insert((int)e.kind); const std::string s = r.town(i).describe(e); CHECK(s.size() > 12 && s.find("omeone") == std::string::npos && s.find("  ") == std::string::npos, "%s", s.c_str()); }
     peopleKilled += w.killed; CHECK(w.killed < 14, "%d people killed", w.killed); CHECK(count(Beast::Deer) > 90 && count(Beast::Deer) < 2500, "%d deer", count(Beast::Deer)); CHECK(count(Beast::Wolf) > 8 && count(Beast::Wolf) < 150); CHECK(count(Beast::Hare) > 50); CHECK(w.eaten > 100 && w.taken > 50);
@@ -378,13 +381,86 @@ static void yearOf(uint64_t seed) {
 static void everywhere() {
   Region r = region(5); r.addPlayer(2, "Ryn", "Ashford"); r.advance(20 * kDay); r.travel(0); r.advance(5 * kDay);
   TownConfig k; k.seed = 7; Town t(k); t.advance(kDaysPerYear * kDay);
-  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 3105098499757305027ULL && b == 15633971017006055069ULL, "region %lluULL town %lluULL", a, b);
+  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 6108317986442001786ULL && b == 15633971017006055069ULL, "region %lluULL town %lluULL", a, b);
+  Rng g(5); for (int m = 0; m < (int)r.depths().delves.size(); ++m) {  // and the same for everything a player can do in the old places
+    r.enter(m, 0, 4); const Depths& w = r.depths(); for (int q = 0; q < 50 && w.inside >= 0; ++q) { if (w.haunt >= 0 || w.band >= 0) { r.stand((Stance)(q % 4)); continue; } r.search(); const int n = (int)w.delves[(size_t)w.inside].halls.size(), at = g.below(n); for (int i = 0; i < 12; ++i) r.take(relicId(m, i)); r.force(at); r.step(g.below(n), q % 3 != 0); }
+    for (int q = 0; q < 40 && w.inside >= 0; ++q) { r.stand(Stance::Fight); r.leaveDeep(); } r.advance(6 * kDay);
+  }
+  const unsigned long long c = r.hash(); CHECK(r.depths().inside < 0 && c == 14762383634554408390ULL, "old places %lluULL", c);
 }
 static void year_a() { yearOf(6); }
 static void year_b() { yearOf(11); }
 
+// Every old place can be walked, every lock can be opened from the near side, and every restless name can be learned.
+static void depths() {
+  std::set<std::string> texts; int places = 0, keepers = 0, trips = 0, lost = 0, dead = 0;
+  for (int seed : {7, 3, 11, 5}) {
+    const Region r = region(seed); const Depths& w = r.depths(); CHECK(w.delves.size() == r.history().marks.size()); CHECK(w.delves.size() >= 4);
+    for (size_t i = 0; i < w.delves.size(); ++i) {
+      const Delve& d = w.delves[i]; const int n = (int)d.halls.size(); ++places; CHECK(n >= 6 && n <= 30, "%d halls", n); texts.insert(r.delveText((int)i));
+      for (int a = 0; a < n; ++a) for (int b = a + 1; b < n; ++b) CHECK(d.halls[(size_t)a].level != d.halls[(size_t)b].level || d.halls[(size_t)a].gx != d.halls[(size_t)b].gx || d.halls[(size_t)a].gy != d.halls[(size_t)b].gy, "two rooms in one place");
+      for (const Gap& g : d.gaps) { const Hall &a = d.halls[(size_t)g.a], &b = d.halls[(size_t)g.b]; const int apart = std::abs(a.gx - b.gx) + std::abs(a.gy - b.gy); CHECK(g.kind == GapKind::Stair ? apart == 0 && std::abs(a.level - b.level) == 1 : apart == 1 && a.level == b.level); }
+      auto reach = [&](int without) { std::vector<char> in((size_t)n, 0); in[0] = 1; for (bool more = true; more;) { more = false; for (size_t g = 0; g < d.gaps.size(); ++g) if ((int)g != without && in[(size_t)d.gaps[g].a] != in[(size_t)d.gaps[g].b]) { in[(size_t)d.gaps[g].a] = in[(size_t)d.gaps[g].b] = 1; more = true; } } return in; };
+      for (char c : reach(-1)) CHECK(c, "a hall nobody can reach");
+      for (size_t g = 0; g < d.gaps.size(); ++g) if (d.gaps[g].kind == GapKind::Locked) { int keys = 0; const auto in = reach((int)g); for (const Relic& q : d.relics) if (q.kind == RelicKind::Key && q.look == g) keys += in[(size_t)q.hall]; CHECK(keys == 1, "%d keys on the near side", keys); }
+      for (const Haunt& q : d.haunts) { CHECK(q.hall > 0); if (q.kind != HauntKind::Keeper) continue; ++keepers; bool written = false; for (const Relic& x : d.relics) written |= x.kind == RelicKind::Stone && x.figure == q.figure && x.hall != q.hall; CHECK(written, "a name nobody could find"); }
+      for (size_t k = 0; k < d.relics.size(); ++k) { const int id = relicId((int)i, (int)k); CHECK(!r.relicName(id).empty()); CHECK(!r.relicText(id).empty()); texts.insert(r.relicText(id)); const Relic& q = d.relics[k]; if (q.figure >= 0) CHECK(r.history().figures[(size_t)q.figure].house == q.house); }
+    }
+  }
+  CHECK(places > 20 && keepers > 8, "%d places, %d keepers", places, keepers); CHECK(texts.size() > 120, "%zu texts", texts.size());
+  Region r = region(7); std::vector<int32_t> last((size_t)r.size(), 0);
+  for (int k = 0; k < 420; ++k) { r.advance(kDay); for (int t = 0; t < r.size(); ++t) for (const Event& e : r.town(t).events()) if (e.id > last[(size_t)t]) { last[(size_t)t] = e.id; if (e.kind < Ev::Delved || e.origin >= 0) continue; trips += e.kind == Ev::Delved; lost += e.kind == Ev::Vanished; dead += e.kind == Ev::Perished; const std::string s = r.town(t).describe(e); CHECK(s.find("old places") == std::string::npos && s.find("Someone") == std::string::npos, "%s", s.c_str()); } if (k % 30 == 0) wholeRegion(r); }
+  CHECK(trips >= 5, "%d trips", trips); CHECK(dead <= trips); std::set<std::string> said; for (int t = 0; t < r.size(); ++t) for (Id i = 0; i < 40; ++i) if (r.town(t).people()[(size_t)i].alive) said.insert(r.town(t).say(i, Topic::Depths)); CHECK(said.size() > 40, "%zu answers", said.size());
+  printf("%d places, %d keepers, %zu texts; in 420 days %d trips, %d lost, %d dead, %zu things said\n", places, keepers, texts.size(), trips, lost, dead, said.size());
+}
+
+// Someone goes into everything within reach, carefully, and lives by what they find.
+static void delver() {
+  Region r = region(7); r.addPlayer(0, "Ryn", "Ashford"); r.advance(8 * 60); const Depths& w = r.depths(); int entered = 0, halls = 0, fights = 0, named = 0, wrong = 0, sold = 0, given = 0, opened = 0, saved = 0, hurt = 0; float top = 0;
+  auto me = [&]() -> const Person& { const Town& t = r.town(r.playerTown()); return t.people()[(size_t)t.player()]; };
+  CHECK(!r.enter(-1, 0, 0).ok); CHECK(!r.enter(999, 0, 0).ok); CHECK(!r.step(1, true).ok); CHECK(!r.search().ok); CHECK(!r.stand(Stance::Run).ok); CHECK(!r.leaveDeep().ok); CHECK(r.hallText().empty());
+  auto face = [&]() {
+    for (int k = 0; k < 6 && w.inside >= 0 && (w.haunt >= 0 || w.band >= 0); ++k) {
+      CHECK(!r.deepFacing().empty()); CHECK(!r.step(0, false).ok); CHECK(!r.leaveDeep().ok); for (int s = 0; s < 4; ++s) { const float p = r.deepOdds((Stance)s); CHECK(p > 0 && p < 1); }
+      const std::vector<int32_t> names = r.namesKnown(); const bool keeper = w.haunt >= 0 && w.delves[(size_t)w.inside].haunts[(size_t)w.haunt].kind == HauntKind::Keeper; bool quiet = false;
+      if (keeper) for (int32_t f : names) { const DeedResult d = r.speakName(f); CHECK(!d.text.empty()); if (d.ok) { ++named; quiet = true; break; } ++wrong; }
+      if (quiet) break;
+      ++fights; r.stand(r.deepOdds(Stance::Fight) > 0.45f ? Stance::Fight : k % 2 ? Stance::Run : Stance::Hide);
+    }
+  };
+  for (int place = 0; place < (int)w.delves.size() * 2 && place < 60; ++place) {
+    const int mark = place % (int)w.delves.size(); if (me().injury > 0.25f) { const float was = me().injury; r.advance(12 * kDay); CHECK(me().injury < was - 0.2f, "wounds never close"); } { const int h = (int)(r.now() % kDay) / 60; if (h < 8 || h > 12) r.advance(((33 - h) % 24) * 60); }
+    int near = -1, best = 1 << 20; for (int t = 0; t < r.size(); ++t) if (t != r.playerTown() && r.minutesBetween(r.playerTown(), t) > 0 && r.minutesBetween(r.playerTown(), t) < best) { best = r.minutesBetween(r.playerTown(), t); near = t; }
+    if (r.delveMinutes(mark) > 420) { if (place % 5 == 0 && near >= 0) { r.travel(near); for (int k = 0; k < 4 && !r.facingText().empty(); ++k) r.face(Stance::Run); } continue; }
+    const float coin = r.town(r.playerTown()).households()[(size_t)me().household].coin; const DeedResult in = r.enter(mark, coin > 200 ? 2 : 0, coin > 30 ? 6 : 0); if (!in.ok) { CHECK(!in.text.empty()); continue; }
+    ++entered; CHECK(w.inside == mark && !me().inTown && me().away); wholeRegion(r); CHECK(!r.travel(near).ok); CHECK(!r.at(r.playerTown()).goTo(0).ok);
+    if (entered == 2) { Region z; CHECK(z.load(r.save())); CHECK(z.hash() == r.hash()); z.advance(300); Region y; CHECK(y.load(r.save())); y.advance(300); CHECK(z.hash() == y.hash()); z.advance(5 * kDay); CHECK(z.depths().inside < 0, "still inside after five days"); wholeRegion(z); }
+    const Delve& d = w.delves[(size_t)mark]; std::set<int> done;
+    for (int turn = 0; turn < 90 && w.inside >= 0; ++turn) {
+      face(); if (w.inside < 0) break; if (w.haunt >= 0 || w.band >= 0) continue;
+      if (done.insert(w.at).second) { ++halls; CHECK(r.hallText().size() > 20); for (int k = 0; k < 2 && w.inside >= 0 && w.haunt < 0 && w.band < 0; ++k) r.search(); if (w.inside < 0) break; face(); if (w.inside < 0) break; if (r.freeTrapped().ok) ++saved; }
+      if (w.haunt >= 0 || w.band >= 0) continue;
+      for (size_t k = 0; k < d.relics.size(); ++k) if (d.relics[k].hall == w.at && !d.relics[k].hidden && d.relics[k].held == Held::There) { r.readRelic(relicId(mark, (int)k)); if (d.relics[k].kind != RelicKind::Stone) CHECK(r.take(relicId(mark, (int)k)).ok); }
+      for (size_t g = 0; g < d.gaps.size() && w.inside >= 0; ++g) if (d.gaps[g].shut && d.gaps[g].kind != GapKind::Hidden && (d.gaps[g].a == w.at || d.gaps[g].b == w.at)) opened += r.force((int)g).ok;
+      if (w.inside < 0) break; if (me().injury > 0.5f || w.light < 30) break;
+      // the nearest hall not yet looked into, by open ways
+      std::vector<int> from(d.halls.size(), -2), q{w.at}; from[(size_t)w.at] = -1; int goal = -1; for (size_t k = 0; k < q.size() && goal < 0; ++k) for (const Gap& g : d.gaps) if (!g.shut && (g.a == q[k] || g.b == q[k])) { const int o = g.a == q[k] ? g.b : g.a; if (from[(size_t)o] != -2) continue; from[(size_t)o] = q[k]; q.push_back(o); if (!done.count(o)) { goal = o; break; } }
+      if (goal < 0) break; while (from[(size_t)goal] != w.at) goal = from[(size_t)goal]; const DeedResult s = r.step(goal, turn % 4 != 3); CHECK(s.ok, "%s", s.text.c_str());
+    }
+    for (int k = 0; k < 40 && w.inside >= 0; ++k) { face(); if (w.inside >= 0 && r.leaveDeep().ok) break; }
+    CHECK(w.inside < 0, "never got out"); CHECK(me().inTown && !me().away && me().alive); wholeRegion(r); hurt += me().injury > 0.3f;
+    for (int i = 0; i < (int)w.delves.size(); ++i) for (size_t k = 0; k < w.delves[(size_t)i].relics.size(); ++k) { const Relic& q = w.delves[(size_t)i].relics[k]; const int id = relicId(i, (int)k); if (q.held != Held::Carried || q.kind == RelicKind::Key) continue;
+      Id kin = None; const Town& t = r.town(r.playerTown()); if (q.house >= 0) for (const Person& p : t.people()) if (p.alive && p.inTown && !p.visitor && !p.player && p.house == q.house && p.act.kind != Act::Sleep && t.age(p) > 15) { kin = p.id; break; }
+      if (kin >= 0 && k % 2 == 0) { const Rel* b = t.findRel(kin, t.player()); const float was = b ? b->affection : 0; if (r.giveRelic(id, kin).ok) { ++given; const Rel* a = r.town(r.playerTown()).findRel(kin, t.player()); CHECK(a && a->affection > std::min(was + 15, 90.0f)); CHECK(q.held == Held::Gone); CHECK(!r.giveRelic(id, kin).ok); } }
+      else { const float had = t.households()[(size_t)me().household].coin; if (r.sellRelic(id).ok) { ++sold; CHECK(t.households()[(size_t)me().household].coin > had); CHECK(!r.sellRelic(id).ok); } } }
+    top = std::max(top, w.nerve);
+  }
+  CHECK(entered >= 8 && halls > 60, "%d places, %d halls", entered, halls); CHECK(named >= 1, "nobody laid to rest, %d wrong names", wrong); CHECK(sold >= 3 && given >= 2, "%d sold, %d given", sold, given); CHECK(opened >= 3); CHECK(top > 15); Region z; CHECK(z.load(r.save())); CHECK(z.hash() == r.hash());
+  printf("%d places entered, %d halls, %d fights, %d laid to rest, %d opened, %d sold, %d given back, %d saved, %d times badly hurt, nerve %.0f\n", entered, halls, fights, named, opened, sold, given, saved, hurt, top);
+}
+
 int main(int c, char** v) {
-  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"year_a", year_a}, {"year_b", year_b}};
+  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"depths", depths}, {"delver", delver}, {"year_a", year_a}, {"year_b", year_b}};
   for (auto& t : all) if (c < 2 || !strcmp(v[1], t.n)) t.f();
   printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }

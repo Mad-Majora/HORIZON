@@ -271,9 +271,9 @@ struct Wildlife {
 
   // ---------------------------------------------------------------- hunters
 
-  void setOut(int t, Id i) {
+  void setOut(int t, Id i, Why why = Why::Hunt) {
     Town& c = r.at(t); Person& p = c.P(i); std::vector<Id>& o = c.L(p.act.place).occupants; o.erase(std::remove(o.begin(), o.end(), i), o.end());
-    c.settle(p); p.inTown = false; p.away = true; p.act = {}; p.act.kind = Act::Away; p.act.why = Why::Hunt; p.act.place = c.findPlace(PlaceKind::Gate, None); p.from = None;
+    c.settle(p); p.inTown = false; p.away = true; p.act = {}; p.act.kind = Act::Away; p.act.why = why; p.act.place = c.findPlace(PlaceKind::Gate, None); p.from = None;
   }
   void bringHome(int t, Id i) {
     Town& c = r.at(t); Person& p = c.P(i); if (!p.alive) return; const Id gate = c.findPlace(PlaceKind::Gate, None);
@@ -394,7 +394,7 @@ struct Wildlife {
       Town& c = r.at(b.foe); const float price = std::min(30 + might(b) * 14, c.treasury_ * 0.3f); if (price < 30 || c.mayor_ < 0) continue;
       w.bounties.push_back({b.foe, b.id, std::floor(price / 5) * 5, today()}); const Id hall = c.byKind_[static_cast<size_t>(PlaceKind::Hall)].empty() ? c.findPlace(PlaceKind::Square, None) : c.findPlace(PlaceKind::Hall, None); const int32_t e = event(b.foe, Ev::Bounty, c.mayor_, None, hall, code(b, false), 2); c.witness(e, hall); c.witness(e, c.findPlace(PlaceKind::Square, None));
     }
-    w.bounties.erase(std::remove_if(w.bounties.begin(), w.bounties.end(), [&](const Bounty& q) { const Band* b = find(q.band); return !b || b->count < 1 || (b->harm < 0.3f && today() - q.day > 60); }), w.bounties.end());
+    w.bounties.erase(std::remove_if(w.bounties.begin(), w.bounties.end(), [&](const Bounty& q) { if (q.band <= -2) return today() - q.day > 90; const Band* b = find(q.band); return !b || b->count < 1 || (b->harm < 0.3f && today() - q.day > 60); }), w.bounties.end());
   }
 
   void hourly() {
@@ -434,6 +434,16 @@ void Region::toldOfBeasts(Journey& j, int t, const std::vector<Id>& here) {
   j.met = j.hurt = -1;
 }
 
+// What the rest of the region needs from it.
+std::vector<Id> Region::companions(int t, int want, bool bold) { return Wildlife(*this).volunteers(t, want, bold); }
+void Region::depart(int t, Id who, Why why) { Wildlife(*this).setOut(t, who, why); }
+void Region::homecome(int t, Id who) { Wildlife(*this).bringHome(t, who); }
+float Region::mettle(int t, Id who) const { return Wildlife(const_cast<Region&>(*this)).strength(town(t), who); }
+void Region::harm(int t, Id who, float by) { Wildlife(*this).wound(at(t).P(who), by); }
+float Region::mightOf(int32_t band) const { const Band* b = wilds_->find(band); return b ? Wildlife(const_cast<Region&>(*this)).might(*b) : 0; }
+int32_t Region::cullBand(int32_t band) { Wildlife g(*this); Band* b = g.find(band); if (!b) return beastCode(Beast::Wight, -1, false); const int32_t c = g.code(*b, false); int by = 0; const float coin = g.reward(band, false, by); if (coin > 0) for (Bounty& q : wilds_->bounties) if (q.band == band) q.band = -2 - c; g.cull(*b, b->count); return c; }
+float Region::celebrate(int32_t slain, const std::vector<Id>& party) { Wildlife g(*this); Town& c = at(player_); int by = player_; const float coin = g.reward(-2 - slain, true, by); c.houseOf(c.P(c.player_)).coin += coin; g.triumph(player_, c.player_, slain, c.findPlace(PlaceKind::Gate, None), party); return coin; }
+
 // ---------------------------------------------------------------- the player
 
 float Region::odds(int32_t band, Way how, int helpers) const {
@@ -448,6 +458,7 @@ DeedResult Region::hunt(int32_t band, Way how, int helpers) {
   sync(); if (player_ < 0 || !wilds_) return {false, ""};
   Wilds& w = *wilds_; const Band* seen = w.find(band); if (!seen) return {false, "They have moved on."};
   if (w.facing >= 0) return {false, "Something is standing in your way."};
+  if (depths_->inside >= 0) return {false, "Not from in here."};
   const Band was = *seen; const int t = player_; Town& c = at(t); const Id me = c.player_; helpers = clampi(helpers, 0, 6);
   if (c.P(me).injury > 0.6f) return {false, "You are too badly hurt to go anywhere."};
   const int mins = huntMinutes(band, how); if (mins > 1200) return {false, "That is more than a day away. Get closer first."};
@@ -494,13 +505,14 @@ DeedResult Region::hunt(int32_t band, Way how, int helpers) {
   watchPlayer(); return {true, text};
 }
 
-// Called as the player sets out for somewhere: the first thing dangerous enough to stop them.
+// Called as the player sets out for somewhere: the first thing dangerous enough to stop them. Hunters come to the road from a
+// couple of kilometres off, so about one journey in eleven is stopped.
 bool Region::waylaid(int to) {
   Wilds& w = *wilds_; Journey j; j.from = static_cast<int16_t>(player_); j.to = static_cast<int16_t>(to); if (!setPath(j, player_, to)) return false;
   const int hours = static_cast<int>((j.arriveT - j.departT) / 60) + 1; Wildlife g(*this);
   for (int k = 0; k <= hours * 2; ++k) {
     const Vec2 p = where(j, static_cast<double>(j.departT) + k * 30.0); const int hour = static_cast<int>((now_ + k * 30) % kDay) / 60; const bool dark = hour >= 21 || hour < 5;
-    for (const Band& b : w.bands) { if (!dangerous(b.kind) || (b.kind == Beast::Wight && !dark) || (b.act == Roam::Den && b.kind != Beast::Wight) || (b.kind == Beast::Wolf && b.fed > 70)) continue; if (Wildlife::apart(p.x, p.y, b.x, b.y) > (b.kind == Beast::Boar ? 1.0f : 2.0f)) continue; if (g.rng.chance(b.kind == Beast::Boar ? 0.05f : 0.16f)) { w.facing = b.id; w.bound = static_cast<int16_t>(to); return true; } }
+    for (const Band& b : w.bands) { if (!dangerous(b.kind) || (b.kind == Beast::Wight && !dark) || (b.act == Roam::Den && b.kind != Beast::Wight) || (b.kind == Beast::Wolf && b.fed > 70)) continue; if (Wildlife::apart(p.x, p.y, b.x, b.y) > (b.kind == Beast::Boar ? 2.0f : 6.0f)) continue; if (g.rng.chance(b.kind == Beast::Boar ? 0.05f : 0.16f)) { w.facing = b.id; w.bound = static_cast<int16_t>(to); return true; } }
   }
   return false;
 }

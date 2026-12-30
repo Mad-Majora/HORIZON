@@ -52,6 +52,7 @@ void Region::renamePlayer(const std::string& given, const std::string& family) {
 
 DeedResult Region::travel(int to) {
   sync();
+  if (depths_->inside >= 0) return {false, "You are inside " + history_->marks[static_cast<size_t>(depths_->inside)].name + ". Leave first."};
   if (wilds_->facing >= 0) return {false, facingText()};
   if (player_ >= 0 && to >= 0 && to < size() && to != player_ && minutesBetween(player_, to) >= 0 && waylaid(to)) return {false, facingText()};
   return walkTo(to);
@@ -190,7 +191,7 @@ bool Region::tell(int src, const Memory& m, Tale& out, bool everything) const {
   out.kind = e->kind; out.power = e->power; out.t = e->t; out.amount = e->amount; out.blamed = soul(m.blamed); out.day = m.day; out.strength = m.strength; out.feeling = m.feeling; out.retellings = m.retellings; out.firsthand = m.firsthand;
   out.soulA = im.moral < -0.1f || e->kind == Ev::Rumour ? out.blamed : soul(e->a); out.soulB = soul(e->b);  // the teller only knows who they think it was
   if (e->origin >= 0 || !e->tale.empty()) out.text = e->tale;
-  else { const bool known = m.blamed < 0 && e->kind >= Ev::Mauled && e->kind <= Ev::Slain;  // nobody hides having faced a beast
+  else { const bool known = m.blamed < 0 && e->kind >= Ev::Mauled && e->kind < Ev::Count;  // nobody hides having faced a beast
     out.text = w.describe(*e, known ? e->a : m.blamed, everything ? None : kOutsider); if (out.text.find(w.name_) == std::string::npos) out.text += ", over in " + w.name_; }
   return true;
 }

@@ -46,7 +46,7 @@ struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villa
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
-  friend struct Intrigue; friend struct Wildlife;
+  friend struct Intrigue; friend struct Wildlife; friend struct Delving;
  public:
   explicit Region(const RegionConfig& cfg);
   Region() = default;
@@ -70,6 +70,8 @@ class Region {
   const History& history() const { return *history_; }
   const Powers& powers() const { return *powers_; }
   const Wilds& wilds() const { return *wilds_; }
+  const Depths& depths() const { return *depths_; }
+  Vec2 where(const Venture& v, double t) const;
   Vec2 where(const Band& b, double t) const;            // in cells
   Vec2 where(const Hunt& h, double t) const;
   std::string beastPlace(int32_t band, int from) const; // "6 km north-east of Aldermoor"
@@ -99,6 +101,29 @@ class Region {
   std::string facingText() const;                       // what is standing in the road, or empty
   DeedResult face(Stance s);
 
+  // Going into the old places. deep.cpp
+  int delveMinutes(int mark) const;                     // on foot from the player's town
+  DeedResult enter(int mark, int helpers, int torches);
+  DeedResult step(int hall, bool careful);
+  DeedResult search();
+  DeedResult force(int gap);                            // clear rubble, or open a lock with or without its key
+  DeedResult take(int relic);                           // relics are numbered by relicId()
+  DeedResult readRelic(int relic);
+  DeedResult stand(Stance s);                           // when something has noticed the player
+  float deepOdds(Stance s) const;
+  std::vector<int32_t> namesKnown() const;              // read somewhere in this place
+  DeedResult speakName(int32_t figure);
+  DeedResult freeTrapped();
+  DeedResult leaveDeep();
+  DeedResult sellRelic(int relic);
+  DeedResult giveRelic(int relic, Id to);
+  const Relic* relic(int id) const;
+  std::string relicName(int id) const;
+  std::string relicText(int id) const;
+  std::string delveText(int mark) const;                // from outside
+  std::string hallText() const;
+  std::string deepFacing() const;
+
   // --- outside forces
   void closeRoad(int road, int days);
 
@@ -121,6 +146,20 @@ class Region {
   bool waylaid(int to);
   DeedResult walkTo(int to);
   bool wildsSound() const;
+  std::vector<Id> companions(int t, int want, bool bold);
+  void depart(int t, Id who, Why why);
+  void homecome(int t, Id who);
+  float mettle(int t, Id who) const;
+  void harm(int t, Id who, float by);
+  float mightOf(int32_t band) const;
+  int32_t cullBand(int32_t band);                       // kills it, and says what it was
+  float celebrate(int32_t slain, const std::vector<Id>& party);  // returns the bounty paid
+  // deep.cpp
+  void openDepths();
+  void underground();
+  int delveWalk(int town, int mark) const;
+  std::string goHome();
+  bool depthsSound() const;
   // power.cpp
   void raisePowers();
   void intrigue();
@@ -175,6 +214,7 @@ class Region {
   std::unique_ptr<History> history_;                    // on the heap, so the towns' pointers survive a move
   std::unique_ptr<Powers> powers_;
   std::unique_ptr<Wilds> wilds_;
+  std::unique_ptr<Depths> depths_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
 };

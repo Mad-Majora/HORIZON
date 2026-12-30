@@ -156,6 +156,7 @@ std::string Town::reasonText(const Person& p) const {
     case Why::Troubled: return "Has something weighing on them.";
     case Why::Market: return p.visitor ? "Came from " + siteName(p.livesIn) + " for Marketday." : "It is Marketday.";
     case Why::Hunt: return "Out hunting.";
+    case Why::Delve: return "Gone to see what is left of the old places.";
     case Why::Cart: return "Drove a cart here from " + siteName(p.livesIn) + ".";
     case Why::Meeting: return secretive(p) ? "Would rather not say." : "Everyone sworn to " + powers_->list[static_cast<size_t>(std::max<int>(0, p.faction))].name + " is expected.";
     case Why::Kin: return "Came from " + siteName(p.livesIn) + " to see family.";
@@ -283,6 +284,11 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::Fled: t = A + " went out after " + beastText(static_cast<int>(e.amount), true) + " and came back beaten"; break;
     case Ev::Bounty: t = A + " put a price on " + beastText(static_cast<int>(e.amount), true); break;
     case Ev::Slain: t = A + " killed " + beastText(static_cast<int>(e.amount), true); break;
+    case Ev::Delved: { const int k = static_cast<int>(e.amount) % 8; const std::string in = markName(static_cast<int>(e.amount) / 8); t = k == 1 ? A + " came back from " + in + " with something old and worth having" : k == 2 ? A + " laid the dead to rest at " + in : k == 3 ? A + " went into " + in + " and came back hurt" : A + " went into " + in + " and came back with nothing"; break; }
+    case Ev::Vanished: t = Bs + " went to " + markName(static_cast<int>(e.amount)) + " and did not come back"; break;
+    case Ev::Perished: t = Bs + " died in " + markName(static_cast<int>(e.amount)); break;
+    case Ev::Rescued: t = A + " brought " + B1 + " out of " + markName(static_cast<int>(e.amount)) + " alive"; break;
+    case Ev::Returned: t = A + " gave " + B1 + " something that belonged to " + (past_ && e.amount >= 0 && e.amount < static_cast<float>(past_->figures.size()) ? past_->nameOf(static_cast<int32_t>(e.amount)) : std::string("their family")); break;
     default: t = "Something happened"; break;
   }
   return upperFirst(t);
@@ -308,6 +314,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
   switch (topic) {
     case Topic::Past: return oldStory(p, about);
     case Topic::Wilds: return wildTalk(p);
+    case Topic::Depths: return deepTalk(p);
     case Topic::Power: return powerTalk(p, r.trust > 32 || (powers_ && p.faction >= 0 && powers_->mine == p.faction));
     case Topic::Greeting: {
       if (player_ >= 0 && a >= 14 && r.familiarity < 18) if (const Past* g = grudgeStory(p, P(player_))) { const Teller tl = teller(p); return "A " + P(player_).family + ". You've some nerve. " + past_->tell(*g, &tl) + "."; }

@@ -118,6 +118,9 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::Trampled: return {0, 0.3f, 0.35f};   case Ev::Faced: return {0.3f, 0, 0.45f};
     case Ev::Fled: return {0, 0, 0.45f};          case Ev::Bounty: return {0.1f, 0, 0.5f};
     case Ev::Slain: return {0.8f, 0, 0.85f};
+    case Ev::Delved: return {0.1f, 0, 0.4f};      case Ev::Vanished: return {0, 0.7f, 0.8f};
+    case Ev::Perished: return {0, 1.0f, 0.9f};    case Ev::Rescued: return {0.95f, -0.9f, 0.9f};
+    case Ev::Returned: return {0.7f, -0.9f, 0.6f};
     default: return {0, 0, 0.2f};
   }
 }
@@ -135,6 +138,7 @@ void Town::feel(Person& p, const Event& e, Id blamed, float strength, bool first
       case Ev::Fight: feeling = -0.3f; break;    case Ev::Theft: feeling = -0.3f * (p.trait[Honesty] + 0.6f); break;
       case Ev::Arrest: feeling = -0.8f; break;   case Ev::Hired: feeling = 0.4f; break;     case Ev::LaidOff: feeling = -0.6f; break;
       case Ev::Opened: feeling = 0.8f; break;    case Ev::Closed: feeling = -0.8f; break;   case Ev::Mastery: feeling = 0.8f; break;
+      case Ev::Delved: feeling = 0.3f; break; case Ev::Rescued: feeling = 0.8f; break; case Ev::Returned: feeling = 0.5f; break;
       case Ev::Slain: feeling = 0.8f; break; case Ev::Faced: feeling = 0.2f; break; case Ev::Fled: feeling = -0.4f; break;
       case Ev::Elected: feeling = 0.9f; break;   case Ev::DreamCameTrue: feeling = 0.9f; break; case Ev::Gift: case Ev::Helped: feeling = 0.2f; break;
       case Ev::FellIll: feeling = -0.2f; break;  case Ev::Recovered: feeling = 0.3f; break; case Ev::Reconciled: feeling = 0.3f; break; case Ev::CameOfAge: feeling = 0.3f; break;
@@ -149,6 +153,8 @@ void Town::feel(Person& p, const Event& e, Id blamed, float strength, bool first
   else if (e.kind == Ev::Birth) feeling = e.a >= 0 && P(e.a).father == p.id ? 1.0f : 0.1f + 0.7f * std::max(aff(e.b), 0.0f);
   else if (e.kind == Ev::HarvestFailed || e.kind == Ev::Fever) feeling = -0.35f - 0.2f * p.trait[Worry];
   else if (e.kind == Ev::Mauled) feeling = -0.2f - std::max(victim, 0.0f) * 0.7f - 0.15f * p.trait[Worry];
+  else if (e.kind == Ev::Vanished || e.kind == Ev::Perished) feeling = -0.2f - std::max(victim, 0.0f) * 0.75f;
+  else if (e.kind == Ev::Rescued) feeling = 0.25f + std::max(victim, 0.0f) * 0.7f;
   else if (e.kind == Ev::Slain) feeling = 0.35f;
   else if (e.kind == Ev::Festival || e.kind == Ev::HarvestGood) feeling = 0.3f;
   else if (im.harm > 0) feeling = -victim * im.harm;
