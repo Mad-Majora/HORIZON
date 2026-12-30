@@ -27,6 +27,10 @@ void UHorizonTownSubsystem::CreateTown(int64 Seed, bool bPeopleAge)
 	Town->addPlayer("Traveller", "");
 	Town->advance(hz::hm(8));
 	Fraction = 0.0;
+	PlayerPlace = -1;
+	FVector Feet;
+	FRotator Facing;
+	if (GetStart(Feet, Facing)) { PlacePlayer(Feet); }
 	SettleGround();
 }
 
@@ -99,6 +103,31 @@ bool UHorizonTownSubsystem::GetStart(FVector& OutFeet, FRotator& OutFacing) cons
 		}
 	}
 	return false;
+}
+
+void UHorizonTownSubsystem::PlacePlayer(const FVector& Feet)
+{
+	if (!Town) { return; }
+	const double X = Feet.X / 100.0, Y = Feet.Y / 100.0;
+	hz::Id Best = hz::None;
+	double Nearest = TNumericLimits<double>::Max();
+	for (const hz::Place& Pl : Town->places())
+	{
+		if (!Pl.built) { continue; }
+		auto Consider = [&](double Left, double Top, double W, double D)
+		{
+			const double Away = FMath::Max3(Left - X, X - Left - W, 0.0) + FMath::Max3(Top - Y, Y - Top - D, 0.0);
+			if (Away < Nearest) { Nearest = Away; Best = Pl.id; }
+		};
+		if (Pl.outdoor) { Consider(Pl.tx * hz::kTile, Pl.ty * hz::kTile, Pl.tw * hz::kTile, Pl.th * hz::kTile); }
+		else { for (const hz::Room& R : Pl.rooms) { Consider(R.x, R.y, R.w, R.h); } }
+	}
+	if (Best != hz::None && (Best != PlayerPlace || !Town->playerIsPlaced()) && Town->placePlayer(Best)) { PlayerPlace = Best; }
+}
+
+FString UHorizonTownSubsystem::GetPlayerPlace() const
+{
+	return Town && PlayerPlace >= 0 && PlayerPlace < static_cast<int32>(Town->places().size()) ? ToF(Town->places()[static_cast<size_t>(PlayerPlace)].name) : FString();
 }
 
 int32 UHorizonTownSubsystem::FindResident(const FVector& Eye, const FVector& Direction, float Range) const
@@ -216,6 +245,7 @@ bool UHorizonTownSubsystem::LoadTown(const TArray<uint8>& Bytes)
 	TUniquePtr<hz::Town> Loaded = MakeUnique<hz::Town>();
 	if (!Loaded->load(std::vector<uint8_t>(Bytes.GetData(), Bytes.GetData() + Bytes.Num()))) { return false; }
 	Town = MoveTemp(Loaded);
+	PlayerPlace = -1;
 	if (!FMath::IsNearlyEqual(Town->walkMetresPerMinute(), WalkPace())) { Town->setWalkMetresPerMinute(WalkPace()); }  // the day length may have changed since
 	Fraction = 0.0;
 	SettleGround();

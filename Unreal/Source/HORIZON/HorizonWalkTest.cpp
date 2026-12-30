@@ -66,6 +66,7 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 			Report(TEXT("Before walking"));
 			Pass(3.f, [&] { Me->AddMovementInput(Ahead, 1.f); });
 			Report(TEXT("After walking"));
+			AddInfo(FString::Printf(TEXT("The town thinks the player is at %s"), *Sim->GetPlayerPlace()));
 			const double Went = (Me->GetActorLocation() - Feet) | Ahead;
 			TestTrue(FString::Printf(TEXT("The player walks in through the tavern door (3.0 m away, went %.1f m)"), Went / 100.0), Went > 380.0);
 			TestTrue(TEXT("The tavern floor holds"), FMath::Abs(Me->GetActorLocation().Z - Half) < 8.f);
@@ -131,7 +132,10 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				Mind->SetControlRotation(FRotator::ZeroRotator);
 				Wait(0.1f);
 				if (Me->GetFacing() < 0) { continue; }
+				const float Began = Sim->GetHour();
 				Me->Ask(EHorizonTopic::Work);
+				const float Took = (Sim->GetHour() - Began) * 60.f;
+				TestTrue(FString::Printf(TEXT("Asking takes a moment, not a walk across town (%.1f minutes, at %s)"), Took, *Sim->GetPlayerPlace()), Took >= 0.f && Took <= 5.f);
 				bSpoke = !Me->GetHeard().IsEmpty();
 				if (bSpoke) { AddInfo(FString::Printf(TEXT("%s: %s"), *Sim->GetResident(Me->GetFacing()).Name, *Me->GetHeard())); }
 			}
@@ -143,6 +147,7 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 		{
 			TestTrue(TEXT("The sun is high at noon"), AHorizonSky::SunDirection(12.f).Z > 0.7);
 			TestTrue(TEXT("The sun is down at midnight"), AHorizonSky::SunDirection(0.f).Z < -0.7);
+			Sky->Tick(0.f);  // the conversation took a minute or two
 			const FVector Light = Sky->GetSun()->GetActorForwardVector(), Wanted = -AHorizonSky::SunDirection(Sim->GetHour());
 			TestTrue(TEXT("Sunlight follows the town clock"), (Light | Wanted) > 0.999);
 		}

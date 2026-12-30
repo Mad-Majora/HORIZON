@@ -86,6 +86,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Horizon") void StopForcingWeather() { Forced.Reset(); }
 	/** A spot in the street facing the tavern's front door, on the ground. */
 	bool GetStart(FVector& OutFeet, FRotator& OutFacing) const;
+	/** Tells the town where the player stands, so that deeds are seen by whoever is there. Takes no simulated time. */
+	void PlacePlayer(const FVector& Feet);
+	/** The name of that place. */
+	FString GetPlayerPlace() const;
 	/** The person nearest the middle of the view, or -1. */
 	int32 FindResident(const FVector& Eye, const FVector& Direction, float Range) const;
 	/** Where the stairs within reach of these feet lead. With a choice of both, bUp decides. */
@@ -121,6 +125,7 @@ public:
 private:
 	TUniquePtr<hz::Town> Town;
 	double Fraction = 0.0;
+	int32 PlayerPlace = -1;
 	TOptional<FHorizonWeather> Forced;
 	float GroundWet = 0.f, SnowCover = 0.f;
 
