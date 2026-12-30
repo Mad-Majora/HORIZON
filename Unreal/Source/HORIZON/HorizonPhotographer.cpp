@@ -64,6 +64,10 @@ bool AHorizonPhotographer::SetUpShot()
 	if (!Camera) { return false; }
 	Camera->GetCameraComponent()->SetFieldOfView(80.f);
 	Camera->GetCameraComponent()->SetConstraintAspectRatio(false);
+	// The eye would need seconds to get used to a new hour, and each frame here is slow.
+	FPostProcessSettings& Eye = Camera->GetCameraComponent()->PostProcessSettings;
+	Eye.bOverride_AutoExposureSpeedUp = Eye.bOverride_AutoExposureSpeedDown = true;
+	Eye.AutoExposureSpeedUp = Eye.AutoExposureSpeedDown = 20.f;
 	Player->SetViewTarget(Camera);
 	return true;
 }

@@ -158,6 +158,12 @@ void AHorizonTownPreview::BuildGround(const UHorizonTownSubsystem& Sim)
 		}
 	};
 	const double Side = hz::kTile;
+	// Open country beyond the edge of the map, so that the land reaches the horizon.
+	const double Far = 3000.0, Wide = Map.w * Side, Deep = Map.h * Side;
+	AddBox(Grass, -Far, -Far, Street - 0.45, Wide + 2 * Far, Far, 0.4);
+	AddBox(Grass, -Far, Deep, Street - 0.45, Wide + 2 * Far, Far, 0.4);
+	AddBox(Grass, -Far, 0, Street - 0.45, Far, Deep, 0.4);
+	AddBox(Grass, Wide, 0, Street - 0.45, Far, Deep, 0.4);
 	for (int32 Y = 0; Y < Map.h; ++Y)
 	{
 		for (int32 X = 0; X < Map.w;)
@@ -489,7 +495,7 @@ void AHorizonTownPreview::UpdateLights(float DeltaTime, float Hour)
 		const FFlame& Flame = Flames[LitFlames[I]];
 		Lights[I]->SetWorldLocation(Flame.Where);
 		const float Flicker = 1.f + 0.18f * FMath::PerlinNoise1D(Time * 5.f + LitFlames[I] * 13.7f);
-		Lights[I]->SetIntensity((Flame.bLantern ? 900.f : 2200.f) * Flicker);
+		Lights[I]->SetIntensity((Flame.bLantern ? 700.f : 1300.f) * Flicker);
 	}
 }
 

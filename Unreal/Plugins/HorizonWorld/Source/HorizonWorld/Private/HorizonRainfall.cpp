@@ -51,7 +51,7 @@ void AHorizonRainfall::BeginPlay()
 		M->SetScalarParameterValue(TEXT("Opacity"), Opacity);
 		To->SetMaterial(0, M);
 	};
-	Coat(Rain, TEXT("/Game/Horizon/M_Drop.M_Drop"), FLinearColor(0.7f, 0.75f, 0.8f), 0.22f);
+	Coat(Rain, TEXT("/Game/Horizon/M_Drop.M_Drop"), FLinearColor(0.7f, 0.75f, 0.8f), 0.3f);
 	Coat(Splashes, TEXT("/Game/Horizon/M_Drop.M_Drop"), FLinearColor(0.7f, 0.75f, 0.8f), 0.3f);
 	Coat(Snow, TEXT("/Game/Horizon/M_Paint.M_Paint"), FLinearColor(0.85f, 0.88f, 0.92f), 1.f);
 	Dice.Initialize(41);
@@ -135,7 +135,7 @@ void AHorizonRainfall::Tick(float DeltaTime)
 		if (bSnowing)
 		{
 			const FVector Drift(FMath::Sin(Time * 1.3f + D.Seed) * 9.0, FMath::Cos(Time * 1.1f + D.Seed * 1.7f) * 9.0, 0);
-			Shapes[I] = FTransform(FRotator(Time * 60.f + D.Seed * 50.f, D.Seed * 77.f, 0), D.Where + Drift, FVector(0.013, 0.013, 0.006));
+			Shapes[I] = FTransform(FRotator(Time * 60.f + D.Seed * 50.f, D.Seed * 77.f, 0), D.Where + Drift, FVector(0.022, 0.022, 0.01));
 		}
 		else { Shapes[I] = FTransform(FQuat::FindBetweenVectors(FVector::UpVector, D.Speed), D.Where, FVector(0.006, 0.006, 0.38)); }
 	}

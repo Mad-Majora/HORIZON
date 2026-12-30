@@ -14,9 +14,12 @@ struct FGrain {
     return lerp(lerp(lerp(h(i), h(i + float3(1,0,0)), f.x), lerp(h(i + float3(0,1,0)), h(i + float3(1,1,0)), f.x), f.y),
                 lerp(lerp(h(i + float3(0,0,1)), h(i + float3(1,0,1)), f.x), lerp(h(i + float3(0,1,1)), h(i + float3(1,1,1)), f.x), f.y), f.z);
   }
-  float f(float3 p) { return n(p) * 0.5 + n(p * 2.03) * 0.3 + n(p * 4.1) * 0.2; }
+  // Turned off the axes, so that the grid behind the noise does not show on walls.
+  float3 turn(float3 p) { return float3(dot(p, float3(0.8, 0.36, 0.48)), dot(p, float3(-0.6, 0.48, 0.64)), dot(p, float3(0, -0.8, 0.6))); }
+  float3 back(float3 q) { return q.x * float3(0.8, 0.36, 0.48) + q.y * float3(-0.6, 0.48, 0.64) + q.z * float3(0, -0.8, 0.6); }
+  float f(float3 p) { p = turn(p); return n(p) * 0.5 + n(p * 2.03) * 0.3 + n(p * 4.1) * 0.2; }
   float snow(float3 nrm, float g, float amount) { return smoothstep(0.12, 0.5, nrm.z + (g - 0.5) * 0.35) * saturate(amount * 1.6 - (1 - g) * 0.6 * (1 - amount)); }
-  float puddle(float3 p, float3 nrm, float wet) { return smoothstep(0.93, 0.99, nrm.z) * smoothstep(0.72 - 0.22 * wet, 0.78 - 0.22 * wet, n(p / 170)) * saturate(wet * 2); }
+  float puddle(float3 p, float3 nrm, float wet) { return smoothstep(0.93, 0.99, nrm.z) * smoothstep(0.74 - 0.19 * wet, 0.8 - 0.19 * wet, n(p / 190) * 0.8 + n(p / 45) * 0.2) * saturate(wet * 2); }
 } z;
 """
 COLOUR = NOISE + """
@@ -32,8 +35,9 @@ return lerp(r, 0.8, z.snow(Nrm, z.f(Pos / 28), Snow));
 """
 NORMAL = NOISE + """
 float level = 1 - z.puddle(Pos, Nrm, Wet);
-float3 q = Pos / 9; float a = z.n(q);
-float3 d = float3(z.n(q + float3(0.3,0,0)) - a, z.n(q + float3(0,0.3,0)) - a, z.n(q + float3(0,0,0.3)) - a) * Grain * 0.9 * level;
+float3 q = z.turn(Pos) / 7; float a = z.n(q);
+float3 d = float3(z.n(q + float3(0.3,0,0)) - a, z.n(q + float3(0,0.3,0)) - a, z.n(q + float3(0,0,0.3)) - a);
+d = z.back(d) * Grain * 0.4 * level;
 float2 w = Pos.xy / 100;
 d.xy += Ripple * float2(cos(w.x * 2.1 + w.y * 0.9 + Tim * 1.3) + 0.6 * cos(w.x * 5.3 - w.y * 2.2 + Tim * 2.1), cos(w.y * 2.4 - w.x * 0.7 + Tim * 1.1) + 0.6 * cos(w.y * 4.9 + w.x * 1.7 + Tim * 2.4));
 return normalize(Nrm - (d - Nrm * dot(d, Nrm)));

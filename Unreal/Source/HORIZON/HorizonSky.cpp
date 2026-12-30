@@ -84,5 +84,10 @@ void AHorizonSky::Tick(float DeltaTime)
 	};
 	Aim(Sun, ToSun, 10.f);
 	Aim(Moon, -ToSun, 0.12f);
-	Haze->GetComponent()->SetFogDensity(0.003f + 0.03f * Overcast);
+	// Under heavy cloud the haze reaches high up and glows grey, which hides the blue sky and the sun.
+	const float High = FMath::Max(0.f, static_cast<float>(ToSun.Z)), Day = FMath::SmoothStep(-0.08f, 0.12f, static_cast<float>(ToSun.Z));
+	UExponentialHeightFogComponent* Fog = Haze->GetComponent();
+	Fog->SetFogDensity(0.003f + 0.025f * Overcast);
+	Fog->SetFogHeightFalloff(FMath::Lerp(0.2f, 0.012f, FMath::SmoothStep(0.3f, 0.8f, Overcast)));
+	Fog->SetFogInscatteringColor(FLinearColor(0.86f, 0.93f, 1.f) * ((0.03f + 0.55f * High) * Day * Overcast));
 }
