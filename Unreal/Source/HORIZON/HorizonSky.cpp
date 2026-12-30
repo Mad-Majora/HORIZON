@@ -8,6 +8,7 @@
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
+#include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
 #include "HorizonTownSubsystem.h"
@@ -48,6 +49,15 @@ void AHorizonSky::BeginPlay()
 	Ambient->GetLightComponent()->SetRealTimeCaptureEnabled(true);
 	Haze = World->SpawnActor<AExponentialHeightFog>();
 	Haze->GetComponent()->SetVolumetricFog(true);  // shafts of light through windows and between trees
+
+	// The eye adapts, but not all the way: noon should feel bright and midnight dark.
+	APostProcessVolume* Eye = World->SpawnActor<APostProcessVolume>();
+	Eye->bUnbound = true;
+	FPostProcessSettings& Look = Eye->Settings;
+	Look.bOverride_AutoExposureBias = true;
+	Look.AutoExposureBias = -1.f;
+	Look.bOverride_AutoExposureMinBrightness = true;
+	Look.AutoExposureMinBrightness = -2.f;
 	Tick(0.f);
 }
 
@@ -70,5 +80,5 @@ void AHorizonSky::Tick(float DeltaTime)
 	};
 	Aim(Sun, ToSun, 10.f);
 	Aim(Moon, -ToSun, 0.12f);
-	Haze->GetComponent()->SetFogDensity(0.008f + 0.05f * Overcast);
+	Haze->GetComponent()->SetFogDensity(0.003f + 0.03f * Overcast);
 }
