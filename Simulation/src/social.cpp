@@ -83,6 +83,7 @@ int32_t Town::happen(Ev k, Id a, Id b, Id place, float amount, int weight) {
 }
 
 void Town::witness(int32_t event, Id place) {
+  if (place < 0) return;
   const Event e = *findEvent(event);
   std::vector<Id> here = L(place).occupants;
   for (Id i : here) if (i != e.a && i != e.b && awakeHere(P(i), place)) learn(P(i), event, e.a, None, 0, 0.9f);
@@ -131,6 +132,8 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::PassedOn: return {0.1f, -0.2f, 0.6f};
     case Ev::Crafted: return {0.2f, 0, 0.4f};      case Ev::Made: return {0.4f, -0.5f, 0.25f};
     case Ev::Raised: return {0.25f, 0, 0.5f};
+    case Ev::Founded: return {0.3f, 0, 0.8f};
+    case Ev::Grew: return {0.2f, 0, 0.7f};
     case Ev::Poisoned: return {-0.9f, 0.95f, 0.85f};
     default: return {0, 0, 0.2f};
   }

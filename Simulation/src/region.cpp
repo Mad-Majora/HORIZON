@@ -151,6 +151,30 @@ void Region::layRoads() {
   for (const Pair& p : pairs) { float round = 0; std::vector<int16_t> r = route(p.a, p.b); for (size_t i = 1; i < r.size(); ++i) for (const Road& o : roads_) if ((o.a == r[i] && o.b == r[i - 1]) || (o.b == r[i] && o.a == r[i - 1])) { round += o.effort; break; } if (round > p.d * kCellKm * 1.55f && roads_.size() < static_cast<size_t>(k + k / 2)) build(p.a, p.b); }
 }
 
+// Across country from a cell to the settlement that is easiest to reach. Going along a road that is already there costs little.
+int Region::trackTo(int x0, int y0, int from, Road& out) const {
+  const int n = map_.n; std::vector<bool> worn(static_cast<size_t>(n * n), false); std::vector<int> town(static_cast<size_t>(n * n), -1); std::vector<float> d(static_cast<size_t>(n * n), 1e9f); std::vector<int> back(static_cast<size_t>(n * n), -1); Frontier f;
+  for (const Road& r : roads_) for (int32_t c : r.cells) worn[static_cast<size_t>(c)] = true;
+  for (size_t i = 0; i < sites_.size(); ++i) { bool joined = static_cast<int>(i) == from; for (const Road& r : roads_) joined = joined || (from >= 0 && ((r.a == from && r.b == static_cast<int>(i)) || (r.b == from && r.a == static_cast<int>(i)))); town[static_cast<size_t>(sites_[i].y * n + sites_[i].x)] = joined ? -2 : static_cast<int>(i); }
+  const int s = y0 * n + x0; d[static_cast<size_t>(s)] = 0; f.push({0, s}); int end = -1;
+  while (!f.empty()) {
+    auto [c, i] = f.top(); f.pop(); if (c > d[static_cast<size_t>(i)]) continue;
+    if (i != s && town[static_cast<size_t>(i)] >= 0) { end = i; break; }
+    if (i != s && town[static_cast<size_t>(i)] == -2) continue;
+    for (int q = 0; q < 8; ++q) {
+      const int x = i % n + kX[q], y = i / n + kY[q]; if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) continue;
+      float w = stepOver(map_.at(x, y)); if (w <= 0) continue;
+      const size_t j = static_cast<size_t>(y * n + x); if (worn[j]) w = std::min(w, 1.0f) * 0.7f;
+      const float nd = c + w * (q < 4 ? 1.0f : 1.42f); if (nd < d[j]) { d[j] = nd; back[j] = i; f.push({nd, static_cast<int>(j)}); }
+    }
+  }
+  if (end < 0) return -1;
+  out = Road{}; for (int i = end; i >= 0; i = back[static_cast<size_t>(i)]) out.cells.push_back(i);
+  std::reverse(out.cells.begin(), out.cells.end()); out.b = static_cast<int16_t>(town[static_cast<size_t>(end)]);
+  for (size_t i = 1; i < out.cells.size(); ++i) { const int p = out.cells[i - 1], q = out.cells[i]; const float len = p % n != q % n && p / n != q / n ? 1.42f : 1.0f; const Land l = map_.land[static_cast<size_t>(q)]; out.km += len * kCellKm; out.effort += len * kCellKm * (worn[static_cast<size_t>(q)] ? 1.0f : 1.2f) * (l == Land::Hill ? 1.4f : l == Land::Mountain ? 2.0f : 1.0f); }
+  return out.b;
+}
+
 std::vector<int16_t> Region::route(int a, int b) const {
   const size_t k = sites_.size(); std::vector<float> d(k, 1e9f); std::vector<int> back(k, -1); std::vector<bool> done(k, false);
   if (a < 0 || b < 0 || a >= static_cast<int>(k) || b >= static_cast<int>(k)) return {};
@@ -203,7 +227,7 @@ Region::Region(const RegionConfig& cfg) {
   for (int i = 0; i < size(); ++i) at(i).homeCell_ = {static_cast<float>(sites_[static_cast<size_t>(i)].x) + 0.5f, static_cast<float>(sites_[static_cast<size_t>(i)].y) + 0.5f};
   bindFamilies(); tracePeople(); commemorate(); raisePowers(); fillWilds(); openDepths(); wakeMagic();
   life_ = std::make_unique<Life>(); life_->dice = mix64(cfg.seed ^ 0x4c494645ULL); for (auto& t : towns_) t->life_ = life_.get();
-  raiseLandmarks(cfg.seed); craft_ = std::make_unique<Craft>(); craft_->dice = mix64(cfg.seed ^ 0x4352414654ULL); for (auto& t : towns_) t->craft_ = craft_.get(); homestead_ = std::make_unique<Homestead>(); homestead_->dice = mix64(cfg.seed ^ 0x484f555345ULL);
+  raiseLandmarks(cfg.seed); craft_ = std::make_unique<Craft>(); craft_->dice = mix64(cfg.seed ^ 0x4352414654ULL); for (auto& t : towns_) t->craft_ = craft_.get(); homestead_ = std::make_unique<Homestead>(); homestead_->dice = mix64(cfg.seed ^ 0x484f555345ULL); realm_ = std::make_unique<Realm>(); realm_->dice = mix64(cfg.seed ^ 0x5245414c4dULL);
 }
 
 void Region::advance(int minutes) {
@@ -247,8 +271,10 @@ void Region::hourly() {
   if (hour == 7) { visits(); if (d.weekday == kMarketDay) marketDay(); }
   if (hour == 8) movers();
   if (hour == 17) homesteads();
+  if (hour == 6 || hour == 8 || hour == 9 || hour == 18) settlements();
   if (hour == 1 && d.weekday == 0) for (size_t i = 0; i < towns_.size(); ++i) { if (sites_[i].kind != SiteKind::City) towns_[0]->treasury_ += towns_[i]->crown_; towns_[i]->crown_ = 0; }  // the crown spends in its city
   if (hour == 2 && d.weekday % 3 == 0) for (size_t i = 1; i < towns_.size(); ++i) {  // and sends relief where people go hungry
+    if (towns_[i]->founder_) continue;  // nobody asked the crown before starting it
     const TownStats s = towns_[i]->stats(); if (s.avgFood > 68 || towns_[i]->treasury_ > 1500 * towns_[i]->scale_) continue;
     const float aid = std::min(towns_[0]->treasury_ * 0.2f, static_cast<float>(s.population) * 7); towns_[0]->treasury_ -= aid; towns_[i]->treasury_ += aid;
   }

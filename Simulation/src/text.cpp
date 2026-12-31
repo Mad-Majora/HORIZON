@@ -78,6 +78,7 @@ std::string Town::activityLine(const Activity& a, const Person& p) const {
     case Act::Attend: return a.why == Why::Meeting ? "At a meeting " + at : a.why == Why::Wedding ? "At a wedding" : a.why == Why::Funeral ? "At " + with + "'s funeral" : "At the festival " + at;
     case Act::SeekWork: return "Asking for work " + at;
     case Act::Jail: return "Locked in a cell at the Watch House";
+    case Act::Build: return std::string(p.id % 3 == 0 ? "Cutting timber for the new " : p.id % 3 == 1 ? "Raising the frame of the new " : "Digging footings for the new ") + lower(placeKindName(L(a.place).kind));
     case Act::FightFire: return "Fighting the fire " + at;
     case Act::Steal: return "Somewhere they should not be, " + at;
     case Act::Work: {
@@ -157,6 +158,7 @@ std::string Town::reasonText(const Person& p) const {
     case Why::Market: return p.visitor ? "Came from " + siteName(p.livesIn) + " for Marketday." : "It is Marketday.";
     case Why::Hunt: return "Out hunting.";
     case Why::Delve: return "Gone to see what is left of the old places.";
+    case Why::Raising: return "If they don't build it, nobody will.";
     case Why::Exile: return "Driven out of " + name_ + ".";
     case Why::Cart: return "Drove a cart here from " + siteName(p.livesIn) + ".";
     case Why::Meeting: return secretive(p) ? "Would rather not say." : "Everyone sworn to " + powers_->list[static_cast<size_t>(std::max<int>(0, p.faction))].name + " is expected.";
@@ -239,7 +241,7 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::Hired: t = A + " took a job at " + pl; break;
     case Ev::LaidOff: t = A + was(blamed) + "let go from " + pl; break;
     case Ev::Quit: t = A + " left the job at " + pl; break;
-    case Ev::Opened: t = A + " took over " + pl + " and opened its doors again"; break;
+    case Ev::Opened: t = e.a < 0 ? "a new building stands open in " + name_ : A + (e.amount > 0.5f ? " opened " + pl + ", new from the ground up" : " took over " + pl + " and opened its doors again"); break;
     case Ev::Closed: t = upperFirst(pl) + " closed its doors"; break;
     case Ev::Arrived: t = A + (e.b >= 0 ? " and " + Bs : "") + " arrived in " + name_; break;
     case Ev::Left: t = A + (e.amount > 1 ? " and family" : "") + " left " + name_ + " for good"; break;
@@ -305,6 +307,8 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::Made: t = A + " gave " + B1 + " " + (e.tale.empty() ? "something" : e.tale) + " they had made themselves"; break;
     case Ev::Poisoned: t = blamed < 0 ? B1 + " was poisoned" : A + " poisoned " + B1 + (e.tale.empty() ? "" : " with " + e.tale); break;
     case Ev::Raised: t = A + " built a house in " + name_ + " with their own hands"; break;
+    case Ev::Founded: t = A + " drove a stake into bare ground and called it " + name_; break;
+    case Ev::Grew: t = name_ + (e.amount > 1.5f ? " has enough people to be called a village" : " has grown from a camp into a hamlet"); break;
     case Ev::Settled: t = e.amount > 1 ? A + " picked up where somebody else left off" : A + (e.amount > 0 ? " bought a house" : " took a room") + " in " + name_; break;
     case Ev::Evicted: t = A + was(blamed) + "put out for not paying the rent"; break;
     case Ev::Jilted: t = blamed == reader && reader >= 0 ? "I left " + B1 + " standing at the temple" : A + " never came to the temple, and left " + B1 + " standing there"; break;

@@ -214,7 +214,7 @@ void Region::keepChronicle() {
     Town& t = at(i); const std::vector<Event>& ev = t.events_; size_t k = ev.size(); while (k > 0 && ev[k - 1].id > chronicled_[static_cast<size_t>(i)]) --k;
     for (; k < ev.size(); ++k) {
       const Event& e = ev[k]; chronicled_[static_cast<size_t>(i)] = e.id; if (e.origin >= 0) continue; std::string text;
-      if (e.kind == Ev::Elected || e.kind == Ev::Banished || e.kind == Ev::HarvestFailed || e.kind == Ev::Fever || (e.kind == Ev::Slain && e.weight >= 3) || (e.kind == Ev::Delved && static_cast<int>(e.amount) % 8 == 2) || (e.kind == Ev::Death && e.a >= 0 && e.a == t.mayor_)) text = t.describe(e);
+      if (e.kind == Ev::Founded || e.kind == Ev::Grew || e.kind == Ev::Elected || e.kind == Ev::Banished || e.kind == Ev::HarvestFailed || e.kind == Ev::Fever || (e.kind == Ev::Slain && e.weight >= 3) || (e.kind == Ev::Delved && static_cast<int>(e.amount) % 8 == 2) || (e.kind == Ev::Death && e.a >= 0 && e.a == t.mayor_)) text = t.describe(e);
       const int x = e.a >= 0 ? t.P(e.a).house : -1, y = e.b >= 0 ? t.P(e.b).house : -1;
       if (x >= 0 && y >= 0 && x != y) {
         const float was = history_->grudge(x, y); const std::string a = history_->houses[static_cast<size_t>(x)].name, b = history_->houses[static_cast<size_t>(y)].name;

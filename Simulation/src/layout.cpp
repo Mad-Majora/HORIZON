@@ -541,7 +541,7 @@ Vec2 Town::spotIn(const Person& p, int8_t& floor) const {
     float w = static_cast<float>(pl.tw) * kTile, d = static_cast<float>(pl.th) * kTile;
     return {static_cast<float>(pl.tx) * kTile + w * (0.08f + 0.84f * u()), static_cast<float>(pl.ty) * kTile + d * (0.08f + 0.84f * u())};
   }
-  if (p.act.kind == Act::FightFire) {  // a ring of people around the building, thickest at the front
+  if (p.act.kind == Act::FightFire || p.act.kind == Act::Build) {  // a ring of people around the building, thickest at the front
     float w = static_cast<float>(pl.tw) * kTile, d = static_cast<float>(pl.th) * kTile, x0 = static_cast<float>(pl.tx) * kTile, y0 = static_cast<float>(pl.ty) * kTile;
     int side = u() < 0.45f ? pl.facing : static_cast<int>(u() * 3.999f); float k = u(), out = 0.7f + u() * 2.6f;
     if (side == 0) return {x0 + w * k, y0 + d + out};
@@ -630,7 +630,7 @@ PersonView Town::view(Id person, double t) const {
     v.pos = {a.x + (b.x - a.x) * f + lane, a.y + (b.y - a.y) * f - lane}; v.walking = true;
     return v;
   }
-  v.pos = spotIn(p, v.floor); v.indoors = !L(p.act.place).outdoor && p.act.kind != Act::FightFire;
+  v.pos = spotIn(p, v.floor); v.indoors = !L(p.act.place).outdoor && p.act.kind != Act::FightFire && p.act.kind != Act::Build;
   return v;
 }
 

@@ -139,7 +139,7 @@ DeedResult Town::suit(Suit what, Id who) {
       advance(5);
       const int days = day - P(who).bondDay; if (days < 14) return {false, "\"We've been walking out for " + std::to_string(std::max(1, days)) + (days < 2 ? " day" : " days") + ",\" says " + n + ". \"Ask me when you know how I take my tea.\""}; if (r.affection < 45 || r.trust < 15) return {false, n + " takes your hand, and doesn't say yes. \"Not yet,\" they say. \"I'm not sure of us yet.\""};
       Person &me = P(player_), &s = P(who); me.bond = s.bond = Bond::Betrothed; me.bondDay = s.bondDay = today(); const int32_t e = happen(Ev::Betrothal, player_, who, me.act.place, 0, 2); noteLife(player_, e); noteLife(who, e); witness(e, me.act.place); for (Id i : houseOf(s).members) if (i != who) learn(P(i), e, player_, None, 0, 1);
-      const int wait = (kRestDay - dateOf(now_).weekday + kDaysPerWeek) % kDaysPerWeek + 7; const Minute start = now_ - now_ % kDay + wait * kDay + hm(13); gatherings_.push_back({GatherKind::Wedding, findPlace(PlaceKind::Temple, None), start, start + 180, player_, who, false});
+      const int wait = (kRestDay - dateOf(now_).weekday + kDaysPerWeek) % kDaysPerWeek + 7; const Minute start = now_ - now_ % kDay + wait * kDay + hm(13); gatherings_.push_back({GatherKind::Wedding, meetingPlace(PlaceKind::Temple), start, start + 180, player_, who, false});
       return {true, n + " says yes before you have finished asking. The wedding is on Restday week, " + std::to_string(wait) + " days from now. Be in " + name_ + "."}; }
     default: return {false, ""};
   }

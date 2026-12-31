@@ -37,7 +37,7 @@ void Town::midnight() {
   }
   if (d.season == Season::Summer && d.dayOfSeason == 0 && harvest_ < 1) harvest_ = 1;
   const int feast[4] = {41, 41, 69, 62};
-  if (d.dayOfSeason == feast[static_cast<int>(d.season)] - 1) gatherings_.push_back({GatherKind::Festival, findPlace(d.season == Season::Winter ? PlaceKind::Temple : PlaceKind::Square, None), now_ + kDay + hm(15), now_ + kDay + hm(21), None, None, false});
+  if (d.dayOfSeason == feast[static_cast<int>(d.season)] - 1) gatherings_.push_back({GatherKind::Festival, meetingPlace(d.season == Season::Winter ? PlaceKind::Temple : PlaceKind::Square), now_ + kDay + hm(15), now_ + kDay + hm(21), None, None, false});
   if (d.dayOfSeason == 0) pruneEvents();
 }
 
@@ -152,7 +152,7 @@ void Town::adoptOrphans(Household& h) {
 void Town::wed(Person& a, Person& b) {
   a.bond = b.bond = Bond::Married; a.bondDay = b.bondDay = today(); ++weddings_;
   int32_t e = happen(Ev::Wedding, a.id, b.id, a.act.place, 0, 2); noteLife(a.id, e); noteLife(b.id, e);
-  witness(e, findPlace(PlaceKind::Temple, None));
+  witness(e, meetingPlace(PlaceKind::Temple));
   if (a.female) a.family = b.family; else if (b.female) b.family = a.family;  a.house = static_cast<int16_t>(familyIndex(a.family)); b.house = static_cast<int16_t>(familyIndex(b.family));  // custom here; born keeps the old name
   if (a.household == b.household) return;
   // Live wherever there is room: a home of their own if one stands empty.
@@ -212,7 +212,7 @@ void Town::weeklyLife() {
           p.bond = q.bond = Bond::Betrothed; p.bondDay = q.bondDay = day;
           int32_t e = happen(Ev::Betrothal, p.id, q.id, p.act.place, 0, 2); noteLife(p.id, e); noteLife(q.id, e);
           Minute start = now_ - now_ % kDay + 13 * kDay + hm(13);  // midnight of weekday 0, so weekday 6 next week
-          gatherings_.push_back({GatherKind::Wedding, findPlace(PlaceKind::Temple, None), start, start + 180, p.id, q.id, false});
+          gatherings_.push_back({GatherKind::Wedding, meetingPlace(PlaceKind::Temple), start, start + 180, p.id, q.id, false});
         }
       } else if (p.bond == Bond::Betrothed && day - p.bondDay > 30) { wed(p, q); }
       else if (p.bond == Bond::Married && x.affection < -38 && y.affection < -20 && rng_.chance(0.08f)) endBond(p, false);
@@ -230,14 +230,14 @@ void Town::weeklyLife() {
     Household& h = households_[i]; if (h.members.empty() || h.guest) continue;
     int adults = 0, jobless = 0, sad = 0; bool pl = false;
     for (Id m : h.members) { const Person& p = P(m); pl |= p.player || p.away; if (ageOn(p, day) < 18) continue; ++adults; if (p.joblessDays > 150) ++jobless; if (p.unhappyDays > 70 || p.homelessDays > 60) ++sad; }
-    if (!pl && adults > 0 && ((jobless == adults && h.coin < 60) || sad == adults) && rng_.chance(0.12f)) emigrate(h.id);
+    if (!pl && adults > 0 && ((!founder_ && jobless == adults && h.coin < 60) || sad == adults) && rng_.chance(0.12f)) emigrate(h.id);
   }
-  if (homesFree > 2 && open > (kind_ == SiteKind::Village ? 2 : 4) && static_cast<float>(idle) < 25 * scale_ && rng_.chance(inRegion_ ? 0.2f : 0.5f)) immigrate(1);  // within a region most newcomers come from the other settlements
+  if (!founder_ && homesFree > 2 && open > (kind_ == SiteKind::Village ? 2 : 4) && static_cast<float>(idle) < 25 * scale_ && rng_.chance(inRegion_ ? 0.2f : 0.5f)) immigrate(1);  // within a region most newcomers come from the other settlements
   // Builders: repairs first, then new homes on empty plots.
   int crew = 0; for (const Business& b : businesses_) if (b.kind == BizKind::Builder && b.open) crew += static_cast<int>(b.staff.size());
   for (Place& pl : places_) if (pl.built && pl.damage > 0 && pl.fire <= 0 && crew > 0 && treasury_ > 200) { float fix = std::min(pl.damage, 0.05f * static_cast<float>(crew)); pl.damage -= fix; treasury_ -= fix * 400; --crew; }
-  if (homesFree <= 3 && crew > 1 && treasury_ > 1500 * scale_ && rng_.chance(0.12f))
-    for (Place& pl : places_) if (!pl.built && !pl.yours) { pl.built = true; treasury_ -= 500; int32_t e = happen(Ev::HouseBuilt, None, None, pl.id, 0, 1); (void)e; break; }
+  if (!founder_ && raising_ < 0 && homesFree <= 3 && crew > 1 && treasury_ > 1500 * scale_ && rng_.chance(0.12f))
+    for (Place& pl : places_) if (!pl.built && !pl.yours && pl.kind == PlaceKind::House) { pl.built = true; treasury_ -= 500; int32_t e = happen(Ev::HouseBuilt, None, None, pl.id, 0, 1); (void)e; break; }
 }
 
 void Town::immigrate(int count) {
@@ -292,6 +292,7 @@ void Town::leaveTown(Id household, const std::string& to) {
 }
 
 void Town::election() {
+  if (founder_) return;  // they already have somebody who decides
   Id best = None; float bs = -1e9f;
   std::vector<float> votes(people_.size(), 0);
   for (const Person& p : people_) if (p.alive && p.inTown && !p.visitor && ageOn(p, today()) >= 18) for (const Rel& r : p.rels) votes[static_cast<size_t>(r.other)] += r.respect + r.trust * 0.5f;
