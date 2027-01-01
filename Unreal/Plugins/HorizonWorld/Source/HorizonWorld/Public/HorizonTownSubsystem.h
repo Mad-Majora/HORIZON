@@ -183,9 +183,9 @@ public:
 
 	/** The same, with who is walking. Worked out once for each moment, however often it is asked for. */
 	const TArray<FHorizonStanding>& GetStanding(int32 Index = -1) const;
-	/** The square, if it is dressed for a festival today. */
 	/** Until the next festival, in the square or in the temple. */
 	int32 GetDaysToFestival() const;
+	/** The square, if it is dressed for a festival today. */
 	bool GetFeast(hz::feast::Ground& Out, int32 Index = -1) const;
 
 	UFUNCTION(BlueprintCallable, Category = "Horizon") FString Talk(int32 Id, EHorizonTopic Topic, int32 About = -1);

@@ -1,5 +1,6 @@
 #include "HorizonTownSubsystem.h"
 
+#include "Algo/BinarySearch.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -394,6 +395,10 @@ FHorizonResident UHorizonTownSubsystem::GetResident(int32 Id) const
 	Out.Personality = ToF(Town->personality(P));
 	Out.Mood = P.mood;
 	Out.Location = GetTownOrigin(Here) + ToUnreal(V);
+	// At a festival they are not quite where the simulation has them.
+	const TArray<FHorizonStanding>& Everyone = GetStanding();
+	const int32 Row = Algo::BinarySearchBy(Everyone, Id, &FHorizonStanding::Id);
+	if (Row != INDEX_NONE) { Out.Location = Everyone[Row].Location; }
 	Out.bWalking = V.walking;
 	Out.bAsleep = !V.walking && P.act.kind == hz::Act::Sleep;
 	return Out;
@@ -443,7 +448,7 @@ const TArray<FHorizonStanding>& UHorizonTownSubsystem::GetStanding(int32 Index) 
 	if (Kept->When == Now && Kept->Changes == Changes) { return Kept->People; }
 	const double Seconds = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 	const bool bJumped = FMath::Abs(Now - Kept->When) > 3.0;
-	const double Reach = bJumped ? 1e9 : FMath::Clamp(Seconds - Kept->Seconds, 0.0, 1.0) * 190.0;
+	const double Steps = bJumped ? 1e9 : FMath::Clamp(Seconds - Kept->Seconds, 0.0, 1.0) * 190.0;
 	Kept->Seconds = Seconds;
 	Kept->When = Now;
 	Kept->Changes = Changes;
@@ -483,7 +488,7 @@ const TArray<FHorizonStanding>& UHorizonTownSubsystem::GetStanding(int32 Index) 
 		if (bThere || Was)
 		{
 			// They walk over to it, and back.
-			const FVector Before = Was ? *Was : FVector::ZeroVector, After = V.indoors ? Aside : FMath::VInterpConstantTo(Before, Aside, 1.f, static_cast<float>(Reach));
+			const FVector Before = Was ? *Was : FVector::ZeroVector, After = V.indoors ? Aside : FMath::VInterpConstantTo(Before, Aside, 1.f, static_cast<float>(Steps));
 			if (!After.Equals(Aside, 40.0)) { Stands.bWalking = true; Stands.Feasting = -1; }
 			Stands.Location += After;
 			if (!bThere && After.IsNearlyZero(1.0)) { Kept->Aside.Remove(P.id); } else { Kept->Aside.Add(P.id, After); }
