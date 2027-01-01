@@ -59,8 +59,8 @@ const FView Views[] = {
 	{ TEXT("a-deep-tomb"), 11.f, FVector(1, 22, 165), -9.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
 	{ TEXT("b-old-street"), 15.5f, FVector(0, 1, 165), -3.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Hall },
 	// Magic, a moment after it is cast, and a morning when the Mana has gone Dark.
-	{ TEXT("c-mending"), 18.9f, FVector(330, 0, 165), -5.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Peoples, 0.f, 0.f, 0, 2.7f },
-	{ TEXT("d-curse"), 18.9f, FVector(330, 0, 165), -5.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Peoples, 0.f, 0.f, 4, 1.2f },
+	{ TEXT("c-mending"), 17.3f, FVector(330, 0, 165), -5.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Peoples, 0.f, 0.f, 0, 2.7f },
+	{ TEXT("d-curse"), 17.3f, FVector(330, 0, 165), -5.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Peoples, 0.f, 0.f, 4, 1.2f },
 	{ TEXT("e-ward"), 21.f, FVector(-350, 250, 400), 2.f, 0.f, Sky(0.2f, 0.2f), false, true, 25.f, EFind::Nothing, 0.f, 0.f, 7, 3.4f },
 	{ TEXT("f-dark-mana"), 7.6f, FVector(-250, 150, 4200), -4.f, 0.f, Sky(0.25f, 0.2f), false, true, 8.f, EFind::Nothing, 0.f, -0.9f },
 	// Work done by hand, in the middle of a stroke.
@@ -99,6 +99,13 @@ bool AHorizonPhotographer::SetUpShot()
 	FRotator Facing;
 	if (!Sim || !Player || !Sim->GetStart(Feet, Facing)) { return false; }
 	const FView& View = Views[Shot];
+	if (Sim->IsInside())
+	{
+		// Out of whatever old place the last picture was of, and back to town.
+		const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Feet);
+		if (!Sheets.IsEmpty()) { Sim->DoThis(0, Sheets[0].Labels.Num() - 1); }
+		Sim->PlacePlayer(Feet);
+	}
 	if (View.bFire)
 	{
 		Sim->SkipToHour(View.Hour - 0.05f);
@@ -158,11 +165,6 @@ bool AHorizonPhotographer::SetUpShot()
 	else if (View.Find == EFind::Hall)
 	{
 		// Go into the first old place of that kind, and look along the hall with a torch in hand.
-		if (Sim->IsInside())
-		{
-			const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Feet);
-			if (!Sheets.IsEmpty()) { Sim->DoThis(0, Sheets[0].Labels.Num() - 1); }
-		}
 		const hz::Region* Region = Sim->GetRegion();
 		for (size_t M = 0; M < Region->history().marks.size() && !Sim->IsInside(); ++M)
 		{

@@ -243,6 +243,7 @@ def make_moon(name):
     m = tools.create_asset(name, "/Game/Horizon", unreal.Material, unreal.MaterialFactoryNew())
     m.set_editor_property("two_sided", True)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("used_with_instanced_static_meshes", True)  # glowgrass
     source = {
         "Corner": lib.create_material_expression(m, unreal.MaterialExpressionVertexColor, -900, 0),
         "Nrm": lib.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -900, 120),
