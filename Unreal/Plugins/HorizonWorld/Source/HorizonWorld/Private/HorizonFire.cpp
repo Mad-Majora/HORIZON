@@ -151,8 +151,8 @@ void AHorizonFire::Tick(float DeltaTime)
 			const double Wander = FMath::Sin(Time * 3.0 + I) * 40.0;
 			FlameShapes.Add(Card(From + FVector(Wind.X, Wind.Y, 0) * (Life * 2.2) + FVector(Wander, -Wander, 900.0 * Life), 0.1 * (1.0 - Life), 0.16 * (1.0 - Life)));
 		}
-		const int32 Puffs = 34 + FMath::RoundToInt32(40 * Strength);
-		for (int32 I = 0; I < Puffs; ++I)
+		const int32 Clouds = 34 + FMath::RoundToInt32(40 * Strength);
+		for (int32 I = 0; I < Clouds; ++I)
 		{
 			const double Life = FMath::Frac(Time * 0.11 + SmokeDice.FRand());
 			const FVector From(Plan.Min.X + SmokeDice.FRand() * Size.X, Plan.Min.Y + SmokeDice.FRand() * Size.Y, Eaves + 150.0);
@@ -167,6 +167,39 @@ void AHorizonFire::Tick(float DeltaTime)
 			Lights[Burning]->SetIntensity((8000.f + 60000.f * Pl.fire) * Flicker);
 		}
 		++Burning;
+	}
+	for (const FHorizonSmallFire& S : Small)
+	{
+		FRandomStream Dice(S.Seed * 5039 + 7);
+		const int32 Tongues = 6 + FMath::RoundToInt32(9 * S.Wide);
+		for (int32 I = 0; I < Tongues; ++I)
+		{
+			const double Life = FMath::Frac(Time * Dice.FRandRange(0.9f, 1.7f) + Dice.FRand()), Big = Dice.FRandRange(0.5f, 1.f) * (0.35 + 0.4 * S.Wide) * S.Strong, Swell = FMath::Sin(FMath::Sqrt(Life) * UE_DOUBLE_PI) * Big;
+			const FVector From = S.At + FRotator(0, Dice.FRandRange(0.f, 360.f), 0).Vector() * (S.Wide * 42.0 * FMath::Sqrt(Dice.FRand())) + FVector(Wind.X * 0.1, Wind.Y * 0.1, 35.0) * Life;
+			FlameShapes.Add(Card(From + FVector(0, 0, 62.0 * Swell), 1.1 * Swell, 1.6 * Swell));
+		}
+		for (int32 I = 0; I < 5; ++I)
+		{
+			const double Life = FMath::Frac(Time * 0.35 + Dice.FRand()), Wide = (0.3 + 1.1 * Life) * FMath::Min(1.0, 4.0 * (1.0 - Life)) * (0.4 + 0.5 * S.Wide);
+			SmokeShapes.Add(Card(S.At + FVector(Wind.X, Wind.Y, 0) * (Life * 0.8) + FVector(0, 0, 60.0 + 240.0 * Life), Wide, Wide));
+		}
+		if (Burning < Lights.Num())
+		{
+			Lights[Burning]->SetVisibility(true);
+			Lights[Burning]->SetWorldLocation(S.At + FVector(0, 0, 70));
+			Lights[Burning]->SetIntensity(1500.f * S.Strong * (0.4f + S.Wide) * (1.f + 0.3f * FMath::PerlinNoise1D(static_cast<float>(Time) * 7.f + S.Seed * 2.3f)));
+			++Burning;
+		}
+	}
+	for (const FHorizonPuff& P : Puffs)
+	{
+		for (int32 I = 0; I < 6; ++I)
+		{
+			const double Life = (Time - P.Began) / 2.2 - I * 0.04;
+			if (Life <= 0.0 || Life >= 1.0) { continue; }
+			const double Wide = P.Wide * (0.4 + 1.3 * Life) * FMath::Min(1.0, 2.0 * (1.0 - Life));
+			SmokeShapes.Add(Card(P.At + FRotator(0, I * 60, 0).Vector() * (P.Wide * 40.0 * Life) + FVector(Wind.X, Wind.Y, 0) * Life + FVector(0, 0, 40.0 + 170.0 * Life), Wide, Wide));
+		}
 	}
 	for (int32 I = Burning; I < Lights.Num(); ++I) { if (Lights[I]->IsVisible()) { Lights[I]->SetVisibility(false); } }
 	auto Draw = [](UInstancedStaticMeshComponent* To, const TArray<FTransform>& At)

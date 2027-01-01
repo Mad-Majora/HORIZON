@@ -106,7 +106,7 @@ void Town::fireStep() {
   }
 }
 
-void Town::igniteBuilding(Id place) { if (place >= 0 && place < static_cast<Id>(places_.size())) ignite(place, None); }
+void Town::igniteBuilding(Id place, Id culprit) { if (place >= 0 && place < static_cast<Id>(places_.size())) ignite(place, culprit); }
 
 void Town::failHarvest(float left) {
   harvest_ = std::min(harvest_, left);

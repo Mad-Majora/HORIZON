@@ -41,9 +41,9 @@ bool FHorizonCountryTest::RunTest(const FString& Parameters)
 
 		APlayerController* Mind = World->SpawnActor<APlayerController>();
 		Mind->SetAsLocalPlayerController();
-		// Just inside the western edge of town, where the road leaves it.
+		// Just inside the western gate, on the road. Everywhere else a fence stands in the way.
 		const FVector Home = Sim->GetTownOrigin(Sim->GetHomeIndex());
-		FVector Start = Home + FVector(300, 16600, 0);
+		FVector Start = Home + FVector(300, 17100, 0);
 		AHorizonWalker* Me = World->SpawnActor<AHorizonWalker>(Start + FVector(0, 0, 120), FRotator(0, 180, 0));
 		if (TestNotNull(TEXT("The player appears"), Me))
 		{

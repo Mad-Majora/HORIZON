@@ -220,6 +220,10 @@ public:
 	bool GetPet(int32 Id, FString& OutName, FString& OutDeed) const;
 	/** Rides the player's own if it will have them, else sits with it, else has a look at it. */
 	FString Touch(int32 Id);
+	/** The player has set a building on fire, whether they meant to or not. Whoever is there will know. */
+	void SetAlight(int32 Place, bool bByPlayer);
+	/** Whether somebody here could reach water: a river, the sea, or water in the street. */
+	bool IsByWater(const FVector& Feet) const;
 	/** The empty building plot the player stands on, or -1. */
 	int32 GetPlot(const FVector& At) const;
 	/** Goes up when the country itself has changed: a new settlement, or a new road. */
@@ -260,6 +264,7 @@ private:
 	int32 Lives = 0;  // how many people the player has been
 	int32 PlayerPlace = -1;
 	FString Notice;
+	FString WarWord;  // the last news of the war that came to where the player is
 	TMap<int32, int32> Heard;  // how much of each trial the player has been told: 1 the charge, 2 the verdict
 	struct FGlance;
 	mutable TMap<int32, TUniquePtr<FGlance>> Glances;

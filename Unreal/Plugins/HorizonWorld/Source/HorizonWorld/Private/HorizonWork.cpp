@@ -63,7 +63,7 @@ void AHorizonWork::BeginPlay()
 	{
 		Glow = UMaterialInstanceDynamic::Create(Base, this);
 		Glow->SetScalarParameterValue(TEXT("Flat"), 1.f);
-		Glow->SetScalarParameterValue(TEXT("Strength"), 9.f);
+		Glow->SetScalarParameterValue(TEXT("Strength"), 70.f);
 	}
 	for (int32 I = 0; I < static_cast<int32>(Tool::Count); ++I)
 	{
@@ -230,7 +230,7 @@ void AHorizonWork::DrawFlying(float DeltaTime)
 	if (!Bright.faces.empty() && Glow) { HorizonShapes::Lay(Flying, Bright, Glow, false); }
 	Shining = bStaged ? Shining : Shining * FMath::Exp(-DeltaTime * 7.f);
 	Light->SetVisibility(Shining > 0.02f);
-	if (Shining > 0.02f) { Light->SetWorldLocation(Flash); Light->SetIntensity(900.f * Shining); }
+	if (Shining > 0.02f) { Light->SetWorldLocation(Flash); Light->SetIntensity(350.f * Shining); }
 }
 
 void AHorizonWork::HoldTool(const FVector& Eye, const FRotator& View)
