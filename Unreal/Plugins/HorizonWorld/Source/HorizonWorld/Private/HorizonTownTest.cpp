@@ -262,6 +262,8 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 		}
 
 		// The next festival that is held out in the square: dressed for the day, and danced in the evening.
+		Sim->PlacePlayer(Feet);  // back from the new settlement, where there are too few for a dance
+		TestEqual(TEXT("The player is back in the first town"), Sim->GetTownIndex(), Preview->TownIndex);
 		hz::feast::Ground Square;
 		TestEqual(TEXT("There are no tables in the square on an ordinary day"), Preview->GetFeastCount(), 0);
 		for (int32 Try = 0; Try < 3 && !Sim->GetFeast(Square); ++Try)
