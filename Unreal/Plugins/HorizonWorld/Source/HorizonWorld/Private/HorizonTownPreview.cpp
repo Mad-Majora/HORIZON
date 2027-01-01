@@ -824,7 +824,7 @@ void AHorizonTownPreview::Furnish(const hz::Place& Place, hz::masonry::Work& Lam
 	for (const hz::figure::V3& At : hz::masonry::lampsOf(Place))
 	{
 		hz::masonry::hangLamp(Lamps, At);
-		Flames.Add({ GetActorLocation() + FVector(At.x, At.y, At.z - 0.2) * 100.0, false, 0.6f, true });
+		Flames.Add({ GetActorLocation() + FVector(At.x, At.y, At.z - 0.2) * 100.0, false, 1.1f, true });
 	}
 }
 
