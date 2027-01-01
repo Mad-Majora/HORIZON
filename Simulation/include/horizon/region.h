@@ -43,11 +43,11 @@ struct Tale {
   int32_t soulA = -1, soulB = -1, blamed = -1; int32_t day = 0; float strength = 0, feeling = 0; uint8_t retellings = 0; bool firsthand = false;
 };
 
-struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villages = 6; int startYear = 412; float walkMetresPerMinute = 75; };
+struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villages = 6; int startYear = lore::kYear; float walkMetresPerMinute = 75; };
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
-  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Surveyor;
+  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald;
  public:
   explicit Region(const RegionConfig& cfg);
   Region() = default;
@@ -92,6 +92,7 @@ class Region {
   bool playerOutside() const { return outside_; }       // then playerTown() is the town they last left
   Vec2 playerCell() const;                              // where they are on the map, in town or out
   void renamePlayer(const std::string& given, const std::string& family);
+  void setPlayerFolk(Folk f);                  // which people the player belongs to
 
   // Joining a power, working for it, rising in it, leading it, or selling it out. power.cpp
   DeedResult askToJoin(Id member);
@@ -138,8 +139,15 @@ class Region {
   DeedResult learnFrom(Id teacher);
   int hermitMinutes(int exile) const;                   // on foot from the player's town; -1 when nobody lives there
   DeedResult visitHermit(int exile, bool learn);        // there and back
-  std::string castRefusal(Gift g) const;                // why not, or empty
-  DeedResult cast(Gift g, int target);                  // a person for mending, sight and cursing; a haunting's id for the dead; otherwise nothing
+  std::string castRefusal(School g) const;                // why not, or empty
+  DeedResult study(School g);                         // an evening with a book; slower than a teacher, and it only goes so far
+  DeedResult enchant(int32_t thing, School bound);    // put a school you know into something you made
+  std::string castCheck(School g, int target, size_t& which) const;
+  float charmed(School g) const;                      // how much of it is in what you carry, 0..1
+  std::string inventRefusal(School a, School b) const;
+  DeedResult invent(School a, School b, const std::string& name);
+  DeedResult castSpell(int spell, int target);
+  DeedResult cast(School g, int target);                  // a person for mending, sight and cursing; a haunting's id for the dead; otherwise nothing
   DeedResult askBlessing();                             // or, for the banished, a way back in
   std::string chargeText() const;                       // what the player stands accused of, or empty
   DeedResult answerCharge(Plea plea);
@@ -206,6 +214,10 @@ class Region {
 
   // Starting a settlement in the wild. It becomes one more town(), with a site and a road; after `changes` goes up, look again. colony.cpp
   const Realm& realm() const { return *realm_; }
+  const Strife& strife() const { return *strife_; }
+  float crownLean(int town) const;                      // -100 all for Valcourt .. 100 all for Ysmere
+  DeedResult speakFor(Cause what);                      // in the square of the player's town, once a day
+  DeedResult fund(Cause house, int coin);
   int colonyOf(int town) const;                         // a number in realm().list, or -1
   std::vector<Living> livingsAt(Vec2 cell) const;       // what people could live by there, best first
   std::string groundText(Vec2 cell) const;
@@ -303,6 +315,9 @@ class Region {
   void raiseOn(Colony& w);
   void provide(Colony& w);
   void settlements();
+  void stirStrife(uint64_t seed);
+  void strifeDaily();
+  bool strifeSound() const;
   bool realmSound() const;
   // power.cpp
   void raisePowers();
@@ -365,6 +380,7 @@ class Region {
   std::unique_ptr<Craft> craft_;
   std::unique_ptr<Homestead> homestead_;
   std::unique_ptr<Realm> realm_;
+  std::unique_ptr<Strife> strife_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
   bool outside_ = false; Vec2 cell_{};                  // out in the country, when the game says so

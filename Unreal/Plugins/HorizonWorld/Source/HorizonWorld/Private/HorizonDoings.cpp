@@ -88,12 +88,12 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 	}
 	const Magic& magic = region.magic();
 	const Rel* thinks = town.findRel(who, town.player());
-	if (const Gifted* g = magic.find(p.soul); g && (g->renown == Renown::Known || (thinks && thinks->affection * 0.6f + thinks->trust * 0.6f > 38))) { close.list.push_back({"Ask to be taught magic", [r, who] { return r->learnFrom(who); }}); }
-	for (const auto& [gift, label] : {std::pair<Gift, const char*>{Gift::Mend, "Mend them by magic"}, {Gift::Sight, "Look into their heart by magic"}, {Gift::Curse, "Curse them"}})
+	if (const Mage* g = magic.find(p.soul); g && (g->renown == Renown::Known || (thinks && thinks->affection * 0.6f + thinks->trust * 0.6f > 38))) { close.list.push_back({"Ask to be taught magic", [r, who] { return r->learnFrom(who); }}); }
+	for (const auto& [gift, label] : {std::pair<School, const char*>{School::Mend, "Mend them by magic"}, {School::Sight, "Look into their heart by magic"}, {School::Curse, "Curse them"}})
 	{
-		if (magic.known[static_cast<int>(gift)] <= 0 || (gift == Gift::Curse && age < 16)) { continue; }
-		const Gift g = gift;
-		close.list.push_back({label, [r, who, g] { return r->cast(g, who); }, g == Gift::Curse});
+		if (magic.known[static_cast<int>(gift)] <= 0 || (gift == School::Curse && age < 16)) { continue; }
+		const School g = gift;
+		close.list.push_back({label, [r, who, g] { return r->cast(g, who); }, g == School::Curse});
 	}
 	keep(all, std::move(close));
 	return all;
@@ -183,15 +183,6 @@ std::vector<Sheet> doingsHere(Region& region, int landmark)
 			self.list.push_back({"Leave everything to " + region.town(h.town).people()[static_cast<size_t>(h.who)].given + ", " + h.how, [r, soul] { return r->nameHeir(soul); }});
 		}
 	}
-	const Magic& magic = region.magic();
-	auto cast = [r](Gift g, int target) { return [r, g, target] { return r->cast(g, target); }; };
-	if (!outside)
-	{
-		if (magic.known[static_cast<int>(Gift::Mend)] > 0 && (me.injury > 0.05f || me.illness > 0.05f)) { self.list.push_back({"Mend yourself by magic", cast(Gift::Mend, me.id)}); }
-		if (magic.known[static_cast<int>(Gift::Weather)] > 0) { self.list.push_back({"Call the rain", cast(Gift::Weather, None)}); }
-		if (magic.known[static_cast<int>(Gift::Fire)] > 0) { self.list.push_back({"Quiet the fire", cast(Gift::Fire, None)}); }
-		if (magic.known[static_cast<int>(Gift::Dead)] > 0) { for (const Haunting& h : magic.haunts) { if (h.known && h.town == here) { self.list.push_back({"Speak with " + town.fullName(h.who) + ", who is dead", cast(Gift::Dead, h.id)}); break; } } }
-	}
 	if (powers.mine >= 0) { self.list.push_back({"Walk away from " + powers.list[static_cast<size_t>(powers.mine)].name, [r] { return r->leavePower(); }, true}); }
 	self.list.push_back({"Think over what has happened lately", [r, here] {
 		std::string text;
@@ -200,6 +191,20 @@ std::vector<Sheet> doingsHere(Region& region, int landmark)
 		for (size_t i = t.events().size(); i-- > 0 && told < 3;) { if (t.events()[i].weight >= 1) { text += (told++ ? ". " : "") + t.describe(t.events()[i]); } }
 		return said(text.empty() ? "Nothing much." : text + "."); }});
 	keep(all, std::move(self));
+	const Magic& magic = region.magic();
+	Sheet arts{"Magic", "", {}};
+	auto cast = [r](School g, int target) { return [r, g, target] { return r->cast(g, target); }; };
+	if (!outside)
+	{
+		if (magic.known[static_cast<int>(School::Mend)] > 0 && (me.injury > 0.05f || me.illness > 0.05f)) { arts.list.push_back({"Mend yourself by magic", cast(School::Mend, me.id)}); }
+		if (magic.known[static_cast<int>(School::Weather)] > 0) { arts.list.push_back({"Call the rain", cast(School::Weather, None)}); }
+		if (magic.known[static_cast<int>(School::Fire)] > 0) { arts.list.push_back({"Quiet the fire", cast(School::Fire, None)}); }
+		if (magic.known[static_cast<int>(School::Ward)] > 0) { arts.list.push_back({"Ward this building", cast(School::Ward, None)}); }
+		if (magic.known[static_cast<int>(School::Grow)] > 0) { arts.list.push_back({"Make things grow here", cast(School::Grow, None)}); }
+		if (magic.known[static_cast<int>(School::Glamour)] > 0) { arts.list.push_back({"Put on a glamour", cast(School::Glamour, None)}); }
+		if (magic.known[static_cast<int>(School::Dead)] > 0) { for (const Haunting& h : magic.haunts) { if (h.known && h.town == here) { arts.list.push_back({"Speak with " + town.fullName(h.who) + ", who is dead", cast(School::Dead, h.id)}); break; } } }
+	}
+	keep(all, std::move(arts));
 	return all;
 }
 }

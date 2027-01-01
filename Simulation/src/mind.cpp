@@ -45,8 +45,8 @@ void Town::settle(Person& p) {
   p.settledT = now_;
   if (h <= 0) return;
   bool asleep = p.act.kind == Act::Sleep;
-  p.food = clampf(p.food - h * (asleep ? 2.6f : 6.0f), 0, 100);
-  p.rest = clampf(p.rest + h * (asleep ? 12.0f : (p.act.kind == Act::RestSick ? 4.0f : -5.6f)), 0, 100);
+  p.food = clampf(p.food - h * (asleep ? 2.6f : 6.0f) * folkInfo(p.folk).hunger, 0, 100);
+  p.rest = clampf(p.rest + h * (asleep ? 12.0f / folkInfo(p.folk).sleep : (p.act.kind == Act::RestSick ? 4.0f : -5.6f)), 0, 100);
   p.social = clampf(p.social - h * (asleep ? 0.6f : 2.2f) * (1 + 0.4f * p.trait[Sociability]), 0, 100);
   p.joy = clampf(p.joy - h * (asleep ? 0.0f : (p.act.kind == Act::Work ? 3.2f : 1.4f)), 0, 100);
   p.faith = clampf(p.faith - h * 0.45f, 0, 100);
@@ -72,7 +72,7 @@ float Town::computeMood(const Person& p) const {
 void Town::bedtime(const Person& p, int& bed, int& up) const {
   int a = ageOn(p, today());
   up = hm(6, 40) - static_cast<int>(p.trait[Diligence] * 35) + p.id % 20;
-  int need = a < 6 ? 660 : a < 14 ? 590 : a < 18 ? 520 : a > 65 ? 440 : 470;
+  int need = a < 6 ? 660 : a < 14 ? 590 : a < 18 ? 520 : a > 65 ? 440 : 470; need = static_cast<int>(static_cast<float>(need) * folkInfo(p.folk).sleep);
   if (p.business >= 0 && a >= 14) {
     int s = p.shiftStart, e = p.shiftEnd;
     if (s >= hm(20)) { up = hm(15) + p.id % 40; bed = up - 460; return; }  // night watch
@@ -359,7 +359,7 @@ void Town::finishActivity(Person& p, int minutes) {
     case Act::Hobby: p.joy = clampf(p.joy + 24 * h, 0, 100); if (p.hobby == Hobby::Fishing) hh.pantry[static_cast<int>(Good::Fish)] += 0.5f * h; if (p.hobby == Hobby::Gardening && dateOf(now_).season != Season::Winter) hh.pantry[static_cast<int>(Good::Vegetables)] += 0.5f * h; break;
     case Act::Chores: hh.clothesWear -= 0.8f * h; hh.furnitureWear -= 0.8f * h; mingle(p, minutes / 3); break;
     case Act::Childcare: p.joy = clampf(p.joy + 4 * h, 0, 100); mingle(p, minutes / 2); break;
-    case Act::Worship: p.faith = clampf(p.faith + 75 * h, 0, 100); p.lastWorshipDay = day; mingle(p, minutes / 2); break;
+    case Act::Worship: p.faith = clampf(p.faith + 75 * h, 0, 100); p.lastWorshipDay = day; prayed(p, h); mingle(p, minutes / 2); break;
     case Act::Mourn: p.faith = clampf(p.faith + 20 * h, 0, 100); for (Memory& e : p.memories) if (e.feeling < -0.3f) e.strength *= 0.96f; break;
     case Act::Attend: p.joy = clampf(p.joy + (p.act.why == Why::Funeral ? 2.0f : 26.0f) * h, 0, 100); mingle(p, minutes * 3 / 2); break;
     case Act::Court:

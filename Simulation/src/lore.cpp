@@ -6,7 +6,7 @@
 namespace hz {
 namespace {
 const char* const kEpithet[] = {"", " the Hard", " the Fair", " the Builder", " the Bold", " the Brief", " the Old", " the Wyrmslayer"};
-const char* const kFoes[] = {"the Hill Clans", "the Sea Raiders", "the Ashen Company", "the Winter King", "the River Lords"};
+using lore::kFoe;
 const char* const kSick[] = {"the grey cough", "the sweating fever", "the red sleep"};
 const char* const kBeast[] = {"wyrm", "black boar", "winter wolf"};
 const char* const kOver[] = {"a boundary stone", "a broken betrothal", "the mill race", "an unpaid debt", "a stolen horse", "a drowned child", "a will nobody could read"};
@@ -17,6 +17,8 @@ std::string num(int n) { static const char* const w[] = {"no", "one", "two", "th
 std::string plural(const std::string& n) { const size_t k = n.size(); if (n[k - 1] == 's') return n; return n + ((k > 1 && n[k - 1] == 'h' && (n[k - 2] == 's' || n[k - 2] == 'c')) ? "es" : "s"); }
 std::string people(int n) { return n == 1 ? "one person" : num(n) + " people"; }
 }  // namespace
+
+std::string History::lived(const Figure& f) const { return (f.born < 1 ? std::string("before ") + lore::kEra : std::to_string(f.born)) + " to " + (f.died ? std::to_string(f.died) : "?"); }
 
 std::string History::nameOf(int32_t i, bool full) const {
   if (i < 0) return "somebody";
@@ -32,11 +34,13 @@ std::string History::whyIt(const Past& e) const {
     case PastKind::Crowned: return nameOf(e.who) + " taking the High Hall";
     case PastKind::Usurped: return "the seizing of the High Hall";
     case PastKind::Council: return "the end of the lords";
-    case PastKind::War: return std::string("the war with ") + kFoes[e.shade % 5];
+    case PastKind::War: return std::string("the war with ") + kFoe[e.shade % 5];
     case PastKind::Battle: return "the battle of " + field;
     case PastKind::Siege: return "the siege of " + at;
+    case PastKind::Gate: return "the night the gate was opened";
+    case PastKind::Freed: return "the freeing of the Lizardfolk";
     case PastKind::Razed: return "the burning of " + at;
-    case PastKind::Peace: return std::string("the peace with ") + kFoes[e.shade % 5];
+    case PastKind::Peace: return std::string("the peace with ") + kFoe[e.shade % 5];
     case PastKind::Plague: return kSick[e.shade % 3];
     case PastKind::Famine: return "the hungry year";
     case PastKind::Flood: return "the flood at " + at;
@@ -64,7 +68,7 @@ std::string History::whyIt(const Past& e) const {
 std::string History::tell(const Past& e, const Teller* t) const {
   if (e.kind == PastKind::Recent || e.kind == PastKind::Count) return e.text;
   const std::string at = e.place >= 0 ? places[static_cast<size_t>(e.place)].name : region, field = e.mark >= 0 ? marks[static_cast<size_t>(e.mark)].name : at;
-  const std::string hs = e.house >= 0 ? houses[static_cast<size_t>(e.house)].name : "nobody", rs = e.rival >= 0 ? houses[static_cast<size_t>(e.rival)].name : "nobody", foe = kFoes[(e.kind == PastKind::Battle ? e.shade / 2 : e.shade) % 5];
+  const std::string hs = e.house >= 0 ? houses[static_cast<size_t>(e.house)].name : "nobody", rs = e.rival >= 0 ? houses[static_cast<size_t>(e.rival)].name : "nobody", foe = kFoe[(e.kind == PastKind::Battle ? e.shade / 2 : e.shade) % 5];
   const std::string hp = plural(hs), rp = plural(rs);
   const bool ours = t && t->house >= 0 && t->house == e.house, theirs = t && t->house >= 0 && t->house == e.rival, home = t && t->place == e.place;
   uint64_t w = t ? mix64(t->wobble * 31u + static_cast<uint64_t>(e.id)) : 0; const int ago = to - e.year; const bool hazy = t && !ours && !theirs && (w % 100) < static_cast<uint64_t>(std::min(55, ago / 4 + (t->child ? 30 : 0)));
@@ -82,14 +86,20 @@ std::string History::tell(const Past& e, const Teller* t) const {
   switch (e.kind) {
     case PastKind::Founded: {
       const int live = static_cast<int>(places[static_cast<size_t>(e.place)].living); static const char* const why[6][3] = {{"where the roads would have to meet", "because everyone passed that way already", "where the river could be crossed"}, {"because the soil was black and deep", "after a dream about wheat", "on ground nobody else wanted, and was right about it"}, {"where the fish ran thick", "after the boat broke and there was no going home", "where the water stays open all winter"}, {"after finding ore in a stream bed", "on the word of a prospector who was drunk, and right", "because the hills rang hollow"}, {"where the trees were older than anyone's gods", "to cut timber for one winter, and stayed", "in a clearing nobody remembers making"}, {"for the grass", "because the sheep would not go any further", "where the wind keeps the flies off"}};
-      s = who + " founded " + at + ", " + why[live][e.shade % 3]; if (e.place == 0) s = who + " raised the first hall at " + at + " and called the land " + region; break; }
+      s = who + " founded " + at + ", " + why[live][e.shade % 3]; if (e.place == 0) s = who + " swore " + at + " to " + lore::kEra + ", and was given " + region + " to keep"; break; }
     case PastKind::HouseCame: { static const char* const how[] = {"over the mountains with one cart", "by boat, in winter", "with nothing but a debt behind them", "following work", "with a letter of welcome nobody could find afterwards"}; s = (ours ? "my family came to " : "the " + hp + " came to ") + at + " " + how[e.shade % 5]; break; }
     case PastKind::Crowned: { const std::string title = e.who >= 0 && figures[static_cast<size_t>(e.who)].female ? "Lady" : "Lord"; s = who + " became " + title + " of " + region; if (e.number == 1) s += ", because the " + rp + " had no heir left"; else if (e.foe >= 0) s += " after " + nm(e.foe); if (theirs && e.number == 1) s += ". There was an heir. They just didn't ask us"; break; }
     case PastKind::Usurped: s = ours ? who + " took the High Hall, because somebody had to" : theirs ? who + " stole the High Hall from us, and every " + hs + " since has pretended otherwise" : who + " took the High Hall by force from " + foeName; break;
     case PastKind::Council: s = theirs ? at + " turned our family out and called it freedom" : (e.foe >= 0 ? "after " + foeName + ", " : std::string()) + at + " would have no more lords, and has chosen a mayor ever since"; break;
     case PastKind::War: s = "war came with " + foe; break;
     case PastKind::Battle: s = e.shade % 2 == 0 ? who + " broke " + foe + " at " + field + ". It cost " + folk(e.number) : who + " lost the battle of " + field + " to " + foe + ", and " + folk(e.number) + " with it"; if (ours && e.shade % 2) s = who + " held at " + field + " long after the rest had run. " + cap(folk(e.number)) + " died, and " + who + " got the blame"; else if (home && t && e.shade % 2 == 0 && !ours) s += ". Half of them were ours"; break;
-    case PastKind::Siege: s = foe + " sat outside " + at + " for " + many(e.number) + " weeks and never got in"; if (e.who >= 0) s += ". " + who + " held the gate"; if (hazy) s += ". They were eating rats by the end"; break;
+    case PastKind::Siege: s = foe + " sat outside " + at + " for " + many(e.number) + " weeks and never got over the walls"; if (e.who >= 0) s += ". " + who + " held the gate"; if (hazy) s += ". They were eating rats by the end"; break;
+    case PastKind::Gate:
+      s = !t ? "a gate of " + at + " was opened from the inside, and " + foe + " were in the streets until morning. The walls held. People have looked at the " + hp + " ever since" : t->child ? "if you call somebody a gate-opener you have to go to bed. It's about the " + hp + ", but I'm not meant to say"
+        : ours ? "somebody opened the gate to " + foe + ", and everybody looked at us. Nobody ever proved a thing, and I'll thank you not to bring it up" : "a " + hs + " opened the gate to " + foe + " from the inside. For money. Our walls never fell, we're proud of that. But you'll notice the " + hp + " are still rich"; break;
+    case PastKind::Freed:
+      s = !t ? std::string("Itzel Chainbreaker freed the Lizardfolk of Genas, and every land in ") + lore::kEra + " had to put its name to it" : t->child ? "a lady called Itzel broke all the chains. My grandfather goes quiet when you ask about before"
+        : t->born <= e.year - 8 ? "the Lizardfolk were freed. I remember the bells. I remember who didn't come out to hear them, too, and some of them still sit at the front of the temple" : w % 2 ? "the Lizardfolk were freed. People here will tell you it was nothing to do with us. Ask them what they said about it before" : "the Lizardfolk were freed. Not before time, and there are houses in " + places[0].name + " where you still can't say so"; break;
     case PastKind::Razed: s = foe + " burned " + at + " to the ground, and " + folk(e.number) + " died"; break;
     case PastKind::Peace: s = e.number ? foe + " asked for peace, and got it" : "peace was bought from " + foe + ", and it was not cheap"; break;
     case PastKind::Plague: s = std::string(kSick[e.shade % 3]) + " killed " + folk(e.number) + ". " + at + " had it worst"; if (home && t) s += ". You can still see the long row in the graveyard"; break;
@@ -160,9 +170,12 @@ std::string Town::oldStory(const Person& p, int n) const {
   const Teller t = teller(p); const int known = storiesKnown(p); const std::vector<int32_t> l = past_->stories(t, known);
   if (l.empty()) return "I'm too little to know any.";
   if (n >= known) return p.trait[Sociability] < -0.25f ? "That's all of it." : "That's every old story I've got. Ask somebody older.";
-  const Past& e = past_->events[static_cast<size_t>(l[static_cast<size_t>(std::max(0, n))])]; const int ago = dateOf(now_).year - e.year; const uint64_t w = mix64(t.wobble + static_cast<uint64_t>(e.id));
+  // Some also keep a tale from before anyone wrote things down.
+  const uint64_t old = mix64(t.wobble ^ 0x54414c45u); const bool keeps = known > 2 && old % 3 != 0;
+  if (keeps && n == 1) { const lore::Tale& q = lore::kTale[(old >> 8) % static_cast<uint64_t>(lore::kTales)]; return (t.child ? "This is true. " : (old >> 20) % 2 ? "This one's older than the stones. " : "Everybody knows this one, or some of it. ") + cap(t.child ? q.child : q.told) + "."; }
+  const Past& e = past_->events[static_cast<size_t>(l[static_cast<size_t>(std::max(0, keeps && n > 1 ? n - 1 : n))])]; const int ago = dateOf(now_).year - e.year; const uint64_t w = mix64(t.wobble + static_cast<uint64_t>(e.id));
   std::string lead;
-  if (e.year > t.born + 5) lead = ago < 2 ? "This was only lately. " : "I was " + std::string(e.year - t.born < 14 ? "a child" : e.place >= 0 && e.place != t.place ? "young" : e.year - t.born < 25 ? "young" : w % 2 ? "about" : "there") + (e.place >= 0 && e.place != t.place ? " when word of this came. " : " for this one. ");
+  if (e.year > t.born + 5) lead = ago < 2 ? "This was only lately. " : "I was " + std::string(e.year - t.born < 14 ? "a child" : e.kind == PastKind::Freed || (e.place >= 0 && e.place != t.place) ? "young" : e.year - t.born < 25 ? "young" : w % 2 ? "about" : "there") + ((e.kind == PastKind::Freed || (e.place >= 0 && e.place != t.place)) ? " when word of this came. " : " for this one. ");
   else if (t.child) lead = w % 2 ? "My teacher told us this. " : "This is true. ";
   else if (ago > 90) lead = w % 3 == 0 ? "In the year " + std::to_string(e.year) + ", if you believe the stones: " : w % 3 == 1 ? "This is going back a long way. " : "My grandmother's grandmother used to tell this. ";
   else lead = w % 3 == 0 ? "Some " + std::to_string((ago + 5) / 10 * 10) + " years back: " : w % 3 == 1 ? "My parents remembered this. " : "";

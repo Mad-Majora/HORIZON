@@ -5,10 +5,6 @@
 
 namespace hz {
 namespace {
-const char* const kGuilds[] = {"the Lantern Exchange", "the Silver Scale", "the Weighmasters"};
-const char* const kHands[] = {"the Common Hands", "the Hammer and Loom", "the Tallow Lamp"};
-const char* const kTemples[] = {"the Lamplighters", "the White Vigil", "the Keepers of the Star"};
-const char* const kOutlaws[] = {"the Low Road", "the Hollow Men", "the Grey Cloaks", "the Magpies"};
 size_t ix(int i) { return static_cast<size_t>(i); }
 std::string cap(std::string s) { if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = static_cast<char>(s[0] - 32); return s; }
 std::string coin(float c) { return std::to_string(static_cast<int>(c + 0.5f)) + " coins"; }
@@ -99,7 +95,7 @@ struct Intrigue {
       if (best < 0) return false;
       n.house = static_cast<int16_t>(best); n.name = "House " + h.houses[ix(best)].name; if (year == h.to) n.since = std::max<int16_t>(h.houses[ix(best)].since, static_cast<int16_t>(h.from)); n.coin = 900;
     } else {
-      const char* const* pool = kind == PowerKind::Guild ? kGuilds : kind == PowerKind::Hands ? kHands : kind == PowerKind::Temple ? kTemples : kOutlaws; const int size = kind == PowerKind::Outlaw ? 4 : 3; const int start = d.below(size);
+      const char* const* pool = kind == PowerKind::Guild ? lore::kGuild : kind == PowerKind::Hands ? lore::kHand : kind == PowerKind::Temple ? lore::kOrder : lore::kGang; const int size = kind == PowerKind::Outlaw ? 4 : 3; const int start = kind == PowerKind::Temple && d.chance(0.45f) ? 0 : d.below(size);  // the Lamplighters run most town temples
       n.name = pool[start]; for (int k = 0; k < size && taken(n.name); ++k) n.name = pool[(start + k) % size];
       if (year == h.to) n.since = static_cast<int16_t>(year - (kind == PowerKind::Temple ? 120 : kind == PowerKind::Outlaw ? 6 : 35) - d.below(kind == PowerKind::Outlaw ? 10 : 60));
       if (kind == PowerKind::Outlaw) { std::vector<int> lairs; for (size_t i = 0; i < h.marks.size(); ++i) if (h.marks[i].kind != MarkKind::Battlefield && h.marks[i].kind != MarkKind::Shrine) lairs.push_back(static_cast<int>(i)); if (lairs.empty()) for (size_t i = 0; i < h.marks.size(); ++i) lairs.push_back(static_cast<int>(i)); if (!lairs.empty()) n.mark = static_cast<int16_t>(lairs[ix(d.below(static_cast<int>(lairs.size())))]); n.coin = 150; }

@@ -62,7 +62,7 @@ enum class Act : uint8_t { Idle, Sleep, Eat, Work, School, Shop, Drink, Visit, S
 
 enum class Why : uint8_t { None, Night, Exhausted, Hungry, FamilySupper, Shift, PantryLow, NeedGoods, Lonely, Friend,
   Bored, Faith, Grief, Romance, Baby, Ill, Injured, Wedding, Funeral, Festival, Jobless, Desperate, Greedy, Sentence,
-  Alarm, Restless, HouseWork, Lessons, Troubled, Market, Player, Naming, Cart, Kin, Meeting, Hunt, Delve, Exile, Raising, Count };
+  Alarm, Restless, HouseWork, Lessons, Troubled, Market, Player, Naming, Cart, Kin, Meeting, Hunt, Delve, Exile, Raising, Soldiering, Count };
 
 enum class Hobby : uint8_t { Fishing, Reading, Gardening, Fiddle, Carving, Stargazing, Dice, Sketching, Foraging, Singing, Count };
 enum class Dream : uint8_t { OwnBusiness, FindLove, RaiseFamily, MasterCraft, Wealth, SeeWorld, BeRespected, QuietLife, Count };
@@ -84,8 +84,9 @@ enum class Ev : uint8_t { Birth, Death, Wedding, Betrothal, Courting, Breakup, Q
   Mauled, Preyed, Trampled, Faced, Fled, Bounty, Slain,
   Delved, Vanished, Perished, Rescued, Returned,
   Wonder, Blessed, Cursed, Accused, Cleared, Banished, CameBack, Haunted, Laid,
-  Settled, Evicted, Jilted, Adopted, PassedOn,
-  Crafted, Made, Poisoned, Raised, Founded, Grew, Count };
+  Settled, Evicted, Jilted, Adopted, PassedOn, LampCarried,
+  Crafted, Made, Poisoned, Raised, Founded, Grew,
+  Spoke, Levied, BoughtUp, Enlisted, FellInWar, HomeFromWar, WarBegan, Crowned, Count };
 
 // Something that really happened (or, for Rumour, something someone made up).
 struct Event {
@@ -113,6 +114,9 @@ struct Activity {
 struct DiaryEntry { Minute t; Activity act; };
 struct LifeNote { int32_t event; };
 
+// Every people in the world. Folk is stored in saves, so new ones go last.
+enum class Folk : uint8_t { Human, HalfElf, HighElf, WoodElf, DarkElf, Dwarf, Halfling, Gnome, Orc, HalfOrc, Goblin, Beastfolk, Lizardfolk, Count };
+
 struct Person {
   Id id = None;
   std::string given, family, born;       // born: family name at birth
@@ -130,7 +134,9 @@ struct Person {
   Id household = None;
   float trait[TraitCount] = {};          // -1..1
   bool likesWomen = false, likesMen = false;
-  uint8_t hair = 0, build = 0;
+  uint8_t hair = 0, build = 0; Folk folk = Folk::Human;
+  int8_t crown = 0, elven = 0, concord = 0;  // -100..100: Valcourt or Ysmere, against the Union or for it, out of the Concord or in it
+  uint8_t god = 0;                       // lore::God: who they pray to when nobody is listening
   Hobby hobby = Hobby::Reading; Dream dream = Dream::QuietLife; int32_t dreamDay = 0;
   float skill[kBizKinds] = {};           // 0..100
 

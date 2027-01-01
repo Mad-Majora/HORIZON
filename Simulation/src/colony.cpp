@@ -121,7 +121,7 @@ int Region::settleAt(int x, int y, const std::string& name, Living living) {
 
   const Town& b = town(near); TownConfig c; c.seed = w.dice; c.population = 90; c.aging = b.aging_; c.walkMetresPerMinute = b.pace_; c.kind = SiteKind::Village; c.living = living; c.name = name; c.index = t; c.inRegion = true; c.past = history_.get(); c.empty = true;
   towns_.push_back(std::make_unique<Town>(c)); Town& n = at(t); n.now_ = now_; n.weather_ = b.weather_; n.harvest_ = b.harvest_; for (int g = 0; g < kGoods; ++g) n.price_[g] = b.price_[g];
-  n.powers_ = powers_.get(); n.wilds_ = wilds_.get(); n.depths_ = depths_.get(); n.magic_ = magic_.get(); n.life_ = life_.get(); n.sights_ = sights_.get(); n.craft_ = craft_.get(); n.view_.assign(p.list.size(), 0); n.homeCell_ = {static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f}; n.founder_ = true; n.taxRate_ = kTax[1];
+  n.powers_ = powers_.get(); n.wilds_ = wilds_.get(); n.depths_ = depths_.get(); n.magic_ = magic_.get(); n.life_ = life_.get(); n.sights_ = sights_.get(); n.craft_ = craft_.get(); n.strife_ = strife_.get(); n.view_.assign(p.list.size(), 0); n.homeCell_ = {static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f}; n.founder_ = true; n.taxRate_ = kTax[1];
   std::vector<std::string> names; for (const Site& s : sites_) names.push_back(s.name);
   for (auto& q : towns_) q->siteNames_ = names;
   Landmark* own = nullptr; int best = 145; for (Landmark& m : sights_->list) if (m.town < 0) { const int d = (m.x - x) * (m.x - x) + (m.y - y) * (m.y - y); if (d < best) { best = d; own = &m; } }

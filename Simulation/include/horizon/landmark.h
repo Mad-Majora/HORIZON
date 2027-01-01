@@ -10,11 +10,12 @@ enum class LandmarkKind : uint8_t {
   Horn, Needles, Arch, Falls, Elder, Table, Stack, SkyStone, StoneWood, Terraces,    // the land's own
   Ring, Stair, Giant,                                                                // older than anybody's memory
   Colossus, Beacon, Bell, Span, Tomb, Harp,                                          // built, by a family, in a year
+  Spire,                                                                             // the Lantern Spire; there is one
   Count };
 constexpr int kLandmarkKinds = static_cast<int>(LandmarkKind::Count);
 const char* landmarkKindName(LandmarkKind k);        // "standing stones"
 constexpr bool landsOwn(LandmarkKind k) { return k >= LandmarkKind::Horn && k <= LandmarkKind::Terraces; }
-constexpr bool raised(LandmarkKind k) { return k >= LandmarkKind::Colossus; }
+constexpr bool raised(LandmarkKind k) { return k >= LandmarkKind::Colossus && k <= LandmarkKind::Harp; }
 
 struct Landmark {
   int32_t id = 0;                    // its place in the list; the first ones are the old places, with the same numbers

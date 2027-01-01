@@ -60,13 +60,11 @@ void Region::shapeLand(Rng& rng) {
 
 void Region::settle(Rng& rng, int towns, int villages) {
   const int n = map_.n;
-  static const char* const a[] = {"Mill", "Thorn", "Ash", "Wether", "Hollow", "Elder", "Stone", "Marrow", "Bright", "Fern", "Oaken", "Raven", "Willow", "Amber", "Hearth", "Lark", "Salt", "Copper", "Wren", "Frost"};
+  static const char* const a[] = {"Ash", "Wether", "Hollow", "Elder", "Stone", "Marrow", "Bright", "Fern", "Oaken", "Willow", "Amber", "Hearth", "Lark", "Salt", "Copper", "Wren", "Frost"};
   static const char* const b[] = {"ford", "mere", "wick", "stead", "brook", "haven", "bury", "dale", "combe", "ferry", "holt", "ness"};
-  static const char* const cities[] = {"Aldermoor", "Caer Orrin", "Highmarch", "Tamsworth", "Valewater", "Orrendale", "Kingsmere", "Sundersea"};
-  static const char* const lands[] = {"the Vale of Embers", "the Heronmarch", "the Low Marches", "Oldermark", "the Lantern Coast", "the Greywater Hundred", "Amberfell", "the Long Shore"};
-  name_ = lands[rng.below(8)];
-  std::vector<int> first, last; for (int i = 0; i < 20; ++i) first.push_back(i); for (int i = 0; i < 12; ++i) last.push_back(i);
-  for (size_t i = 19; i > 0; --i) std::swap(first[i], first[static_cast<size_t>(rng.below(static_cast<int>(i) + 1))]);
+  constexpr int kFirst = 17; name_ = lore::kRegion;
+  std::vector<int> first, last; for (int i = 0; i < kFirst; ++i) first.push_back(i); for (int i = 0; i < 12; ++i) last.push_back(i);
+  for (size_t i = kFirst - 1; i > 0; --i) std::swap(first[i], first[static_cast<size_t>(rng.below(static_cast<int>(i) + 1))]);
   for (size_t i = 11; i > 0; --i) std::swap(last[i], last[static_cast<size_t>(rng.below(static_cast<int>(i) + 1))]);
   // Only the largest piece of land, so that every settlement can be reached.
   std::vector<int> part(static_cast<size_t>(n * n), -1); int best = -1, bestSize = 0, parts = 0;
@@ -104,11 +102,11 @@ void Region::settle(Rng& rng, int towns, int villages) {
     sites_.push_back({name, kind, living, bx, by});
   };
   size_t named = 0;
-  auto next = [&]() { std::string t = std::string(a[first[named % 20]]) + b[last[named % 12]]; ++named; return t; };
-  place(SiteKind::City, Living::Market, cities[rng.below(8)]);
+  auto next = [&]() { std::string t = std::string(a[first[named % kFirst]]) + b[last[named % 12]]; ++named; return t; };
+  place(SiteKind::City, Living::Market, lore::kCity);
   const Living townLiving[] = {Living::Fishing, Living::Mining, Living::Farming, Living::Herding, Living::Logging};
-  const Living villageLiving[] = {Living::Farming, Living::Farming, Living::Logging, Living::Herding, Living::Fishing, Living::Mining, Living::Farming, Living::Herding};
-  for (int i = 0; i < towns; ++i) place(SiteKind::Town, townLiving[i % 5], next());
+  const Living villageLiving[] = {Living::Mining, Living::Fishing, Living::Herding, Living::Farming, Living::Mining, Living::Fishing, Living::Farming, Living::Logging};  // what the three towns do not do
+  for (int i = 0; i < towns; ++i) { if (i < lore::kTowns) place(SiteKind::Town, lore::kTown[i].living, lore::kTown[i].name); else place(SiteKind::Town, townLiving[i % 5], next()); }
   for (int i = 0; i < villages; ++i) place(SiteKind::Village, villageLiving[i % 8], next());
 }
 
@@ -228,6 +226,7 @@ Region::Region(const RegionConfig& cfg) {
   bindFamilies(); tracePeople(); commemorate(); raisePowers(); fillWilds(); openDepths(); wakeMagic();
   life_ = std::make_unique<Life>(); life_->dice = mix64(cfg.seed ^ 0x4c494645ULL); for (auto& t : towns_) t->life_ = life_.get();
   raiseLandmarks(cfg.seed); craft_ = std::make_unique<Craft>(); craft_->dice = mix64(cfg.seed ^ 0x4352414654ULL); for (auto& t : towns_) t->craft_ = craft_.get(); homestead_ = std::make_unique<Homestead>(); homestead_->dice = mix64(cfg.seed ^ 0x484f555345ULL); realm_ = std::make_unique<Realm>(); realm_->dice = mix64(cfg.seed ^ 0x5245414c4dULL);
+  stirStrife(cfg.seed);
 }
 
 void Region::advance(int minutes) {
@@ -270,6 +269,7 @@ void Region::hourly() {
   if (hour == 6) sendCarts();
   if (hour == 7) { visits(); if (d.weekday == kMarketDay) marketDay(); }
   if (hour == 8) movers();
+  if (hour == 11) strifeDaily();
   if (hour == 17) homesteads();
   if (hour == 6 || hour == 8 || hour == 9 || hour == 18) settlements();
   if (hour == 1 && d.weekday == 0) for (size_t i = 0; i < towns_.size(); ++i) { if (sites_[i].kind != SiteKind::City) towns_[0]->treasury_ += towns_[i]->crown_; towns_[i]->crown_ = 0; }  // the crown spends in its city

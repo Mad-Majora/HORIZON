@@ -51,6 +51,7 @@ struct Thing {
   int32_t made = 0, kept = -1;     // days: when it was picked or made, and when it was put away to ferment
   int32_t tint = -1;               // a dye, as 0xrrggbb
   bool hafted = false, strung = false, leather = false;
+  int8_t charm = -1; uint8_t charmed = 0;   // a school of magic bound into it, and how strongly, 0..100
   std::string name{}, how{};       // the name its maker gave it, if any; and what was done, in order
 };
 Matter matterOf(const Thing& t, int32_t today);      // everything that was done to it taken into account
