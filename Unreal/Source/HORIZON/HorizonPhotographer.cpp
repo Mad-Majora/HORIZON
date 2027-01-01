@@ -16,6 +16,8 @@
 #include "HorizonSpell.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonKept.h"
+#include "HorizonReactor.h"
+#include "HorizonHosts.h"
 #include "HorizonWork.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -32,7 +34,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Road, Gate };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; float Mana = 0.f; int32 Spell = -1; float Moment = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -71,6 +73,16 @@ const FView Views[] = {
 	{ TEXT("j-animals"), 9.5f, FVector(-520, -60, 150), -6.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Pets },
 	{ TEXT("k-gryphon"), 7.9f, FVector(-250, 150, 5200), -13.f, 0.f, Sky(0.3f, 0.2f), false, true, -28.f, EFind::Flight },
 	{ TEXT("l-serpent"), 8.2f, FVector(1100, 0, 230), 0.f, 0.f, Sky(0.35f, 0.15f), false, false, 0.f, EFind::Serpent },
+	// A broken lamp, a burning crate and a spilt jug.
+	{ TEXT("m-spilt-oil"), 20.6f, FVector(-560, -40, 165), -14.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Blaze },
+	// A war: an army in camp, two in a field, one at the wall and one on the road, and a gate shut against them. Turn is where the camera stands.
+	{ TEXT("n-army-camp"), 18.6f, FVector(-4600, 1500, 900), -11.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Army },
+	{ TEXT("o-battle"), 10.2f, FVector(-900, 3300, 520), -9.f, 0.f, Sky(0.45f, 0.3f), false, false, 0.f, EFind::Line },
+	{ TEXT("p-over-the-wall"), 10.2f, FVector(3600, 1300, 420), -3.f, 0.f, Sky(0.5f, 0.3f), false, false, 0.f, EFind::Ladders },
+	{ TEXT("q-army-on-the-road"), 9.f, FVector(1100, 420, 260), -6.f, 0.f, Sky(0.3f, 0.3f), false, false, 0.f, EFind::Road },
+	{ TEXT("r-shut-gate"), 16.5f, FVector(1300, 380, 190), 4.f, 0.f, Sky(0.35f, 0.25f), false, false, 0.f, EFind::Gate },
+	// The busiest room in town, of an evening.
+	{ TEXT("s-indoors"), 18.9f, FVector(360, 0, 185), -12.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Indoors },
 	// The next festival in the square, with dusk coming on.
 	{ TEXT("g-festival"), 18.7f, FVector(1250, 0, 430), -11.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Feast },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
@@ -355,6 +367,60 @@ bool AHorizonPhotographer::SetUpShot()
 		Aim = (Beast + FVector(0, 0, 80) - Where).Rotation();
 		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
 	}
+	for (TActorIterator<AHorizonHosts> Hosts(GetWorld()); Hosts; ++Hosts)
+	{
+		Hosts->StopPretending();
+		if (View.Find < EFind::Army || View.Find > EFind::Gate) { continue; }
+		const int32 Town = Sim->GetHomeIndex();
+		hz::Campaign War;
+		War.holds.resize(static_cast<size_t>(Sim->GetTownCount()));
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			hz::Host Host;
+			Host.side = static_cast<int8_t>(Side);
+			Host.men = Side ? 190.f : 230.f;
+			Host.guns = 2;
+			Host.at = static_cast<int16_t>(Town);
+			if (Side == 0 || View.Find == EFind::Line) { War.hosts.push_back(Host); }
+		}
+		hz::Hold& Hold = War.holds[static_cast<size_t>(Town)];
+		float Turn = 0.f;
+		const FVector Field = Hosts->GetField(Town, Turn);
+		auto Look = [&](const FVector& At, double Yaw)
+		{
+			Where = At + FRotator(0, Yaw, 0).RotateVector(FVector(View.Offset.X, View.Offset.Y, 0));
+			Where.Z = FMath::Max<double>(Sim->GetLandHeight(Where), At.Z - 200.0) + View.Offset.Z;
+			Aim.Yaw = (At - Where).Rotation().Yaw;
+		};
+		float Minute = 0.f;
+		if (View.Find == EFind::Army) { War.hosts[0].doing = hz::March::Siege; Look(Hosts->GetCamp(Town, 0), (Sim->GetTownOrigin(Town) + FVector(26800, 26800, 0) - Hosts->GetCamp(Town, 0)).Rotation().Yaw); }
+		if (View.Find == EFind::Line || View.Find == EFind::Ladders)
+		{
+			hz::Clash Clash;
+			Clash.town = static_cast<int16_t>(Town);
+			Clash.storm = View.Find == EFind::Ladders;
+			Clash.at = static_cast<hz::Minute>(Sim->GetMinutes());
+			War.clashes.push_back(Clash);
+			Minute = Clash.storm ? 17.f : 14.f;
+			Look(Field, Turn);
+		}
+		if (View.Find == EFind::Road)
+		{
+			hz::Host& Host = War.hosts[0];
+			Host.doing = hz::March::Road;
+			Host.to = static_cast<int16_t>(Town == 0 ? 1 : 0);
+			Host.departT = static_cast<hz::Minute>(Sim->GetMinutes()) - 120;
+			Host.arriveT = Host.departT + 400;
+			const FVector Head = Hosts->GetHead(Host, Sim->GetMinutes() - 14.0);
+			Look(Head, (Hosts->GetHead(Host, Sim->GetMinutes()) - Head).Rotation().Yaw);
+		}
+		if (View.Find == EFind::Gate) { Hold.shut = true; Hold.banner = 1; War.hosts[0].doing = hz::March::Siege; }
+		Hosts->Pretend(War, Minute);
+		Hosts->Tick(0.01f);
+		if (View.Find == EFind::Gate && Hosts->GetGateCount() > 0) { FVector At, Out; Hosts->GetGate(0, At, Out); Look(At + FVector(0, 0, 200), Out.Rotation().Yaw); }
+		if (View.Find == EFind::Ladders) { FVector At, Turned; if (Hosts->GetLadder(At, Turned)) { Look(At, Turned.Rotation().Yaw); } }
+		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
+	}
 	ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(Where, Aim);
 	if (!Camera) { return false; }
 	Camera->GetCameraComponent()->SetFieldOfView(80.f);
@@ -374,6 +440,15 @@ bool AHorizonPhotographer::SetUpShot()
 		Torch->RegisterComponent();
 	}
 	Player->SetViewTarget(Camera);
+	if (View.Find == EFind::Blaze)
+	{
+		const FRotationMatrix Turned(FRotator(0, Aim.Yaw, 0));
+		for (TActorIterator<AHorizonReact> React(GetWorld()); React; ++React)
+		{
+			React->Spill(Where + Turned.TransformVector(FVector(360, -50, -100)), hz::react::Fill::Oil, 3.f, true);
+			React->Spill(Where + Turned.TransformVector(FVector(300, 130, -100)), hz::react::Fill::Water, 4.f);
+		}
+	}
 	for (TActorIterator<AHorizonKept> Kept(GetWorld()); Kept; ++Kept)
 	{
 		Kept->ClearStage();

@@ -166,7 +166,7 @@ class Town {
   float delight(const Person& p, const Thing& t, std::string* why = nullptr) const;  // how pleased they would be with it, -1..1. craft.cpp
 
   // --- outside forces
-  void igniteBuilding(Id place);
+  void igniteBuilding(Id place, Id culprit = None);
   void failHarvest(float left = 0.12f);  // how much of a normal harvest is left
   void startFever();
 

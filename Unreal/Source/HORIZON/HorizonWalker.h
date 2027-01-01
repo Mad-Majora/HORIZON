@@ -6,6 +6,7 @@
 #include "HorizonWalker.generated.h"
 
 class AHorizonKept;
+class AHorizonReact;
 class AHorizonWork;
 class UCameraComponent;
 class UPhysicsHandleComponent;
@@ -52,6 +53,8 @@ public:
 	const AHorizonWork* GetWork() const;
 	/** The animal the player is looking at, or -1. */
 	int32 GetPet() const { return Pet; }
+	/** What is in the player's hands, and on the next line what can be done with it. */
+	const FString& GetHolding() const { return Holding; }
 	/** The open page, or -1. */
 	int32 GetPage() const { return Page; }
 	const TArray<FHorizonSheet>& GetPages() const { return Pages; }
@@ -68,7 +71,8 @@ private:
 	FVector Placed = FVector(UE_BIG_NUMBER);
 	TWeakObjectPtr<AHorizonWork> Work;
 	TWeakObjectPtr<AHorizonKept> Animals;
-	FString Heard, Threat, AtHand;
+	TWeakObjectPtr<AHorizonReact> React;
+	FString Heard, Threat, AtHand, Holding;
 	float HeardFor = 0.f;
 	float NormalClock = 0.2f;
 	bool bWelcomed = false, bDelving = false, bRuns = false, bRising = false, bAloft = false;

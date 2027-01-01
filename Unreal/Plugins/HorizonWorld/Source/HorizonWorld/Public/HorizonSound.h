@@ -7,6 +7,7 @@
 #include "HorizonSound.generated.h"
 
 class AHorizonKept;
+class AHorizonReact;
 class AHorizonWork;
 class UAudioComponent;
 class USoundWaveProcedural;
@@ -33,6 +34,9 @@ public:
 	/** How often a sound has been heard. */
 	int32 GetHeard(hz::noise::Hit Hit) const { return Heard[static_cast<int32>(Hit)]; }
 
+	/** Something happens once. Reach is how far off it dies away, in centimetres. */
+	void Play(hz::noise::Hit Hit, const FVector& At, float Volume, float Reach, float Pitch = 1.f);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -50,6 +54,7 @@ private:
 	TFuture<TSharedPtr<FLibrary, ESPMode::ThreadSafe>> Coming;
 	TWeakObjectPtr<AHorizonKept> Kept;
 	TWeakObjectPtr<AHorizonWork> Work;
+	TWeakObjectPtr<AHorizonReact> React;
 	float Wanted[hz::noise::Beds] = {}, Now[hz::noise::Beds] = {};
 	int32 Heard[hz::noise::Hits] = {};
 	bool bReady = false, bMute = false, bCovered = false, bWet = false, bAir = false;
@@ -59,6 +64,5 @@ private:
 
 	USoundWaveProcedural* MakeWave();
 	void Start();
-	void Play(hz::noise::Hit Hit, const FVector& At, float Volume, float Reach, float Pitch = 1.f);
 	void LookAround(const FVector& Eye, const FVector& Feet, float Speed);
 };

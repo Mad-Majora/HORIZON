@@ -372,6 +372,31 @@ void UHorizonTownSubsystem::Ignite(const FVector& Near)
 	if (Best != hz::None) { Town->igniteBuilding(Best); ++Changes; }
 }
 
+void UHorizonTownSubsystem::SetAlight(int32 Place, bool bByPlayer)
+{
+	hz::Town* Town = Local();
+	if (!Town || Place < 0 || Place >= static_cast<int32>(Town->places().size())) { return; }
+	Town->igniteBuilding(Place, bByPlayer && Town->playerIsPlaced() ? Town->player() : hz::None);
+	++Changes;
+}
+
+bool UHorizonTownSubsystem::IsByWater(const FVector& Feet) const
+{
+	const hz::Town* Town = GetTown();
+	for (int32 I = 0; I < 9; ++I)
+	{
+		const FVector At = Feet + (I < 8 ? FRotator(0, I * 45, 0).Vector() * 220.0 : FVector::ZeroVector);
+		if (Town && GetDistanceToTown(At) < 0.f)
+		{
+			const FVector In = ToLocal(At) / (hz::kTile * 100.0);
+			const int32 X = FMath::FloorToInt32(In.X), Y = FMath::FloorToInt32(In.Y);
+			if (X >= 0 && Y >= 0 && X < Town->map().w && Y < Town->map().h && Town->map().at(X, Y) == hz::Tile::Water) { return true; }
+		}
+		else if (GetWaterHeight(At) > GetLandHeight(At) + 5.f && FMath::Abs(GetWaterHeight(At) - Feet.Z) < 200.f) { return true; }
+	}
+	return false;
+}
+
 void UHorizonTownSubsystem::SkipDays(int32 Days) { if (Region && Days > 0) { Region->advance(Days * hz::kDay); Survey(); SettleGround(); } }
 void UHorizonTownSubsystem::SkipToHour(float Hour)
 {
@@ -1003,6 +1028,10 @@ void UHorizonTownSubsystem::Tick(float DeltaTime)
 		Listen();
 		Fraction = FMath::Frac(Fraction);
 		WeatherGround(static_cast<float>(Whole) / 60.f);
+	}
+	if (!Region->campaign().hosts.empty() && !Region->strife().words.empty())
+	{
+		if (const hz::Word& Last = Region->strife().words.back(); Last.town == Here && Notice.IsEmpty() && ToF(Last.text) != WarWord) { WarWord = Notice = ToF(Last.text); }
 	}
 	if (const std::vector<hz::Forebear>& Line = Region->life().line; static_cast<int32>(Line.size()) > Lives)
 	{

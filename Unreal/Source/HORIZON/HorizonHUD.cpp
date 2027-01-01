@@ -101,6 +101,11 @@ void AHorizonHUD::DrawHUD()
 		else if (!Work->GetPrompt().IsEmpty() && Walker->GetFacing() < 0) { Line(TEXT("E   ") + Work->GetPrompt(), H * 0.6f, Pale, 1.4f * Unit); }
 		else if (!Work->GetNext().IsEmpty()) { Line(Work->GetNext(), 60.f * Unit, FLinearColor(1.f, 0.8f, 0.5f), 1.3f * Unit); }
 	}
+	if (FString What, Ways; Walker->GetPage() < 0 && Walker->GetHolding().Split(TEXT("\n"), &What, &Ways))
+	{
+		Line(What, H * 0.84f, Pale, 1.3f * Unit);
+		Line(Ways, H * 0.84f + 28.f * Unit, Dim, 1.f * Unit);
+	}
 	Tell(Walker->GetHeard(), H * 0.72f, FLinearColor::White);
 	if (!Walker->GetThreat().IsEmpty())
 	{

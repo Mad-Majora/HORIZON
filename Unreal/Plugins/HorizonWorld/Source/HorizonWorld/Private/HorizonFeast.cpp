@@ -165,7 +165,7 @@ Work dress(const Ground& g)
 		rope(to, d, p + up, q + up, k % 2 == 0);
 		if (mast(g) > 0) { rope(to, d, p + up, V3{g.x, g.y, Street + mast(g) - 0.3f}, k % 2 != 0); }
 	}
-	for (const Light& l : lights(g)) { if (l.fire && l.strong < 2) { brazier(to, d, {l.at.x, l.at.y, Street}); } }
+	for (const Light& l : lights(g)) { if (l.fire && l.strong < 10) { brazier(to, d, {l.at.x, l.at.y, Street}); } }
 	return to;
 }
 
@@ -181,8 +181,11 @@ std::vector<Box> solid(const Ground& g)
 std::vector<Light> lights(const Ground& g)
 {
 	std::vector<Light> all;
-	all.push_back(g.season == 1 ? Light{{g.x, g.y, Street + 2.2f}, 4, true} : Light{{g.x, g.y, Street + 5}, 1.2f, false});
-	for (const float x : {-1.0f, 1.0f}) { for (const float y : {-1.0f, 1.0f}) { all.push_back({{g.x + x * (g.w / 2 - 2.6f), g.y + y * (row(g) - Deep * f(rows(g) - 1) - 2.0f), Street + 1.25f}, 1, true}); } }
+	all.push_back(g.season == 1 ? Light{{g.x, g.y, Street + 2.2f}, 16, true} : Light{{g.x, g.y, Street + 5}, 12, false});
+	for (const float x : {-1.0f, 1.0f}) { for (const float y : {-1.0f, 1.0f}) { all.push_back({{g.x + x * (g.w / 2 - 2.6f), g.y + y * (row(g) - Deep * f(rows(g) - 1) - 2.0f), Street + 1.25f}, 5, true}); } }
+	// The lamps on every other post give the crowd its light.
+	const int around = posts(g);
+	for (int i = 0; i < around; i += std::max(1, around / 4)) { const V3 p = post(g, i, around); all.push_back({{p.x, p.y, Street + 2.6f}, 4, false}); }
 	return all;
 }
 
@@ -203,7 +206,7 @@ std::vector<V3> spots(const Ground& g)
 		if (off < 0 || d() * 14 < off - 2) { continue; }  // the closer to the dancing, the thicker the crowd
 		bool clear = true;
 		for (int i = 0; i < around && clear; ++i) { clear = !near(post(g, i, around), 0.45f); }
-		for (size_t i = 1; i < fires.size() && clear; ++i) { clear = !near(fires[i].at, 0.9f); }
+		for (size_t i = 1; i < fires.size() && clear; ++i) { clear = !fires[i].fire || !near(fires[i].at, 0.9f); }
 		for (size_t i = 0; i < all.size() && clear; ++i) { clear = !near(all[i], std::max(0.58f, apart * (0.8f + 0.03f * off))); }
 		if (clear) { all.push_back(p); }
 	}
