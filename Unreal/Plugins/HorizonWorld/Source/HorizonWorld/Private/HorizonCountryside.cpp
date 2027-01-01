@@ -380,7 +380,7 @@ void AHorizonCountryside::SowSward(const FIntPoint& Where, FGrove& Out)
 		const float X = F((Where.X + Dice.FRand()) * SwardSize), Y = F((Where.Y + Dice.FRand()) * SwardSize), Yaw = Dice.FRandRange(0.f, 360.f), Luck = Dice.FRand(), Tint = Dice.FRand();
 		float Z = 0.f, Tall = Dice.FRandRange(0.6f, 1.3f);
 		Herb Kind = Herb::Grass;
-		FLinearColor Dye(0.085f, 0.17f, 0.035f);
+		FLinearColor Dye(0.1f, 0.165f, 0.058f);
 		if (Land.toSettlement(X, Y) < 0.f)
 		{
 			// Lawns and yards in town are short.
@@ -419,7 +419,7 @@ void AHorizonCountryside::SowSward(const FIntPoint& Where, FGrove& Out)
 			}
 			else if (Lie == hz::Land::Mountain && Luck > 0.45f) { continue; }
 			else if (Lie == hz::Land::Hill && Luck > 0.85f) { continue; }
-			else if (Luck < 0.004f) { Kind = Herb::Bush; Dye = FLinearColor(0.08f, 0.14f, 0.035f); }
+			else if (Luck < 0.004f) { Kind = Herb::Bush; Dye = FLinearColor(0.14f, 0.22f, 0.075f); }
 			else if (bFlowers && Luck < (Lie == hz::Land::Meadow ? 0.1f : 0.04f)) { Kind = Herb::Flower; Dye = Tint < 0.8f ? Petal : Petals[0]; }
 			else if (Lie == hz::Land::Meadow) { Tall *= 1.3f; }
 		}
@@ -669,7 +669,7 @@ void AHorizonCountryside::UpdateWeather()
 	// It is lit at dusk and goes out at dawn, and nobody has ever been seen to do either.
 	const float Hour = Sim->GetHour(), Dark = FMath::Clamp(FMath::Max(Hour - 18.f, 6.5f - Hour) * 2.f, 0.f, 1.f);
 	if (Lit) { Lit->SetScalarParameterValue(TEXT("Strength"), 0.3f + 60.f * Dark); }
-	if (Shining) { Shining->SetScalarParameterValue(TEXT("Strength"), 0.25f + 5.f * Dark); }
+	if (Shining) { Shining->SetScalarParameterValue(TEXT("Strength"), 0.25f + 5.f * Dark * (1.f - 0.75f * FMath::Min(1.f, FMath::Abs(Sim->GetMana())))); }
 	for (const TPair<int32, FSight>& S : Sights)
 	{
 		if (UPointLightComponent* Lamp = S.Value.Lamp.Get()) { Lamp->SetVisibility(Dark > 0.f); Lamp->SetIntensity(90000.f * Dark); }

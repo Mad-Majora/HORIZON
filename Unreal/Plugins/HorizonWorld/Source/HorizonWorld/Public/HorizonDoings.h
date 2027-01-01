@@ -15,6 +15,8 @@ struct Doing
 	std::string label;
 	std::function<DeedResult()> act;
 	bool dark = false;  // people will hold it against you
+	int school = -1, other = -1;  // for magic: which kinds, so that it can be seen
+	Id on = None;                 // and who it is cast on
 };
 
 struct Sheet

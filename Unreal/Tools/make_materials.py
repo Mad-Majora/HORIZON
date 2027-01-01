@@ -8,6 +8,7 @@ M_Leaf    whatever grows: the same for leaves, which let light through and give 
 M_Flame   a tongue of fire
 M_Smoke   a puff of smoke
 M_Moon    the moons, lit by the sun wherever it is
+M_Thread  a thread of Mana: a bright line, with black edges if the magic is dark
 M_Drop    falling rain and snow, slightly see-through
 """
 import unreal
@@ -47,7 +48,7 @@ NORMAL = NOISE + """
 float level = 1 - z.puddle(Pos, Nrm, Wet);
 float3 q = z.turn(Pos) / 7; float a = z.n(q);
 float3 d = float3(z.n(q + float3(0.3,0,0)) - a, z.n(q + float3(0,0.3,0)) - a, z.n(q + float3(0,0,0.3)) - a);
-d = z.back(d) * Grain * 0.4 * level;
+d = z.back(d) * Grain * 0.28 * level;
 float2 w = Pos.xy / 100;
 d.xy += Ripple * float2(cos(w.x * 2.1 + w.y * 0.9 + Tim * 1.3) + 0.6 * cos(w.x * 5.3 - w.y * 2.2 + Tim * 2.1), cos(w.y * 2.4 - w.x * 0.7 + Tim * 1.1) + 0.6 * cos(w.y * 4.9 + w.x * 1.7 + Tim * 2.4));
 return normalize(Nrm - (d - Nrm * dot(d, Nrm)));
@@ -81,6 +82,16 @@ return smoothstep(1.0, 0.2, rim + (churn - 0.45) * 1.1) * smoothstep(1.0, 0.8, r
 MOON = """
 float lit = lerp(smoothstep(-0.08, 0.5, dot(normalize(Nrm), Sun)), 0.8, Flat);
 return pow(max(Corner, 0.0001), 2.2) * 8 * (lit + 0.015) * Strength;
+"""
+
+# Uv.x runs across the ribbon, and Uv.y says how dark the magic is.
+THREAD = """
+float m = abs(Uv.x * 2 - 1);
+return Corner.rgb * (exp(-m * m * lerp(7, 22, Uv.y)) * Fade * Strength);
+"""
+THREAD_EDGE = """
+float m = abs(Uv.x * 2 - 1);
+return Uv.y * Fade * 0.95 * (1 - m * m * m * m);
 """
 
 lib = unreal.MaterialEditingLibrary
@@ -161,7 +172,7 @@ def make(name, two_sided=False, see_through=False, land=False, folk=False, leaf=
         paint = "min(lerp(1, Dye, Leaf) * pow(max(Corner, 0.0001), 2.2) * 8, 0.9)"
         write(COLOUR.replace("Tint", paint), FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Corner", "Dye", "Leaf", "Grain", "Wet", "Snow")
         write(ROUGH, FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "Wet", "Snow")
-        write("return %s * float3(1.1, 1.05, 0.5) * Leaf * 0.7 * (1 - Snow);" % paint, FLOAT3, P.MP_SUBSURFACE_COLOR, "Corner", "Dye", "Leaf", "Snow")
+        write("return %s * float3(1.1, 1.0, 0.6) * Leaf * 0.45 * (1 - Snow);" % paint, FLOAT3, P.MP_SUBSURFACE_COLOR, "Corner", "Dye", "Leaf", "Snow")
     elif folk:
         write(COLOUR.replace("Tint", "min(Dye * pow(max(Corner, 0.0001), 2.2) * 8, 0.9)"), FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Corner", "Dye", "Grain", "Wet", "Snow")
         write(ROUGH, FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "Wet", "Snow")
@@ -260,6 +271,39 @@ def make_moon(name):
     unreal.log("Made " + path)
 
 
+def make_thread(name):
+    path = "/Game/Horizon/" + name
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        unreal.EditorAssetLibrary.delete_asset(path)
+    m = tools.create_asset(name, "/Game/Horizon", unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("enable_responsive_aa", True)
+    corner = lib.create_material_expression(m, unreal.MaterialExpressionVertexColor, -900, 0)
+    uv = lib.create_material_expression(m, unreal.MaterialExpressionTextureCoordinate, -900, 200)
+    strength = lib.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -900, 320)
+    strength.set_editor_property("parameter_name", "Strength")
+    strength.set_editor_property("default_value", 6.0)
+    for code, gives, target in ((THREAD, FLOAT3, unreal.MaterialProperty.MP_EMISSIVE_COLOR), (THREAD_EDGE, FLOAT1, unreal.MaterialProperty.MP_OPACITY)):
+        e = lib.create_material_expression(m, unreal.MaterialExpressionCustom, -400, 200)
+        inputs = []
+        for n in ("Corner", "Fade", "Uv", "Strength"):
+            i = unreal.CustomInput()
+            i.set_editor_property("input_name", n)
+            inputs.append(i)
+        e.set_editor_property("inputs", inputs)
+        e.set_editor_property("output_type", gives)
+        e.set_editor_property("code", code)
+        for n, other, pin in (("Corner", corner, ""), ("Fade", corner, "A"), ("Uv", uv, ""), ("Strength", strength, "")):
+            assert lib.connect_material_expressions(other, pin, e, n), "%s: could not connect %s" % (name, n)
+        assert lib.connect_material_property(e, "", target)
+    lib.recompile_material(m)
+    assert unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False), "could not save " + path
+    unreal.log("Made " + path)
+
+
+make_thread("M_Thread")
 make_moon("M_Moon")
 make_card("M_Flame", FLAME, True, (1.0, 0.2, 0.025), 3.0)
 make_card("M_Smoke", SMOKE, False, (0.05, 0.045, 0.04), 0.45)

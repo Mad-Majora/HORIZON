@@ -176,6 +176,8 @@ UStaticMesh* HorizonShapes::Sculpted(UObject* Owner, const hz::figure::Mesh& Sha
 
 UStaticMesh* HorizonShapes::Moon(UObject* Owner, int32 Which) { return Sculpted(Owner, Which == 2 ? hz::heavens::ring() : hz::heavens::moon(Which == 0)); }
 
+UStaticMesh* HorizonShapes::Stars(UObject* Owner) { return Sculpted(Owner, hz::heavens::stars()); }
+
 void HorizonShapes::Lay(UProceduralMeshComponent* To, const hz::figure::Mesh& Shape, UMaterialInterface* Dress, bool bSolid, const FLinearColor& Dye)
 {
 	TArray<FVector> At, Up;
