@@ -15,6 +15,7 @@
 #include "HorizonFeast.h"
 #include "HorizonSpell.h"
 #include "HorizonTownSubsystem.h"
+#include "HorizonWork.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -30,7 +31,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; float Mana = 0.f; int32 Spell = -1; float Moment = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -61,6 +62,8 @@ const FView Views[] = {
 	{ TEXT("d-curse"), 18.9f, FVector(330, 0, 165), -5.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Peoples, 0.f, 0.f, 4, 1.2f },
 	{ TEXT("e-ward"), 21.f, FVector(-350, 250, 400), 2.f, 0.f, Sky(0.2f, 0.2f), false, true, 25.f, EFind::Nothing, 0.f, 0.f, 7, 3.4f },
 	{ TEXT("f-dark-mana"), 7.6f, FVector(-250, 150, 4200), -4.f, 0.f, Sky(0.25f, 0.2f), false, true, 8.f, EFind::Nothing, 0.f, -0.9f },
+	// Work done by hand, in the middle of a stroke.
+	{ TEXT("h-at-the-anvil"), 17.5f, FVector(95, 0, 160), -38.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Anvil },
 	// The next festival in the square, with dusk coming on.
 	{ TEXT("g-festival"), 18.7f, FVector(1250, 0, 430), -11.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Feast },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
@@ -99,6 +102,7 @@ bool AHorizonPhotographer::SetUpShot()
 	Sim->ForceAutumn(View.Autumn);
 	Sim->ForceMana(View.Mana);
 	FVector Subject = FVector::ZeroVector;
+	int32 Place = -1;  // where somebody is at work
 	if (Player->GetHUD()) { Player->GetHUD()->bShowHUD = false; }
 	FVector Where = Feet + FRotationMatrix(Facing).TransformVector(View.Offset);
 	if (View.bCountry)
@@ -180,6 +184,30 @@ bool AHorizonPhotographer::SetUpShot()
 				Aim.Yaw = bLong ? -6.0 : 84.0;
 				break;
 			}
+		}
+	}
+	else if (View.Find == EFind::Anvil)
+	{
+		// Wherever there is room to stand in front of it, looking into the shop.
+		const hz::Town* Town = Sim->GetTown();
+		double Most = 0.0;
+		for (const hz::Business& B : Town->businesses())
+		{
+			if (B.kind != hz::BizKind::Smithy || B.place < 0) { continue; }
+			for (const hz::Furn& F : Town->places()[static_cast<size_t>(B.place)].furniture)
+			{
+				if (F.kind != hz::FurnKind::Anvil) { continue; }
+				const FVector On = Sim->GetTownOrigin(Sim->GetTownIndex()) + FVector(F.x + F.w / 2, F.y + F.h / 2, 0.8f) * 100.0;
+				for (int32 Turn = 0; Turn < 360; Turn += 15)
+				{
+					const FVector Out = FRotator(0, Turn, 0).Vector(), Stand = On - Out * View.Offset.X + FVector(0, 0, View.Offset.Z - 80.0);
+					FHitResult Hit;
+					if (GetWorld()->LineTraceSingleByChannel(Hit, Stand, On + FVector(0, 0, 12), ECC_Visibility) || GetWorld()->LineTraceSingleByChannel(Hit, Stand, Stand - Out * 30.0, ECC_Visibility)) { continue; }
+					const double Deep = GetWorld()->LineTraceSingleByChannel(Hit, Stand, Stand + Out * 900.0, ECC_Visibility) ? Hit.Distance : 900.0;
+					if (Deep > Most) { Most = Deep; Where = Stand; Aim.Yaw = Turn; Subject = On; }
+				}
+			}
+			if (Most > 0.0) { Sim->PlacePlayer(Where - FVector(0, 0, View.Offset.Z)); Place = B.place; break; }
 		}
 	}
 	else if (View.Find == EFind::Feast)
@@ -327,6 +355,7 @@ bool AHorizonPhotographer::SetUpShot()
 		if (View.Spell >= 0) { Magic->Show(Spell, View.bCountry ? FVector(Stand.X, Stand.Y, Sim->GetLandHeight(Stand)) : Stand, Aim.Yaw, View.Moment); }
 		else { Magic->Stop(); }
 	}
+	for (TActorIterator<AHorizonWork> Work(GetWorld()); Work; ++Work) { Work->Stage(Place, static_cast<int32>(hz::BizKind::Smithy), 2, Where, Aim); }
 	return true;
 }
 

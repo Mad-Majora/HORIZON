@@ -20,6 +20,7 @@
 #include "HorizonSpell.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.h"
+#include "HorizonWork.h"
 #include "horizon/region.h"
 
 // Walks the player's own character through the tavern door, then lifts, throws, talks and climbs.
@@ -204,6 +205,62 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				TestTrue(TEXT("The player is back in the same spot"), FVector::Dist(Me->GetActorLocation(), Kept) < 5.0);
 				Wait(1.f);
 				TestTrue(TEXT("The ground still holds after opening a saved game"), FMath::Abs(Me->GetActorLocation().Z - Kept.Z) < 60.0);
+			}
+
+			// Take the player on at the smithy, and do one whole piece of work there by hand.
+			TActorIterator<AHorizonWork> Work(World);
+			const hz::Town* Town = Sim->GetTown();
+			const hz::Business* Smithy = nullptr;
+			for (const hz::Business& B : Town->businesses()) { if (B.kind == hz::BizKind::Smithy && B.open && !Smithy) { Smithy = &B; } }
+			if (TestTrue(TEXT("There is a smithy, and something that minds the work"), static_cast<bool>(Work) && Smithy))
+			{
+				hz::Person& Self = const_cast<hz::Person&>(Town->people()[static_cast<size_t>(Town->player())]);
+				Self.business = Smithy->id;
+				const_cast<hz::Business*>(Smithy)->staff.push_back(Self.id);
+				Sim->SkipToHour(9.f);
+				const hz::Room& Shop = Town->places()[static_cast<size_t>(Smithy->place)].rooms[0];
+				const FVector Origin = Sim->GetTownOrigin(Sim->GetTownIndex());
+				Me->TeleportTo(Origin + FVector((Shop.x + Shop.w / 2) * 100.0, (Shop.y + Shop.h / 2) * 100.0, Half + 5.f), FRotator::ZeroRotator, false, true);
+				Wait(1.f);
+				const float Coins = Town->households()[static_cast<size_t>(Self.household)].coin;
+				const double Began = Sim->GetMinutes();
+				FString Did;
+				int32 Most = 0;
+				const int32 Steps = static_cast<int32>(hz::labour::craft(hz::BizKind::Smithy).size());
+				for (int32 I = 0; I < Steps; ++I)
+				{
+					FVector Spot;
+					if (!Work->GetSpot(Spot)) { AddInfo(FString::Printf(TEXT("There is nowhere to do step %d"), I)); break; }
+					for (int32 Turn = 0; Turn < 360 && (Work->GetPrompt().IsEmpty() || Me->GetFacing() >= 0); Turn += 30)
+					{
+						FVector Stand = Spot - FRotator(0, Turn, 0).Vector() * (Turn % 60 ? 150.0 : 110.0);
+						Stand.Z = Origin.Z + FMath::FloorToDouble((Spot.Z - Origin.Z) / 300.0) * 300.0 + Half + 3.f;
+						if (!Me->TeleportTo(Stand, FRotator(0, Turn, 0), true)) { continue; }
+						Me->TeleportTo(Stand, FRotator(0, Turn, 0));
+						Mind->SetControlRotation(FRotator(-25, Turn, 0));
+						Wait(0.15f);
+					}
+					if (Work->GetPrompt().IsEmpty()) { AddInfo(FString::Printf(TEXT("Step %d cannot be reached"), I)); break; }
+					Did += Work->GetPrompt() + TEXT("; ");
+					Me->Use();
+					for (int32 Frame = 0; Frame < 1200 && Work->IsBusy(); ++Frame)
+					{
+						float Low = 0.f, High = 0.f;
+						Work->GetAim(Low, High);
+						const hz::labour::Bout& Bout = Work->GetBout();
+						const bool bRight = Work->GetMark() > Low && Work->GetMark() < High;
+						if (Bout.step.move == hz::labour::Move::Hold) { if (!Bout.held) { Me->Use(); } else if (bRight) { Me->StopUsing(); } }
+						else if (bRight && Bout.clock > 0.2f) { Me->Use(); }
+						Most = FMath::Max(Most, Work->GetDustCount());
+						Wait(0.03f);
+					}
+					Wait(0.5f);
+				}
+				AddInfo(TEXT("At the smithy: ") + Did + Me->GetHeard());
+				TestEqual(TEXT("One piece of work is finished"), Work->GetPieces(), 1);
+				TestTrue(FString::Printf(TEXT("Sparks fly (%d)"), Most), Most > 10);
+				TestTrue(FString::Printf(TEXT("It takes a while (%.0f minutes)"), Sim->GetMinutes() - Began), Sim->GetMinutes() - Began >= 10.0);
+				TestTrue(FString::Printf(TEXT("It is paid (%.1f coins before, %.1f after)"), Coins, Town->households()[static_cast<size_t>(Self.household)].coin), Town->households()[static_cast<size_t>(Self.household)].coin > Coins);
 			}
 		}
 
