@@ -123,12 +123,12 @@ void AHorizonHosts::DrawFlag(const FTransform& Pole, int32 Side, float Seed, boo
 	if (bPole) { Kits[static_cast<int32>(Kit::Pole)].Add(Pole, FLinearColor::White); }
 	// Three strips, each hinged to the one before. The wind turns the first and runs along the rest, and without wind they hang close to the pole.
 	const FVector Wind = Sim->GetWind();
-	const float Blows = FMath::Clamp(static_cast<float>(Wind.Size2D()) / 500.f, 0.15f, 1.f);
+	const float Blowing = FMath::Clamp(static_cast<float>(Wind.Size2D()) / 500.f, 0.15f, 1.f);
 	FTransform Strip(FRotator(0, Wind.Rotation().Yaw, 0), Pole.TransformPosition(FVector(0, 0, 328)), Pole.GetScale3D());
 	for (int32 I = 0; I < 3; ++I)
 	{
-		const float Swing = FMath::Sin(Seconds * (2.5f + 4.f * Blows) - I * 1.3f + Seed) * (10.f + 12.f * Blows) + (I == 0 ? 0.f : 55.f * (1.f - Blows) * (I % 2 ? 1.f : -1.f));
-		Strip = FTransform(FRotator(-28.f * (1.f - Blows) * (I == 0), Swing, 0), FVector(I ? hz::host::FlagWide : 2.0, 0, 0)) * Strip;
+		const float Swing = FMath::Sin(Seconds * (2.5f + 4.f * Blowing) - I * 1.3f + Seed) * (10.f + 12.f * Blowing) + (I == 0 ? 0.f : 55.f * (1.f - Blowing) * (I % 2 ? 1.f : -1.f));
+		Strip = FTransform(FRotator(-28.f * (1.f - Blowing) * (I == 0), Swing, 0), FVector(I ? hz::host::FlagWide : 2.0, 0, 0)) * Strip;
 		Kits[static_cast<int32>(Kit::Flag)].Add(Strip, I == 2 ? Tails[Side] : Coats[Side]);
 	}
 }
