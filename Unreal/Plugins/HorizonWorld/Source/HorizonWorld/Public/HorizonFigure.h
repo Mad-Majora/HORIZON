@@ -75,7 +75,8 @@ struct Kin
 /** In the order of hz::Folk. */
 const Kin& kin(int folk);
 
-// ---------------------------------------------------------------- beasts, in the order of hz::Beast
+// ---------------------------------------------------------------- beasts, in the order of hz::Beast, and then those that live with people
+inline constexpr int kSerpent = 11, kDog = 12, kCat = 13, kHorse = 14, kFalcon = 15, kBeastShapes = 16;
 enum class Limb : uint8_t { Trunk, Head, Tail, Fore, ForeShin, Hind, HindShin, Wing, Count };
 constexpr int Limbs = static_cast<int>(Limb::Count);
 struct Frame  // where the joints of a kind of beast are
