@@ -14,6 +14,7 @@
 #include "EngineUtils.h"
 #include "HAL/FileManager.h"
 #include "HorizonClimb.h"
+#include "HorizonHosts.h"
 #include "HorizonKept.h"
 #include "HorizonReactor.h"
 #include "HorizonSound.h"
@@ -77,6 +78,8 @@ void AHorizonWalker::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::E, IE_Pressed, this, &AHorizonWalker::Use);
 	Input->BindKey(EKeys::E, IE_Released, this, &AHorizonWalker::StopUsing);
 	Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AHorizonWalker::Throw);
+	Input->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AHorizonWalker::RaiseShield);
+	Input->BindKey(EKeys::RightMouseButton, IE_Released, this, &AHorizonWalker::LowerShield);
 	Input->BindKey(EKeys::F, IE_Pressed, this, &AHorizonWalker::ToggleLantern);
 	Input->BindKey(EKeys::M, IE_Pressed, this, &AHorizonWalker::Hush);
 	Input->BindKey(EKeys::T, IE_Pressed, this, &AHorizonWalker::HurryTime);
@@ -268,6 +271,18 @@ void AHorizonWalker::Use()
 		Hands->GrabComponentAtLocationWithRotation(Hit.GetComponent(), NAME_None, Hit.GetComponent()->GetComponentLocation(), Hit.GetComponent()->GetComponentRotation());
 		return;
 	}
+	if (Soldier >= 0 && Hosts.IsValid())
+	{
+		const bool bCaptain = Hosts->IsCaptain(Soldier);
+		if (const FString Told = Hosts->Use(Soldier); !Told.IsEmpty()) { Say(Told); }
+		if (bCaptain)
+		{
+			// There is business to be done with a captain.
+			ReadPages();
+			Page = Pages.IndexOfByPredicate([](const FHorizonSheet& S) { return S.Title == TEXT("The war"); });
+		}
+		return;
+	}
 	if (Facing >= 0) { Ask(EHorizonTopic::Greeting); return; }
 	if (Sim() && Sim()->IsInside())
 	{
@@ -287,12 +302,38 @@ void AHorizonWalker::Use()
 }
 
 const AHorizonWork* AHorizonWalker::GetWork() const { return Work.Get(); }
-void AHorizonWalker::StopUsing() { if (Work.IsValid()) { Work->Release(); } }
+void AHorizonWalker::StopUsing()
+{
+	if (Work.IsValid()) { Work->Release(); }
+	if (Hosts.IsValid()) { Hosts->StopUsing(); }
+}
+
+void AHorizonWalker::RaiseShield() { if (Hosts.IsValid()) { Hosts->Guard(true); } }
+void AHorizonWalker::LowerShield() { if (Hosts.IsValid()) { Hosts->Guard(false); } }
+
+void AHorizonWalker::Muster()
+{
+	if (!Hosts.IsValid()) { if (const TActorIterator<AHorizonHosts> Found(GetWorld()); Found) { Hosts = *Found; } }
+	Soldier = -1;
+	if (!Hosts.IsValid()) { return; }
+	const FVector Feet = GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	if (Mount < 0 && !bAloft && !Climb->IsBusy())
+	{
+		if (const FVector Push = Hosts->Shove(Feet); !Push.IsNearlyZero(0.5)) { AddActorWorldOffset(Push, true); }
+	}
+	if (Hosts->TakeBlow())
+	{
+		APlayerController* Player = Cast<APlayerController>(Controller);
+		if (Player && Player->PlayerCameraManager) { Player->PlayerCameraManager->StartCameraFade(0.45f, 0.f, 0.6f, FLinearColor(0.25f, 0.f, 0.f)); }
+	}
+	if (const FString Told = Hosts->TakeWord(); !Told.IsEmpty()) { Say(Told); }
+	if (Page < 0) { Soldier = Hosts->FindSoldier(Eyes->GetComponentLocation(), GetViewRotation().Vector(), 320.f); }
+}
 
 void AHorizonWalker::Throw()
 {
 	UPrimitiveComponent* Held = Hands->GetGrabbedComponent();
-	if (!Held) { return; }
+	if (!Held) { if (Hosts.IsValid() && Page < 0) { Hosts->Strike(Eyes->GetComponentLocation(), GetViewRotation().Vector()); } return; }
 	if (React.IsValid() && React->Pour(Eyes->GetComponentLocation(), GetViewRotation().Vector())) { return; }
 	Hands->ReleaseComponent();
 	Held->AddImpulse(GetViewRotation().Vector() * FMath::Min(20000.f, 1200.f * Held->GetMass()));  // heavier things fly less far
@@ -456,6 +497,7 @@ void AHorizonWalker::Tick(float DeltaTime)
 	}
 	HeardFor -= DeltaTime;
 	if (HeardFor <= 0.f) { Heard.Reset(); }
+	Muster();
 
 	if (!bWelcomed)
 	{
@@ -486,7 +528,7 @@ void AHorizonWalker::Tick(float DeltaTime)
 		const FVector From = Eyes->GetComponentLocation();
 		if (!Animals.IsValid()) { if (const TActorIterator<AHorizonKept> Found(GetWorld()); Found) { Animals = *Found; } }
 		Pet = Animals.IsValid() && Page < 0 ? Animals->FindFacing(From, GetViewRotation().Vector()) : -1;
-		const int32 Id = Town->FindResident(From, GetViewRotation().Vector(), 350.f);
+		const int32 Id = Soldier >= 0 ? -1 : Town->FindResident(From, GetViewRotation().Vector(), 350.f);
 		if (Id >= 0)
 		{
 			// Not through walls.

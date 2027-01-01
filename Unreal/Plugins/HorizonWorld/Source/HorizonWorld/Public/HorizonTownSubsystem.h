@@ -224,6 +224,13 @@ public:
 	void SetAlight(int32 Place, bool bByPlayer);
 	/** Whether somebody here could reach water: a river, the sea, or water in the street. */
 	bool IsByWater(const FVector& Feet) const;
+	/** In a battle: a blow lands on the player, from 0 to 1. Says how badly hurt they are afterwards, and GetInjury says it at any time. */
+	float Struck(float Hit);
+	float GetInjury() const;
+	/** The battle is over for the player. Says what came of it. */
+	FString AfterBattle(bool bStood, int32 Felled, int32 Saved);
+	/** Puts the player down somewhere else, as if somebody had carried them. */
+	void Carry(const FVector& Feet) { Move = Feet; }
 	/** The empty building plot the player stands on, or -1. */
 	int32 GetPlot(const FVector& At) const;
 	/** Goes up when the country itself has changed: a new settlement, or a new road. */

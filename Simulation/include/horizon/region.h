@@ -304,6 +304,12 @@ class Region {
   std::vector<WarDeed> warDeeds() const;                // what there is to do about it where the player stands
   std::string warRefusal(WarDeed k) const;              // why not now, or empty
   DeedResult warDeed(WarDeed k);
+  // The same battle for a game that shows it, where the player stands in it instead of being told about it
+  bool byArmy() const;                                  // out in the fields, where an army has its camp or is about to fight
+  std::string joinRefusal(WarDeed k) const;             // Line, Bow or Stretcher, in the open
+  DeedResult joinBattle(WarDeed k);                     // say where they will be. No time passes
+  float struck(float hit);                              // a blow lands on them. How badly hurt they are now
+  DeedResult leaveBattle(bool stood, int felled, int carried);  // it is over, or they are out of it. Stood: whether they were there
 
   // Crimes, clues and trials. Cases are numbered by Case::id. justice.cpp
   const Justice& justice() const { return *justice_; }

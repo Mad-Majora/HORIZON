@@ -7,6 +7,7 @@
 #include "HorizonFigure.h"
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace hz::host
@@ -66,6 +67,20 @@ struct Battle
 	uint32_t seed = 1;
 	float pace = 5;           // real seconds to a minute
 };
+/** What there is to talk about with somebody in an army. */
+struct Mood
+{
+	bool captain = false, bow = false, siege = false, hungry = false, night = false, road = false, gate = false;
+	int fight = 0;            // 1: a battle in the open is coming. 2: one over the wall
+	int oath = 0;             // whose coat the player wears. 1: the same. 2: the other one
+	float cheer = 0.6f;       // 0 to 1
+};
+/** Something one of them says to the player. Turn goes up each time the same one is asked. */
+std::string word(const Mood& mood, uint32_t who, int turn);
+/** In the middle of a battle, and from somebody who has been helped up. */
+std::string shout(uint32_t who, int turn);
+std::string thanks(uint32_t who, bool foe);
+
 constexpr float FormsUp = -40, Meets = 5, Breaks = 24, Over = 48;
 /** Where one of them is, measured from the middle of the field along and across its turn. */
 Soldier fighter(const Battle& battle, int side, int who, float minute);

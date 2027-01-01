@@ -35,7 +35,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Road, Gate };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; float Mana = 0.f; int32 Spell = -1; float Moment = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -81,6 +81,7 @@ const FView Views[] = {
 	{ TEXT("n-army-camp"), 17.7f, FVector(-4600, 1500, 900), -11.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Army },
 	{ TEXT("o-battle"), 10.2f, FVector(-900, 3300, 520), -9.f, 0.f, Sky(0.45f, 0.3f), false, false, 0.f, EFind::Line },
 	{ TEXT("p-over-the-wall"), 10.2f, FVector(3600, 1300, 420), -3.f, 0.f, Sky(0.5f, 0.3f), false, false, 0.f, EFind::Ladders },
+	{ TEXT("u-in-the-line"), 10.2f, FVector(-330, 250, 168), -4.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Rank },
 	{ TEXT("q-army-on-the-road"), 9.f, FVector(1100, 420, 260), -6.f, 0.f, Sky(0.3f, 0.3f), false, false, 0.f, EFind::Road },
 	{ TEXT("r-shut-gate"), 16.5f, FVector(1300, 380, 190), 4.f, 0.f, Sky(0.35f, 0.25f), false, false, 0.f, EFind::Gate },
 	// The busiest room in town, of an evening.
@@ -404,7 +405,7 @@ bool AHorizonPhotographer::SetUpShot()
 			Host.men = Side ? 190.f : 230.f;
 			Host.guns = 2;
 			Host.at = static_cast<int16_t>(Town);
-			if (Side == 0 || View.Find == EFind::Line) { War.hosts.push_back(Host); }
+			if (Side == 0 || View.Find == EFind::Line || View.Find == EFind::Rank) { War.hosts.push_back(Host); }
 		}
 		hz::Hold& Hold = War.holds[static_cast<size_t>(Town)];
 		float Turn = 0.f;
@@ -417,7 +418,7 @@ bool AHorizonPhotographer::SetUpShot()
 		};
 		float Minute = 0.f;
 		if (View.Find == EFind::Army) { War.hosts[0].doing = hz::March::Siege; Look(Hosts->GetCamp(Town, 0), (Sim->GetTownOrigin(Town) + FVector(26800, 26800, 0) - Hosts->GetCamp(Town, 0)).Rotation().Yaw); }
-		if (View.Find == EFind::Line || View.Find == EFind::Ladders)
+		if (View.Find == EFind::Line || View.Find == EFind::Rank || View.Find == EFind::Ladders)
 		{
 			hz::Clash Clash;
 			Clash.town = static_cast<int16_t>(Town);
@@ -426,6 +427,7 @@ bool AHorizonPhotographer::SetUpShot()
 			War.clashes.push_back(Clash);
 			Minute = Clash.storm ? 17.f : 14.f;
 			Look(Field, Turn);
+			if (View.Find == EFind::Rank) { War.sworn = War.partSide = 0; War.part = static_cast<int8_t>(hz::WarDeed::Line); Minute = 9.f; }
 		}
 		if (View.Find == EFind::Road)
 		{
