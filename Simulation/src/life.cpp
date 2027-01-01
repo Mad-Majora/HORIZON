@@ -36,8 +36,7 @@ void Town::midnight() {
     else if (harvest_ > 1.2f) { int32_t e = happen(Ev::HarvestGood, None, None, findPlace(PlaceKind::Field, None), harvest_, 2); for (const Person& p : people_) if (p.business >= 0 && B(p.business).kind == BizKind::Farm) learn(P(p.id), e, None, None, 0, 0.8f); }
   }
   if (d.season == Season::Summer && d.dayOfSeason == 0 && harvest_ < 1) harvest_ = 1;
-  const int feast[4] = {41, 41, 69, 62};
-  if (d.dayOfSeason == feast[static_cast<int>(d.season)] - 1) gatherings_.push_back({GatherKind::Festival, meetingPlace(d.season == Season::Winter ? PlaceKind::Temple : PlaceKind::Square), now_ + kDay + hm(15), now_ + kDay + hm(21), None, None, false});
+  if (d.dayOfSeason == festivalDay(d.season) - 1) gatherings_.push_back({GatherKind::Festival, meetingPlace(d.season == Season::Winter ? PlaceKind::Temple : PlaceKind::Square), now_ + kDay + hm(15), now_ + kDay + hm(21), None, None, false});
   if (d.dayOfSeason == 0) pruneEvents();
 }
 
@@ -60,7 +59,7 @@ void Town::dailyPerson(Person& p) {
   p.unhappyDays = p.mood < -30 ? p.unhappyDays + 1 : std::max(0, p.unhappyDays - 1);
   // Birthdays that change a life.
   if (day - p.birthDay == 14 * kDaysPerYear) { p.dream = Dream::MasterCraft; }
-  if (day - p.birthDay == 16 * kDaysPerYear) { chooseGod(p); noteLife(p.id, happen(Ev::LampCarried, p.id, None, p.act.place, static_cast<float>(shownGod(p)), 0)); }  // they carry their own lamp to the temple
+  comeOfAge(p);
   if (day - p.birthDay == 18 * kDaysPerYear) { int32_t e = happen(Ev::CameOfAge, p.id, None, p.act.place, 0, 1); noteLife(p.id, e); chooseDream(p); }
   if (a >= 66 && p.business >= 0 && rng_.chance(0.02f)) leaveJob(p.id, Ev::Quit);
   // Sickness
@@ -106,7 +105,7 @@ void Town::giveBirth(Person& mum) {
   c.act.kind = Act::Sleep; c.act.why = Why::Night; c.act.place = at; L(at).occupants.push_back(c.id);
   scheduleWake(c, now_ + 60);
   ++births_;
-  int32_t e = happen(Ev::Birth, c.id, mother, at, 0, 1); noteLife(mother, e); noteLife(c.id, e);
+  int32_t e = happen(Ev::Birth, c.id, mother, at, 0, 1); noteLife(mother, e); noteLife(c.id, e); welcomeChild(c.id, mother);
   if (father >= 0) { learn(P(father), e, None, None, 0, 1); noteLife(father, e); }
   std::vector<Id> kin = houseOf(mum).members; if (father >= 0) for (Id x : {P(father).mother, P(father).father, mum.mother, mum.father}) if (x >= 0) kin.push_back(x);
   for (Id q : kin) if (q != c.id) { learn(P(q), e, None, None, 0, 0.9f); Rel& r = rel(q, c.id); r.affection = q == mother || q == father ? 82.0f : 55.0f; r.trust = 40; r.familiarity = 80; Rel& s = rel(c.id, q); s.affection = q == mother || q == father ? 85.0f : 50.0f; s.trust = 80; s.familiarity = 80; }
@@ -188,7 +187,9 @@ void Town::holdGatherings() {
     if (now_ == g.start - 30) for (Person& p : people_) if (p.alive && p.inTown && !p.player && p.act.kind != Act::Sleep && (g.kind == GatherKind::Festival || p.id == g.a || p.id == g.b || (g.kind == GatherKind::Meeting && p.faction == g.power))) interrupt(p, 1 + p.id % 15);
     if (!g.held && now_ >= g.start + 15) {
       gatherings_[i].held = true;
-      if (g.kind == GatherKind::Wedding && g.a >= 0 && g.b >= 0 && P(g.a).alive && P(g.b).alive && P(g.a).partner == g.b) { if (P(g.a).player || P(g.b).player) playerWeds(g); else wed(P(g.a), P(g.b)); }
+      if (g.kind == GatherKind::Wedding && g.a >= 0 && g.b >= 0 && P(g.a).alive && P(g.b).alive && P(g.a).partner == g.b) { if (P(g.a).player || P(g.b).player) playerWeds(g); else if (!ringCracks(g)) wed(P(g.a), P(g.b)); }
+      if (g.kind == GatherKind::Naming && P(g.a).alive) { const int32_t e = happen(Ev::Named, g.a, g.b, g.place, 0, 0); noteLife(g.a, e); witness(e, g.place); }
+      if (g.kind != GatherKind::Festival && g.kind != GatherKind::Meeting) headCount(g);
       if (g.kind == GatherKind::Festival) { int32_t e = happen(Ev::Festival, None, None, g.place, 0, 2); witness(e, g.place); }
     }
   }

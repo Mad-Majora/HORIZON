@@ -54,6 +54,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 `Justice` (`horizon/justice.h`, `src/justice.cpp`) is what happens after a crime. Whoever did it leaves clues, a `Case` is opened, and the watch looks for somebody who fits, and is sometimes wrong. Trials are held in the High Hall two days after an arrest. `Region::examine()`, `question()`, `accuse()`, `testify()` and `standTrial()` are the player's side of it. `Case::culprit` is the truth, and the game must not show it.
 
+`Customs` (`horizon/custom.h`, `src/custom.cpp`) is how people do things. Each people keeps the ways of the land it came from: what they say at the door, what happens when a child is born or comes of age, and how they marry. Festivals hold contests. `Region::invitations()`, `attend()`, `compete()`, `perform()`, `dice()` and `swearKin()` are the player's side of it. What a festival or a custom is belongs to the lore workbook, so change `kWays` only to match it.
+
 The same seed always gives the same world, on every compiler and in the browser. Keep it that way: take all randomness from the town's own `Rng`, never draw from it twice inside one call or expression (compilers differ on the order), and add any new state to `serialize()` in `save.cpp`.
 
 ## Build the browser viewer

@@ -87,7 +87,8 @@ enum class Ev : uint8_t { Birth, Death, Wedding, Betrothal, Courting, Breakup, Q
   Settled, Evicted, Jilted, Adopted, PassedOn, LampCarried,
   Crafted, Made, Poisoned, Raised, Founded, Grew,
   Spoke, Levied, BoughtUp, Enlisted, FellInWar, HomeFromWar, WarBegan, Crowned,
-  Tried, Acquitted, Hanged, Outlawed, Righted, Count };
+  Tried, Acquitted, Hanged, Outlawed, Righted,
+  Named, SwornKin, RingCracked, Won, Cheated, Count };
 
 // Something that really happened (or, for Rumour, something someone made up).
 struct Event {

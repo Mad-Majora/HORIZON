@@ -238,6 +238,11 @@ void Town::populate(int population) {
     for (const auto& [g, q] : daily) demand_[static_cast<int>(g)] = std::max(demand_[static_cast<int>(g)] * 0.2f, q);
   }
   seedRelationships();
+  for (Person& p : people_) if (p.female && p.bond == Bond::Married && p.partner >= 0 && !P(p.partner).female) {  // and some of the children are already on their way
+    const int a = ageOn(p, today()); if (a < 19 || a > 43) continue;
+    int small = 0; bool infant = false; for (Id c : p.children) { ++small; if (today() - P(c).birthDay < 400) infant = true; }
+    if (!infant && r.chance((small < 2 ? 0.30f : small < 4 ? 0.15f : 0.04f) / folkInfo(p.folk).pace)) { p.pregnantUntil = today() + 1 + r.below(251); p.unbornFather = p.partner; }
+  }
   if (mayor_ < 0) election();  // a village has no hall, only an elder
 }
 
