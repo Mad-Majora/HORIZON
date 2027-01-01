@@ -366,6 +366,29 @@ std::vector<float> hit(Hit kind, int take)
 		level(w, 0.7f);
 		break;
 	}
+	case Hit::Smash:
+		make(0.9f);
+		puff(w, d, 0, 2400, 0.9f, 1, 0.02f);
+		for (int i = 0; i < 26; ++i) { const float t = d() * d() * 0.45f; ring(w, t, d(1900, 6200), d(0.1f, 0.5f) * (1 - t), d(0.012f, 0.06f), 0.0005f); }
+		level(w, 0.8f);
+		break;
+	case Hit::Catch:
+	{
+		make(1.1f);
+		Sieve s;
+		for (size_t i = 0; i < w.size(); ++i) { const float t = secs(i); s.run(d.hiss(), 180 + 700 * std::exp(-t * 4), 0.8f); w[i] = s.band * pluck(t, 0.12f, 0.22f); }
+		soften(w, 1800);
+		level(w, 0.8f);
+		break;
+	}
+	case Hit::Hiss:
+	{
+		make(1.8f);
+		Sieve s;
+		for (size_t i = 0; i < w.size(); ++i) { const float t = secs(i); s.run(d.hiss(), 3800, 1.1f); w[i] = s.band * pluck(t, 0.05f, 0.42f); }
+		level(w, 0.5f);
+		break;
+	}
 	default:
 	{
 		make(6);

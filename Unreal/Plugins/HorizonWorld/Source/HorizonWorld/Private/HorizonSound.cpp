@@ -9,6 +9,8 @@
 #include "GameFramework/PlayerController.h"
 #include "HorizonCountry.h"
 #include "HorizonKept.h"
+#include "HorizonReact.h"
+#include "HorizonReactor.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonWork.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -109,6 +111,7 @@ void AHorizonSound::Start()
 void AHorizonSound::Play(Hit Which, const FVector& At, float Volume, float Reach, float Pitch)
 {
 	++Heard[static_cast<int32>(Which)];
+	if (!bReady) { return; }
 	const double Time = GetWorld()->GetTimeSeconds();
 	int32 Free = INDEX_NONE;
 	for (int32 I = 0; I < Busy.Num() && Free == INDEX_NONE; ++I) { if (Busy[I].Until <= Time) { Free = I; } }
@@ -163,6 +166,7 @@ void AHorizonSound::LookAround(const FVector& Eye, const FVector& Feet, float Sp
 			if (FVector::DistSquared(P.Location, Eye) < FMath::Square(2200.0) && Town->people()[static_cast<size_t>(P.Id)].act.kind != hz::Act::Sleep) { ++Near; }
 		}
 	}
+	if (React.IsValid()) { Burns = FMath::Min(1.f, Burns + 0.5f * React->GetBlaze(Eye, 1200.f)); }
 	Set(Bed::Fire, bInside && Sim->GetTorchlight() > 0 ? 0.1f : Burns);
 	Set(Bed::Voices, Near < 5 ? 0.f : 0.45f * FMath::Min(1.f, (Near - 4) / 40.f));
 	const bool bNight = HourNow > 20.5f || HourNow < 4.5f;
@@ -190,6 +194,8 @@ void AHorizonSound::Tick(float DeltaTime)
 	const bool bInside = Sim->IsInside();
 	if (!Kept.IsValid()) { if (const TActorIterator<AHorizonKept> Found(GetWorld()); Found) { Kept = *Found; } }
 	if (!Work.IsValid()) { if (const TActorIterator<AHorizonWork> Found(GetWorld()); Found) { Work = *Found; } }
+
+	if (!React.IsValid()) { if (const TActorIterator<AHorizonReact> Found(GetWorld()); Found) { React = *Found; } }
 
 	UntilLook -= DeltaTime;
 	if (UntilLook <= 0.f) { UntilLook = 0.3f; LookAround(Eye, Feet, Speed); }

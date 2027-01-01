@@ -303,12 +303,44 @@ void AHorizonTownPreview::AddBox(UInstancedStaticMeshComponent* To, double X, do
 	To->AddInstance(FTransform(FRotator::ZeroRotator, FVector((X + W / 2) * 100, (Y + D / 2) * 100, (Z + H / 2) * 100), FVector(W, D, H)));
 }
 
-void AHorizonTownPreview::AddProp(UStaticMesh* Mesh, const FVector& Metres, const FVector& Size, const FLinearColor& Color, float Kilograms, bool bOutside)
+void AHorizonTownPreview::GetFires(TArray<FVector>& Out) const
 {
-	if (Stocking < 0) { return; }
+	for (const FFlame& Each : Flames) { if (!Each.bLantern) { Out.Add(Each.Where); } }
+}
+
+void AHorizonTownPreview::AddWare(hz::react::Ware Ware, const FVector& Metres, bool bOutside)
+{
+	if (WareShapes.IsEmpty())
+	{
+		WareShapes.SetNum(static_cast<int32>(hz::react::Ware::Count));
+		WareSkin = Mix(this, LeafPaint ? LeafPaint : Paint, FLinearColor::White, EFinish::Smooth);
+	}
+	TObjectPtr<UStaticMesh>& Shape = WareShapes[static_cast<int32>(Ware)];
+	if (!Shape) { Shape = HorizonShapes::Sculpted(this, hz::react::wareShape(Ware)); }
+	const hz::react::WareInfo& Info = hz::react::ware(Ware);
+	AActor* Prop = AddProp(Cylinder, Metres, FVector(Info.radius * 2, Info.radius * 2, Info.height), FLinearColor::White, Info.kilograms, bOutside, Ware);
+	if (!Prop) { return; }
+	// The plain cylinder only bumps into things. What is seen hangs on it.
+	UStaticMeshComponent* Body = CastChecked<AStaticMeshActor>(Prop)->GetStaticMeshComponent();
+	Body->SetVisibility(false);
+	UStaticMeshComponent* Seen = NewObject<UStaticMeshComponent>(Prop, TEXT("Seen"));
+	Seen->SetupAttachment(Body);
+	Seen->SetUsingAbsoluteScale(true);
+	Seen->SetRelativeLocation(FVector(0, 0, -50));
+	Seen->SetStaticMesh(Shape);
+	Seen->SetMaterial(0, WareSkin);
+	Seen->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Seen->SetCullDistance(3000.f);
+	Seen->RegisterComponent();
+}
+
+AActor* AHorizonTownPreview::AddProp(UStaticMesh* Mesh, const FVector& Metres, const FVector& Size, const FLinearColor& Color, float Kilograms, bool bOutside, hz::react::Ware Ware)
+{
+	if (Stocking < 0) { return nullptr; }
 	const FTransform Where(FRotator::ZeroRotator, GetActorLocation() + (Metres + FVector(0, 0, Size.Z / 2 + 0.01)) * 100.0, Size);
 	AStaticMeshActor* Prop = GetWorld()->SpawnActorDeferred<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Where, this);
-	if (!Prop) { return; }
+	if (!Prop) { return nullptr; }
+	Prop->Tags.Add(FName(TEXT("Ware"), static_cast<int32>(Ware) + 1));
 	UStaticMeshComponent* Body = Prop->GetStaticMeshComponent();
 	Body->SetMobility(EComponentMobility::Movable);
 	Body->SetStaticMesh(Mesh);
@@ -322,6 +354,7 @@ void AHorizonTownPreview::AddProp(UStaticMesh* Mesh, const FVector& Metres, cons
 	Prop->FinishSpawning(Where);
 	Props.Add(Prop);
 	Loose.Add(Stocking, Prop);
+	return Prop;
 }
 
 void AHorizonTownPreview::BuildGround()
@@ -552,7 +585,7 @@ void AHorizonTownPreview::BuildTown()
 			const double Z = Pl.rooms[static_cast<size_t>(F.room)].floor * Storey;
 			switch (F.kind)
 			{
-			case hz::FurnKind::Barrel: AddProp(Cylinder, FVector(F.x + F.w / 2, F.y + F.h / 2, Z), FVector(F.w * 0.9, F.h * 0.9, 0.8), Wood, 25.f, false); break;
+			case hz::FurnKind::Barrel: AddProp(Cylinder, FVector(F.x + F.w / 2, F.y + F.h / 2, Z), FVector(F.w * 0.9, F.h * 0.9, 0.8), Wood, 25.f, false, hz::react::Ware::Barrel); break;
 			case hz::FurnKind::Hearth:
 			case hz::FurnKind::Oven:
 				AddBox(Hearths, F.x, F.y, Z, F.w, F.h, 0.5);
@@ -564,6 +597,22 @@ void AHorizonTownPreview::BuildTown()
 			case hz::FurnKind::Pew: AddBox(Furniture, F.x, F.y, Z, F.w, F.h, 0.45); break;
 			default: AddBox(Furniture, F.x, F.y, Z, F.w, F.h, 0.8); break;
 			}
+			// What stands on it.
+			using hz::react::Ware;
+			const uint32 Luck = HashCombine(GetTypeHash(Pl.id * 31 + static_cast<int32>(&F - Pl.furniture.data())), 77u);
+			const double Fx = F.x + F.w / 2, Fy = F.y + F.h / 2, Ax = F.w > F.h ? F.w * 0.3 : 0.0, Ay = F.w > F.h ? 0.0 : F.h * 0.3;
+			if (F.kind == hz::FurnKind::Table || F.kind == hz::FurnKind::Desk)
+			{
+				if (Luck % 3 == 0) { AddWare(Ware::Lamp, FVector(Fx, Fy, Z + 0.8), false); }
+				if (Pl.kind == hz::PlaceKind::Tavern ? Luck % 2 == 0 : Luck % 7 == 1) { AddWare(Ware::Bottle, FVector(Fx + Ax, Fy + Ay, Z + 0.8), false); }
+				else if (Luck % 4 == 1) { AddWare(Ware::Jug, FVector(Fx - Ax, Fy - Ay, Z + 0.8), false); }
+			}
+			else if (F.kind == hz::FurnKind::Counter && (Pl.kind == hz::PlaceKind::Store || Pl.kind == hz::PlaceKind::Tavern || Pl.kind == hz::PlaceKind::Apothecary))
+			{
+				AddWare(Pl.kind == hz::PlaceKind::Tavern ? Ware::Jug : Ware::OilJar, FVector(Fx + Ax, Fy + Ay, Z + 0.8), false);
+				AddWare(Ware::Lamp, FVector(Fx - Ax, Fy - Ay, Z + 0.8), false);
+			}
+			else if (F.kind == hz::FurnKind::Workbench) { AddWare(Ware::Torch, FVector(Fx, Fy, Z + 0.8), false); }
 		}
 		for (const hz::Stair& S : Pl.stairs)
 		{
@@ -582,6 +631,13 @@ void AHorizonTownPreview::BuildTown()
 			{
 				AddProp(Cube, At + Out * 0.6 - Along * 1.3 + FVector(0, 0, Street), FVector(0.55), Wood, 12.f, true);
 				AddProp(Cube, At + Out * 0.6 - Along * 1.3 + FVector(0, 0, Street + 0.57), FVector(0.4), Wood, 6.f, true);
+				// Every shop keeps a pail of water by the door, in case of fire, and a torch or two for the dark.
+				AddWare(hz::react::Ware::Pail, At + Out * 0.45 + Along * 1.25 + FVector(0, 0, Street), true);
+				if (Pl.business % 2 == 0) { AddWare(hz::react::Ware::Torch, At + Out * 0.35 + Along * 1.6 + FVector(0, 0, Street), true); }
+				if (Pl.kind == hz::PlaceKind::Farm || Pl.kind == hz::PlaceKind::Pasture || Pl.kind == hz::PlaceKind::Mill)
+				{
+					for (int32 Bale = 0; Bale < 3; ++Bale) { AddProp(Cube, At + Out * 0.8 + Along * (2.4 + 0.95 * (Bale % 2)) + FVector(0, 0, Street + 0.51 * (Bale / 2)), FVector(0.9, 0.6, 0.5), FLinearColor(0.42f, 0.3f, 0.08f), 9.f, true, hz::react::Ware::Bale); }
+				}
 				// A pole out from the wall with the shop's banner on it.
 				const double Tall = Pl.floors > 1 ? 1.5 : 0.85, High = Pl.floors > 1 ? 4.7 : 2.85;
 				const FVector Root = At - Along * 1.3 + FVector(0, 0, High);

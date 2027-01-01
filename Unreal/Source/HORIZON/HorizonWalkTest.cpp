@@ -22,6 +22,7 @@
 #include "HorizonWalker.h"
 #include "HorizonCountryside.h"
 #include "HorizonKept.h"
+#include "HorizonReactor.h"
 #include "HorizonSound.h"
 #include "HorizonWork.h"
 #include "horizon/region.h"
@@ -357,6 +358,53 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				TestTrue(FString::Printf(TEXT("The player's feet are heard (%d on stone, %d on wood, %d on grass)"), Ears->GetHeard(Hit::StepStone), Ears->GetHeard(Hit::StepWood), Ears->GetHeard(Hit::Step)), Ears->GetHeard(Hit::StepWood) > 0 && Ears->GetHeard(Hit::Step) > 1);
 				Sim->StopForcingWeather();
 			}
+
+			// Set light to a crate with a broken lamp, put it out with a pail, and then let a fire take the house.
+			TActorIterator<AHorizonReact> React(World);
+			FHorizonWeather Calm;
+			Calm.Wind = 0.1f;
+			Sim->ForceWeather(Calm);
+			Me->TeleportTo(Feet + FVector(0, 0, Half + 5.f), Facing, false, true);
+			Wait(1.f);
+			if (TestTrue(TEXT("Something minds what burns and spills"), static_cast<bool>(React) && React->GetWatchedCount() > 0))
+			{
+				using hz::react::Ware;
+				AActor* Crate = React->Find(Ware::Crate);
+				AActor* Lamp = React->Find(Ware::Lamp);
+				AActor* Pail = React->Find(Ware::Pail);
+				AActor* Jug = React->Find(Ware::Jug);
+				AddInfo(FString::Printf(TEXT("%d loose things are watched: crate %d, lamp %d, pail %d, jug %d"), React->GetWatchedCount(), Crate != nullptr, Lamp != nullptr, Pail != nullptr, Jug != nullptr));
+				if (TestTrue(TEXT("There is a crate, a lamp and a pail near the tavern"), Crate && Lamp && Pail))
+				{
+					// In the open street, away from any wall.
+					const FVector Street = Feet - Ahead * 150.0;
+					auto Move = [&](AActor* Thing, const FVector& To) { Thing->SetActorLocation(To, false, nullptr, ETeleportType::TeleportPhysics); };
+					Move(Crate, Street + FVector(0, 0, 40));
+					Wait(0.6f);
+					Move(Lamp, Street + FVector(30, 30, 260));
+					CastChecked<AStaticMeshActor>(Lamp)->GetStaticMeshComponent()->SetPhysicsLinearVelocity(FVector(0, 0, -600));
+					Wait(1.f);
+					TestEqual(TEXT("The lamp breaks and its oil is spilt"), React->GetPoolCount(), 1);
+					TestTrue(TEXT("The glass is heard"), static_cast<bool>(Ears) && Ears->GetHeard(hz::noise::Hit::Smash) > 0);
+					Wait(12.f);
+					TestTrue(TEXT("The crate catches fire"), React->IsBurning(Crate));
+					React->Hold(Pail);
+					TestTrue(TEXT("The pail is full"), React->GetHint().Contains(TEXT("pail of water")));
+					TestTrue(TEXT("The pail pours"), React->Pour(Street + FVector(0, 0, 120) - Ahead * 200.0, (Ahead * 200.0 + FVector(0, 0, -100)).GetSafeNormal()));
+					Wait(0.5f);
+					TestFalse(TEXT("The water puts the crate out"), React->IsBurning(Crate));
+					React->Hold(nullptr);
+
+					const hz::Town* Burns = Sim->GetTown();
+					auto Alight = [&] { int32 Count = 0; for (const hz::Place& Pl : Burns->places()) { Count += Pl.fire > 0.f ? 1 : 0; } return Count; };
+					const int32 Before = Alight();
+					const FVector Bar = Feet + Ahead * 450.0 + FVector(0, 0, 60);
+					React->Spill(Bar, hz::react::Fill::Oil, 6.f, true);
+					for (int32 I = 0; I < 30 && Alight() == Before; ++I) { Wait(1.f); if (I % 8 == 7) { React->Spill(Bar, hz::react::Fill::Oil, 4.f, true); } }
+					TestTrue(TEXT("A fire on the floor takes the house"), Alight() > Before);
+				}
+			}
+			Sim->StopForcingWeather();
 		}
 
 		TActorIterator<AHorizonSky> Sky(World);

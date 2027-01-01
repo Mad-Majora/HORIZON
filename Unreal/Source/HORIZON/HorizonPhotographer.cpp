@@ -16,6 +16,7 @@
 #include "HorizonSpell.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonKept.h"
+#include "HorizonReactor.h"
 #include "HorizonWork.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -32,7 +33,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; float Mana = 0.f; int32 Spell = -1; float Moment = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -71,6 +72,8 @@ const FView Views[] = {
 	{ TEXT("j-animals"), 9.5f, FVector(-520, -60, 150), -6.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Pets },
 	{ TEXT("k-gryphon"), 7.9f, FVector(-250, 150, 5200), -13.f, 0.f, Sky(0.3f, 0.2f), false, true, -28.f, EFind::Flight },
 	{ TEXT("l-serpent"), 8.2f, FVector(1100, 0, 230), 0.f, 0.f, Sky(0.35f, 0.15f), false, false, 0.f, EFind::Serpent },
+	// A broken lamp, a burning crate and a spilt jug.
+	{ TEXT("m-spilt-oil"), 20.6f, FVector(-560, -40, 165), -14.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Blaze },
 	// The next festival in the square, with dusk coming on.
 	{ TEXT("g-festival"), 18.7f, FVector(1250, 0, 430), -11.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Feast },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
@@ -374,6 +377,15 @@ bool AHorizonPhotographer::SetUpShot()
 		Torch->RegisterComponent();
 	}
 	Player->SetViewTarget(Camera);
+	if (View.Find == EFind::Blaze)
+	{
+		const FRotationMatrix Turned(FRotator(0, Aim.Yaw, 0));
+		for (TActorIterator<AHorizonReact> React(GetWorld()); React; ++React)
+		{
+			React->Spill(Where + Turned.TransformVector(FVector(360, -50, -100)), hz::react::Fill::Oil, 3.f, true);
+			React->Spill(Where + Turned.TransformVector(FVector(300, 130, -100)), hz::react::Fill::Water, 4.f);
+		}
+	}
 	for (TActorIterator<AHorizonKept> Kept(GetWorld()); Kept; ++Kept)
 	{
 		Kept->ClearStage();

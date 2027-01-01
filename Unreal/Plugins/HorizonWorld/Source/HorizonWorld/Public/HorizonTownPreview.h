@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "HorizonReact.h"
 #include "GameFramework/Actor.h"
 #include "HorizonTownPreview.generated.h"
 
@@ -39,6 +40,9 @@ public:
 
 	/** Loose objects the player can pick up. */
 	int32 GetPropCount() const { return Props.Num(); }
+	const TArray<TObjectPtr<AActor>>& GetProps() const { return Props; }
+	/** Every hearth and open fire. */
+	void GetFires(TArray<FVector>& Out) const;
 	/** How many buildings have their painted roofs on. */
 	int32 GetDressedCount() const { return RoofCrowns.Num(); }
 	int32 GetLitCount() const;
@@ -63,6 +67,8 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMesh> Sphere;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Paint;
 	UPROPERTY() TMap<FName, TObjectPtr<UInstancedStaticMeshComponent>> Parts;
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> WareShapes;
+	UPROPERTY() TObjectPtr<UMaterialInterface> WareSkin;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lights;
 	UPROPERTY() TArray<TObjectPtr<AActor>> Props;
 	UPROPERTY() TArray<TObjectPtr<UHorizonCloth>> Cloths;
@@ -112,6 +118,8 @@ private:
 	UInstancedStaticMeshComponent* Part(FName Name, UStaticMesh* Mesh, const FLinearColor& Color, bool bSolid = true, EFinish Finish = EFinish::Open);
 	/** Metres in, with X, Y the corner and Z the base. */
 	static void AddBox(UInstancedStaticMeshComponent* To, double X, double Y, double Z, double W, double D, double H);
-	void AddProp(UStaticMesh* Mesh, const FVector& Metres, const FVector& Size, const FLinearColor& Color, float Kilograms, bool bOutside);
+	AActor* AddProp(UStaticMesh* Mesh, const FVector& Metres, const FVector& Size, const FLinearColor& Color, float Kilograms, bool bOutside, hz::react::Ware Ware = hz::react::Ware::Crate);
+	/** Something to carry and use, standing on its foot. */
+	void AddWare(hz::react::Ware Ware, const FVector& Metres, bool bOutside);
 	UMaterialInstanceDynamic* Mix(UObject* Owner, UMaterialInterface* Base, const FLinearColor& Color, EFinish Finish);
 };

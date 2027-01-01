@@ -14,6 +14,7 @@
 #include "EngineUtils.h"
 #include "HAL/FileManager.h"
 #include "HorizonKept.h"
+#include "HorizonReactor.h"
 #include "HorizonSound.h"
 #include "HorizonWork.h"
 #include "Misc/FileHelper.h"
@@ -237,7 +238,12 @@ void AHorizonWalker::Wade()
 
 void AHorizonWalker::Use()
 {
-	if (IsHolding()) { Hands->ReleaseComponent(); return; }
+	if (IsHolding())
+	{
+		if (React.IsValid() && React->Fill(GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight()))) { Say(TEXT("You fill the pail.")); return; }
+		Hands->ReleaseComponent();
+		return;
+	}
 	if (Work.IsValid() && (Work->IsBusy() || (Facing < 0 && Page < 0)) && Work->Press()) { return; }
 
 	const FVector From = Eyes->GetComponentLocation(), Ahead = GetViewRotation().Vector();
@@ -275,8 +281,9 @@ void AHorizonWalker::Throw()
 {
 	UPrimitiveComponent* Held = Hands->GetGrabbedComponent();
 	if (!Held) { return; }
+	if (React.IsValid() && React->Pour(Eyes->GetComponentLocation(), GetViewRotation().Vector())) { return; }
 	Hands->ReleaseComponent();
-	Held->AddImpulse(GetViewRotation().Vector() * 20000.f);  // heavier things fly less far
+	Held->AddImpulse(GetViewRotation().Vector() * FMath::Min(20000.f, 1200.f * Held->GetMass()));  // heavier things fly less far
 }
 
 void AHorizonWalker::Say(const FString& Text)
@@ -420,6 +427,13 @@ void AHorizonWalker::Tick(float DeltaTime)
 	if (IsHolding())
 	{
 		Hands->SetTargetLocationAndRotation(Eyes->GetComponentLocation() + GetViewRotation().Vector() * HoldAt, FRotator(0, GetViewRotation().Yaw, 0));
+	}
+	if (!React.IsValid()) { if (const TActorIterator<AHorizonReact> Found(GetWorld()); Found) { React = *Found; } }
+	if (React.IsValid())
+	{
+		const UPrimitiveComponent* Held = Hands->GetGrabbedComponent();
+		React->Hold(Held ? Held->GetOwner() : nullptr);
+		Holding = React->GetHint();
 	}
 	HeardFor -= DeltaTime;
 	if (HeardFor <= 0.f) { Heard.Reset(); }
