@@ -294,12 +294,13 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 
 	keep(all, {"Ask about the world", "", {{"This town", ask(Topic::Town, None)}, {"Who runs things here?", ask(Topic::Power, None)}, {"Anything dangerous out there?", ask(Topic::Wilds, None)}, {"Any old places near here?", ask(Topic::Depths, None)},
 		{"Do you believe in magic?", ask(Topic::Magic, None)}, {"What should I go and see?", ask(Topic::Sights, None)}, {"Tell me an old story", ask(Topic::Past, 0)}, {"Tell me another old story", ask(Topic::Past, 1)}}});
-	keep(all, {"Ask what they think", "", {{"Will there be a war?", ask(Topic::Crown, None)}, {"Who do you pray to?", ask(Topic::Faith, None)}, {"Tell me about your people", ask(Topic::Peoples, None)}, {"Is there much crime here?", ask(Topic::Law, None)}, {"What do you like?", ask(Topic::Tastes, None)}}});
+	keep(all, {"Ask what they think", "", {{"Will there be a war?", ask(Topic::Crown, None)}, {"Who do you pray to?", ask(Topic::Faith, None)}, {"Tell me about your people", ask(Topic::Peoples, None)}, {"Is there much crime here?", ask(Topic::Law, None)}, {"How do you do things here?", ask(Topic::Customs, None)}, {"What do you like?", ask(Topic::Tastes, None)}}});
 
 	Sheet kind{"Be kind", "", {}};
 	kind.list = {{"Pay a compliment", deed(Deed::Compliment)}, {"Tell a joke", deed(Deed::Joke)}, {"Give 10 coins", deed(Deed::Gift, None, 10)}, {"Give 50 coins", deed(Deed::Gift, None, 50)}, {"Help with their work", deed(Deed::HelpWork)}, {"Ask for a job", deed(Deed::AskWork)}};
 	if (adult) { kind.list.push_back({"Flirt", deed(Deed::Flirt)}); }
 	kind.list.push_back({"Apologise", deed(Deed::Apologise)});
+	if (adult) { kind.list.push_back({"Ask them to be sworn kin", [r, who] { return r->swearKin(who); }}); }
 	keep(all, std::move(kind));
 
 	Sheet cruel{"Be cruel", "People who see it will remember.", {}};
@@ -478,6 +479,27 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot)
 		}
 	}
 	keep(all, std::move(crimes));
+	Sheet feast{"What's on", "Festivals, other people's great days, and an evening in the tavern.", {}};
+	if (region.festivalNow(here) && !outside)
+	{
+		for (int k = 0; k < kContests && feast.list.size() < 6; ++k)
+		{
+			const Contest c = static_cast<Contest>(k);
+			if (region.contestRefusal(c).empty()) { feast.list.push_back({std::string("Enter ") + contestName(c), [r, c] { return r->compete(c); }}); }
+		}
+	}
+	for (const Invite& v : region.invitations())
+	{
+		if (feast.list.size() >= 6 || v.start - region.now() > 300) { break; }
+		if (v.kind == GatherKind::Festival || v.a < 0) { continue; }
+		const int at = v.index;
+		const std::string who = town.fullName(v.a);
+		feast.list.push_back({(v.kind == GatherKind::Wedding ? "Go to the wedding of " : v.kind == GatherKind::Funeral ? "Go to the funeral of " : "Visit the new child, ") + who, [r, at] { return r->attend(at); }});
+	}
+	if (region.showRefusal(Contest::Story).empty()) { feast.list.push_back({"Tell a story in the tavern", [r] { return r->perform(Contest::Story); }}); }
+	if (region.showRefusal(Contest::Music).empty()) { feast.list.push_back({"Play and sing in the tavern", [r] { return r->perform(Contest::Music); }}); }
+	if (!outside) { feast.list.push_back({"Play dice for 5 coins", [r] { return r->dice(5, false); }}); }
+	keep(all, std::move(feast));
 	const Magic& magic = region.magic();
 	Sheet arts{"Magic", "", {}};
 	auto cast = [r](School g, int target) { return [r, g, target] { return r->cast(g, target); }; };
