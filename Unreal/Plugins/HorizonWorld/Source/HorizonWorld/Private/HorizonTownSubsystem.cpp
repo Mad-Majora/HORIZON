@@ -709,8 +709,15 @@ bool UHorizonTownSubsystem::GetPost(const FVector& Feet, FHorizonPost& Out) cons
 FString UHorizonTownSubsystem::WorkByHand(int32 Minutes, float Care)
 {
 	hz::Town* Town = Local();
-	if (!Town) { return FString(); }
+	if (!Town || Town->player() < 0) { return FString(); }
 	++Changes;
+	// They may be standing in the yard, or between two rows, which the simulation calls somewhere else.
+	const hz::Id Shop = Town->people()[static_cast<size_t>(Town->player())].business;
+	if (Shop >= 0)
+	{
+		const hz::Business& At = Town->businesses()[static_cast<size_t>(Shop)];
+		Town->placePlayer(At.workplace >= 0 ? At.workplace : At.place);
+	}
 	const FString Said = ToF(Town->workByHand(Minutes, Care).text);
 	Region->sync();
 	Survey();
