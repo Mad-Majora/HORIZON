@@ -155,7 +155,8 @@ void UHorizonClimb::Update(float DeltaTime, const FVector& Want, bool bReaching,
 	{
 		if (Move->IsMovingOnGround()) { Grip = FMath::Min(1.f, Grip + DeltaTime * 0.35f); }
 		Tired = FMath::Max(0.f, Tired - DeltaTime);
-		if (!bReaching || Flat.IsZero() || !Move->IsFalling()) { return; }
+		// In the air, or walking up to a wall with the key held down.
+		if (!bReaching || Flat.IsZero() || (!Move->IsFalling() && !Move->IsMovingOnGround())) { return; }
 		if (Reach(Flat)) { return; }
 		FHitResult Hit;
 		if (!bMayHold || Tired > 0.f || Grip < 0.1f || !FindHold(At + FVector(0, 0, 30), Flat, 75.f, Hit) || FVector::DotProduct(Flat, Hit.ImpactNormal.GetSafeNormal2D()) > -0.5) { return; }
