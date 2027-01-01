@@ -17,8 +17,10 @@
 #include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonSky.h"
+#include "HorizonSpell.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.h"
+#include "horizon/region.h"
 
 // Walks the player's own character through the tavern door, then lifts, throws, talks and climbs.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHorizonWalkTest, "Horizon.Player.Walks",
@@ -167,6 +169,29 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				for (const FHorizonSheet& Sheet : Me->GetPages()) { AddInfo(FString::Printf(TEXT("%s: %s [%s]"), *Sheet.Title, *Sheet.Note, *FString::Join(Sheet.Labels, TEXT(", ")))); }
 			}
 
+			// Give the player a gift for magic, and watch what it looks like.
+			while (Me->GetPage() >= 0) { Me->TurnPage(); }
+			TActorIterator<AHorizonSpell> Magic(World);
+			if (TestTrue(TEXT("Something draws magic"), static_cast<bool>(Magic)) && Me->GetFacing() < 0)
+			{
+				const_cast<hz::Magic&>(Sim->GetRegion()->magic()).known[static_cast<int>(hz::School::Glamour)] = 80.f;
+				const int32 Before = Sim->GetSpell().Serial;
+				bool bCast = false;
+				Me->TurnPage();
+				for (int32 Turn = 0; Turn < 20 && !bCast && Me->GetPage() >= 0; ++Turn)
+				{
+					const int32 Which = Me->GetPages()[Me->GetPage()].Labels.Find(TEXT("Put on a glamour"));
+					if (Which != INDEX_NONE) { Me->Choose(Which); bCast = true; AddInfo(TEXT("Magic: ") + Me->GetHeard()); }
+					else { Me->TurnPage(); }
+				}
+				TestTrue(TEXT("The player can cast"), bCast && Sim->GetSpell().Serial == Before + 1);
+				TestEqual(TEXT("The list is put away to watch it"), Me->GetPage(), -1);
+				Wait(1.2f);
+				TestTrue(FString::Printf(TEXT("Threads of Mana gather (%d corners)"), Magic->GetThreadCount()), Magic->GetThreadCount() > 500);
+				Wait(5.f);
+				TestEqual(TEXT("And are gone afterwards"), Magic->GetThreadCount(), 0);
+			}
+
 			// Save, live a little, and come back.
 			const FVector Kept = Me->GetActorLocation();
 			const double Then = Sim->GetMinutes();
@@ -185,12 +210,18 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 		TActorIterator<AHorizonSky> Sky(World);
 		if (TestTrue(TEXT("There is a sky"), static_cast<bool>(Sky)) && TestNotNull(TEXT("There is a sun"), Sky->GetSun()))
 		{
+			TestTrue(TEXT("There are stars"), Sky->HasStars());
 			TestEqual(TEXT("Both moons and the ring are in the sky"), Sky->GetMoonCount(), 3);
 			TestTrue(TEXT("The sun is high at noon"), AHorizonSky::SunDirection(12.f).Z > 0.7);
 			TestTrue(TEXT("The sun is down at midnight"), AHorizonSky::SunDirection(0.f).Z < -0.7);
 			Sky->Tick(0.f);  // the conversation took a minute or two
 			const FVector Light = Sky->GetSun()->GetActorForwardVector(), Wanted = -AHorizonSky::SunDirection(Sim->GetHour());
 			TestTrue(TEXT("Sunlight follows the town clock"), (Light | Wanted) > 0.999);
+			Sim->ForceMana(-0.9f);
+			Sky->Tick(0.f);
+			const double Crooked = Sky->GetSun()->GetActorForwardVector() | Light;
+			TestTrue(FString::Printf(TEXT("Shadows fall slightly wrong when the Mana is Dark (%.3f)"), Crooked), Crooked < 0.99 && Crooked > 0.85);
+			Sim->ForceMana({});
 		}
 	}
 

@@ -123,6 +123,8 @@ int32 UHorizonTownSubsystem::GetLandmark(const FVector& At) const
 }
 
 float UHorizonTownSubsystem::GetDistanceToTown(const FVector& At) const { return Country ? Country->toSettlement(static_cast<float>(At.X / 100.0), static_cast<float>(At.Y / 100.0)) * 100.f : 0.f; }
+float UHorizonTownSubsystem::GetMana() const { return ForcedMana ? *ForcedMana : Region ? Region->magic().mana / 100.f : 0.f; }
+
 float UHorizonTownSubsystem::GetAutumn() const
 {
 	if (ForcedAutumn >= 0.f) { return ForcedAutumn; }
@@ -688,12 +690,24 @@ FString UHorizonTownSubsystem::DoThis(int32 Sheet, int32 Which)
 	if (!Region || !Offered || Sheet < 0 || Which < 0 || Sheet >= static_cast<int32>(Offered->Sheets.size())) { return FString(); }
 	const std::vector<hz::Doing>& List = Offered->Sheets[static_cast<size_t>(Sheet)].list;
 	if (Which >= static_cast<int32>(List.size())) { return FString(); }
-	const std::function<hz::DeedResult()> Act = List[static_cast<size_t>(Which)].act;
+	const hz::Doing Deed = List[static_cast<size_t>(Which)];
 	Offered->Sheets.clear();  // what is possible may be different afterwards
 	++Changes;
 	auto Whereabouts = [this] { const hz::Town& T = Region->town(Region->playerTown()); return Region->playerOutside() || IsInside() ? -1 : T.people()[static_cast<size_t>(T.player())].act.place; };
 	const int32 Town = Region->playerTown(), Place = Whereabouts();
-	const FString Told = ToF(Act().text);
+	// Whoever it is cast on may be elsewhere by the time it is over.
+	TOptional<FVector> On;
+	if (Deed.school >= 0 && Deed.on >= 0)
+	{
+		TArray<int32> Ids;
+		TArray<FVector> Spots;
+		GetResidentLocations(Ids, Spots);
+		if (const int32 Found = Ids.Find(Deed.on); Found != INDEX_NONE) { On = Spots[Found]; }
+	}
+	const float Strain = Region->magic().strain;
+	const hz::DeedResult Done = Deed.act();
+	const FString Told = ToF(Done.text);
+	if (Deed.school >= 0 && (Done.ok || Region->magic().strain > Strain)) { Spell = { Spell.Serial + 1, Deed.school, Deed.other, Done.ok, On }; }
 	Region->sync();
 	Survey();
 	Attend();

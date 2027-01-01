@@ -79,8 +79,24 @@ void AHorizonSky::BeginPlay()
 		}
 	}
 
+	if (UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_Moon.M_Moon"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		Stars = NewObject<UStaticMeshComponent>(this);
+		Stars->SetupAttachment(RootComponent);
+		Stars->SetStaticMesh(HorizonShapes::Stars(this));
+		Stars->SetCollisionProfileName(TEXT("NoCollision"));
+		Stars->SetCastShadow(false);
+		Stars->SetAffectDistanceFieldLighting(false);
+		Stars->RegisterComponent();
+		StarPaint = UMaterialInstanceDynamic::Create(Glow, this);
+		StarPaint->SetScalarParameterValue(TEXT("Flat"), 1.f);
+		Stars->SetMaterial(0, StarPaint);
+		Stars->SetWorldScale3D(FVector(MoonAway / 1000.0 * 1.3));
+	}
+
 	// Distance turns things blue sooner than it really would, so that hills stand in layers behind each other.
-	World->SpawnActor<ASkyAtmosphere>()->FindComponentByClass<USkyAtmosphereComponent>()->SetAerialPespectiveViewDistanceScale(2.6f);
+	Air = World->SpawnActor<ASkyAtmosphere>()->FindComponentByClass<USkyAtmosphereComponent>();
+	Air->SetAerialPespectiveViewDistanceScale(2.6f);
 	World->SpawnActor<AVolumetricCloud>();
 	ASkyLight* Ambient = World->SpawnActor<ASkyLight>();
 	Ambient->GetLightComponent()->SetMobility(EComponentMobility::Movable);
@@ -91,7 +107,7 @@ void AHorizonSky::BeginPlay()
 	Haze->GetComponent()->SetVolumetricFog(true);  // shafts of light through windows and between trees
 
 	// The eye adapts, but not all the way: noon should feel bright and midnight dark.
-	APostProcessVolume* Eye = World->SpawnActor<APostProcessVolume>();
+	Eye = World->SpawnActor<APostProcessVolume>();
 	Eye->bUnbound = true;
 	FPostProcessSettings& Look = Eye->Settings;
 	Look.bOverride_AutoExposureBias = true;
@@ -130,12 +146,27 @@ void AHorizonSky::Tick(float DeltaTime)
 	Shelter = bSteady ? FMath::FInterpTo(Shelter, Deep, DeltaTime, 2.5f) : Deep;
 	if (SkyFill) { SkyFill->GetLightComponent()->SetIntensity(SkyGlow * FMath::Lerp(1.f, 0.015f, Shelter)); }
 
-	const FVector ToSun = SunDirection(Hour);
+	// The world shows which way the Mana leans. Towards the Light, dawns grow longer and colours stronger.
+	const float Lean = Sim->GetMana();
+	Mana = bSteady ? FMath::FInterpTo(Mana, Lean, DeltaTime, 0.1f) : Lean;
+	const float Bright = FMath::Clamp((Mana - 0.1f) / 0.7f, 0.f, 1.f), Gloom = FMath::Clamp((-Mana - 0.1f) / 0.7f, 0.f, 1.f);
+	FVector ToSun = SunDirection(Hour);
+	ToSun.Z *= 1.0 - 0.5 * Bright * FMath::Exp(-FMath::Square(ToSun.Z / 0.3));
+	ToSun.Normalize();
+	Eye->Settings.ColorSaturation = FVector4(1.0, 1.0, 1.0, 1.1 + 0.16 * Bright - 0.2 * Gloom);
+	// Towards the Dark, shadows fall slightly the wrong way: the light does not come from quite where the sun is.
+	const float Crooked = 24.f * Gloom;
+	bCrooked |= Crooked > 0.5f;
+	if (bCrooked)
+	{
+		Air->OverrideAtmosphereLightDirection(0, ToSun);
+		Air->OverrideAtmosphereLightDirection(1, -ToSun);
+	}
 	constexpr float Noon = 120.f;  // far dimmer than the real sun, but far brighter than any fire
-	auto Aim = [this](ADirectionalLight* Light, const FVector& Towards, float Lux)
+	auto Aim = [this, Crooked](ADirectionalLight* Light, const FVector& Towards, float Lux)
 	{
 		const float Up = FMath::SmoothStep(-0.08f, 0.12f, static_cast<float>(Towards.Z));
-		Light->SetActorRotation((-Towards).Rotation());
+		Light->SetActorRotation((-Towards.RotateAngleAxis(Crooked, FVector::UpVector)).Rotation());
 		Light->GetLightComponent()->SetIntensity(Lux * Up * (1.f - 0.88f * Overcast));
 		Light->GetLightComponent()->SetVisibility(Up > 0.f);
 	};
@@ -151,6 +182,14 @@ void AHorizonSky::Tick(float DeltaTime)
 		FVector Eyes;
 		FRotator Unused;
 		Watcher->GetPlayerViewPoint(Eyes, Unused);
+		if (Stars)
+		{
+			// They turn with the sun and moon, and go out before it is light.
+			const float Night = 1.f - FMath::SmoothStep(-0.22f, -0.02f, static_cast<float>(ToSun.Z));
+			Stars->SetWorldLocationAndRotation(Eyes, FQuat(FVector(0, -0.8, 0.6), (Hour - 6.0) / 12.0 * UE_DOUBLE_PI));
+			Stars->SetVisibility(Night > 0.01f);
+			StarPaint->SetScalarParameterValue(TEXT("Strength"), 5.f * Night);
+		}
 		for (int32 I = 0; I < Moons.Num(); ++I)
 		{
 			const FVector Towards = I == 2 ? SmallMoonDirection(Hour) : -ToSun;

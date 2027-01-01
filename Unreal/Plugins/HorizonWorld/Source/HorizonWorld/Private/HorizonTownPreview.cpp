@@ -303,7 +303,7 @@ void AHorizonTownPreview::BuildGround()
 	const hz::Town* Town = GetTown();
 	if (!Town) { return; }
 	const hz::TownMap& Map = Town->map();
-	UInstancedStaticMeshComponent* Grass = Part(TEXT("Grass"), Cube, FLinearColor(0.08f, 0.17f, 0.04f));
+	UInstancedStaticMeshComponent* Grass = Part(TEXT("Grass"), Cube, FLinearColor(0.1f, 0.165f, 0.058f));
 	UInstancedStaticMeshComponent* Road = Part(TEXT("Road"), Cube, FLinearColor(0.21f, 0.15f, 0.09f));
 	UInstancedStaticMeshComponent* Paving = Part(TEXT("Paving"), Cube, FLinearColor(0.25f, 0.24f, 0.22f));
 	UInstancedStaticMeshComponent* Crop = Part(TEXT("Crop"), Cube, FLinearColor(0.36f, 0.27f, 0.06f));

@@ -1,5 +1,7 @@
 #include "HorizonHeavens.h"
 
+#include "HorizonClay.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -76,6 +78,24 @@ Mesh moon(bool cracked)
 			const int32_t i = r * (around + 1) + a, below = i + around + 1;
 			for (int32_t k : {i, i + 1, below, i + 1, below + 1, below}) { m.faces.push_back(k); }
 		}
+	}
+	return m;
+}
+
+Mesh stars()
+{
+	Mesh m;
+	clay::Dice dice(227);
+	const V3 over = clay::unit({0.35f, 0.5f, 0.79f});  // what the pale river of far stars goes round
+	for (int i = 0; i < 4200; ++i)
+	{
+		V3 way = clay::any(dice);
+		const bool far = i >= 1500;
+		if (far) { way = clay::unit(way - over * (clay::dot(way, over) * (1 - 0.3f * dice()))); }
+		const float luck = dice(), bright = far ? 0.12f + 0.3f * luck * luck : 0.18f + 1.5f * std::pow(luck, 7.0f), size = Radius * (far ? 0.00075f : 0.0009f + 0.0016f * std::pow(luck, 7.0f)), hue = dice();
+		const V3 colour = (hue < 0.2f ? V3{1, 0.78f, 0.55f} : hue < 0.55f ? V3{0.7f, 0.82f, 1} : V3{1, 0.97f, 0.9f}) * bright;
+		const V3 side = clay::unit(clay::cross(way, std::fabs(way.z) > 0.9f ? V3{1, 0, 0} : V3{0, 0, 1})) * size, up = clay::unit(clay::cross(side, way)) * size, at = way * Radius;
+		clay::quad(m, at - side, at + up, at + side, at - up, way * -1, colour);
 	}
 	return m;
 }

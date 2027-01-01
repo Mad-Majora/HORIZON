@@ -21,4 +21,6 @@ UStaticMesh* Sculpted(UObject* Owner, const hz::figure::Mesh& Shape);
 void Lay(UProceduralMeshComponent* To, const hz::figure::Mesh& Shape, UMaterialInterface* Dress, bool bSolid, const FLinearColor& Dye = FLinearColor::White);
 /** 0 is the great cracked moon, 1 the small whole one and 2 the ring, all ten metres in radius before scaling. */
 HORIZONWORLD_API UStaticMesh* Moon(UObject* Owner, int32 Which);
+/** Every star, as specks ten metres away. */
+HORIZONWORLD_API UStaticMesh* Stars(UObject* Owner);
 }

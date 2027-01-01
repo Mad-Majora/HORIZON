@@ -642,7 +642,7 @@ float Country::glow(float x, float y) const
 Country::Colour Country::colour(float x, float y, float z, float steepness) const
 {
 	auto blend = [](Colour a, Colour b, float t) { return Colour{mix(a.r, b.r, t), mix(a.g, b.g, t), mix(a.b, b.b, t), mix(a.white, b.white, t)}; };
-	const Colour grass{0.085f, 0.17f, 0.035f}, meadow{0.15f, 0.2f, 0.045f}, wood{0.06f, 0.1f, 0.03f}, heath{0.17f, 0.145f, 0.06f}, gold{0.27f, 0.215f, 0.06f}, deep{0.05f, 0.125f, 0.04f}, sand{0.42f, 0.34f, 0.2f}, mud{0.13f, 0.1f, 0.06f}, dirt{0.24f, 0.165f, 0.095f};
+	const Colour grass{0.1f, 0.165f, 0.058f}, meadow{0.155f, 0.195f, 0.065f}, wood{0.066f, 0.1f, 0.042f}, heath{0.17f, 0.145f, 0.06f}, gold{0.27f, 0.215f, 0.06f}, deep{0.06f, 0.12f, 0.052f}, sand{0.42f, 0.34f, 0.2f}, mud{0.13f, 0.1f, 0.06f}, dirt{0.24f, 0.165f, 0.095f};
 	// Rock is warm in one part of the country and blue-grey in another, and its layers show.
 	const float bands = rough(seed_ + 44, (z + rough(seed_ + 45, x / 60, y / 60, 2) * 8) / 4.5f, 0.5f, 2);
 	Colour rock = blend(Colour{0.185f, 0.19f, 0.205f}, Colour{0.33f, 0.235f, 0.16f}, ease(-0.15f, 0.2f, rough(seed_ + 46, x / 1500, y / 1500, 2)));

@@ -344,7 +344,7 @@ void craftSheets(Region& region, Bench& bench, std::vector<Sheet>& all)
 				for (int g = 0; g < kSchools && one.list.size() < 8; ++g)
 				{
 					const School bound = static_cast<School>(g);
-					if (bound != School::Enchant && region.magic().known[g] > 0) { one.list.push_back({std::string("Put ") + schoolName(bound) + " into it", [r, id, bound] { return r->enchant(id, bound); }}); }
+					if (bound != School::Enchant && region.magic().known[g] > 0) { one.list.push_back({std::string("Put ") + schoolName(bound) + " into it", [r, id, bound] { return r->enchant(id, bound); }, false, static_cast<int>(School::Enchant), g}); }
 				}
 			}
 			one.list.push_back({"Leave it behind", [r, id] { return r->dropThing(id); }, true});
@@ -498,6 +498,124 @@ void insideSheets(Region& region, std::vector<Sheet>& all)
 }
 }
 
+namespace
+{
+const char* chanceOf(float p) { return p >= 0.7f ? "you will probably manage it" : p >= 0.42f ? "it could go either way" : p >= 0.15f ? "the odds are against you" : "you would be lucky to come home"; }
+
+std::string hoursOf(int minutes) { const int h = std::max(1, (minutes + 30) / 60); return std::to_string(h) + (h == 1 ? " hour" : " hours"); }
+
+/** What somebody will pay to be rid of, and whatever has a name of its own. There and back from town. */
+void huntSheets(Region& region, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	const Wilds& w = region.wilds();
+	struct Prey { const Band* band; float coin; int minutes; };
+	std::vector<Prey> prey;
+	for (const Band& b : w.bands)
+	{
+		float coin = 0;
+		for (const Bounty& q : w.bounties) { if (q.band == b.id) { coin += q.coin; } }
+		const int minutes = region.huntMinutes(b.id, Way::Fight);
+		// Everybody can find a deer. The rest has to be worth talking about.
+		const bool talked = coin > 0 || b.legend >= 0, game = b.kind == Beast::Deer || b.kind == Beast::Boar;
+		if ((talked || game) && minutes > 0 && minutes <= 1000) { prey.push_back({&b, talked ? coin + 1 : 0, minutes}); }
+	}
+	std::sort(prey.begin(), prey.end(), [](const Prey& a, const Prey& b) { return (a.coin > 0) != (b.coin > 0) ? a.coin > 0 : a.minutes < b.minutes; });
+	int shown = 0, tame = 0;
+	for (const Prey& q : prey)
+	{
+		const Band& b = *q.band;
+		if ((q.coin <= 0 && ++tame > 1) || ++shown > 3) { continue; }
+		const bool named = b.legend >= 0 && b.legend < static_cast<int>(w.legends.size()), bad = dangerous(b.kind);
+		const std::string name = named ? w.legends[static_cast<size_t>(b.legend)] : beastGroup(b.kind, b.count);
+		Sheet hunt{"Hunt " + name, (named ? "It is " + beastGroup(b.kind, b.count) + ", " : "Last seen ") + region.beastPlace(b.id, region.playerTown()) + "." + (q.coin > 1 ? " There are " + coins(q.coin - 1) + " for whoever ends it." : ""), {}};
+		const int32_t id = b.id;
+		const int fee = monstrous(b.kind) ? 40 : 15;
+		auto offer = [&](Way how, const char* label, int help)
+		{
+			hunt.list.push_back({std::string(label) + (help ? std::string(help == 1 ? " with one other, for " : " with three others, for ") + coins(static_cast<float>(fee * help)) : std::string(" alone")) + ": " + hoursOf(region.huntMinutes(id, how)) + ", and " + chanceOf(region.odds(id, how, help)), [r, id, how, help] { return r->hunt(id, how, help); }});
+		};
+		for (const auto& [how, label] : {std::pair<Way, const char*>{Way::Stalk, b.count > 1 ? "Stalk them" : "Stalk it"}, {Way::Trap, "Lay a trap"}, {Way::Fight, bad ? (b.count > 1 ? "Face them" : "Face it") : "Run them down"}})
+		{
+			offer(how, label, 0);
+			offer(how, label, bad ? 3 : 1);
+		}
+		keep(all, std::move(hunt));
+	}
+}
+
+/** Rising in a power, leading it, or selling it out. */
+void powerSheets(Region& region, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	const Powers& w = region.powers();
+	if (w.mine < 0) { return; }
+	const Power& mine = w.list[static_cast<size_t>(w.mine)];
+	const int here = region.playerTown();
+	Sheet rise{capital(mine.name), "You are " + std::string(w.rank == Leader ? "their " : "a ") + rankName(mine.kind, w.rank) + ". There are " + std::to_string(mine.members) + " of you, and " + coins(mine.coin) + " in the chest.", {}};
+	if (w.rank == RightHand) { rise.list.push_back({"Challenge for the lead", [r] { return r->challenge(); }, true}); }
+	if (w.rank >= Captain && w.rank < Leader)
+	{
+		for (const Scheme& s : w.schemes)
+		{
+			if (s.by != w.mine || s.betrayed || s.town < 0 || s.town >= region.size()) { continue; }
+			const int32_t id = s.id;
+			rise.list.push_back({"Warn them: " + std::string(plotName(s.plot)) + ", in " + region.town(s.town).name() + (s.foe >= 0 ? ", against " + w.list[static_cast<size_t>(s.foe)].name : ""), [r, id] { return r->betray(id); }, true});
+		}
+	}
+	keep(all, std::move(rise));
+	if (w.rank != Leader) { return; }
+
+	// Orders are for the town where they are given. Two rivals at most, the worst first.
+	std::vector<int> foes;
+	for (size_t i = 0; i < w.list.size(); ++i) { if (static_cast<int>(i) != w.mine && w.list[i].standing) { foes.push_back(static_cast<int>(i)); } }
+	std::sort(foes.begin(), foes.end(), [&w](int a, int b) { const float x = w.stance(w.mine, a), y = w.stance(w.mine, b); return x != y ? x < y : a < b; });
+	auto offer = [&](Sheet& to, Plot plot, int foe, bool dark)
+	{
+		const Order o{plot, here, foe};
+		if (region.chance(o).empty())
+		{
+			const float fee = region.cost(o);
+			to.list.push_back({std::string(plotName(plot)) + (fee > 0 ? ", for " + coins(fee) : ""), [r, o] { return r->order(o); }, dark});
+		}
+	};
+	Sheet town{"Orders for " + region.town(here).name(), "Somebody will see to it within a few days.", {}};
+	for (const Plot p : {Plot::Alms, Plot::Feast, Plot::Recruit, Plot::Buyout, Plot::Strike}) { offer(town, p, -1, false); }
+	for (const Plot p : {Plot::Bribe, Plot::Racket, Plot::Raid, Plot::Seize, Plot::Topple}) { offer(town, p, -1, true); }
+	keep(all, std::move(town));
+	for (size_t i = 0; i < foes.size() && i < 2; ++i)
+	{
+		const float feel = w.stance(w.mine, foes[i]);
+		Sheet against{"Orders about " + w.list[static_cast<size_t>(foes[i])].name, feel < -40 ? "They hate you." : feel < -10 ? "They don't trust you." : feel < 20 ? "They leave you alone, and you them." : "They are friends, for now.", {}};
+		offer(against, Plot::Truce, foes[i], false);
+		offer(against, Plot::Pact, foes[i], false);
+		for (const Plot p : {Plot::Slander, Plot::Burn, Plot::Beating, Plot::Murder}) { offer(against, p, foes[i], true); }
+		keep(all, std::move(against));
+	}
+}
+
+/** The dying queen, the two houses, and what one person can do about it. */
+void crownSheet(Region& region, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	const Strife& w = region.strife();
+	const int here = region.playerTown();
+	if (w.reign == Reign::Settled) { return; }
+	const float lean = region.crownLean(here);
+	const std::string near = w.reign == Reign::War ? "It is war." : w.heat > 70 ? "One more insult would do it." : w.heat > 50 ? "Everybody is waiting for something to happen." : w.heat > 30 ? "It is uneasy, but holding." : "It is quiet, for now.";
+	Sheet crown{"The Queen's crown", near + " " + region.town(here).name() + (std::fabs(lean) < 15 ? " has not made up its mind." : std::string(std::fabs(lean) > 50 ? " is" : " leans") + " for " + causeName(lean < 0 ? 0 : 1) + "."), {}};
+	crown.list.push_back({"Ask for the latest word", [r, here] {
+		std::string text;
+		const Strife& s = r->strife();
+		int told = 0;
+		for (size_t i = s.words.size(); i-- > 0 && told < 3;) { if (s.words[i].town < 0 || s.words[i].town == here) { text += (told++ ? " " : "") + s.words[i].text; } }
+		return said(text.empty() ? "Nobody has heard anything new." : text); }});
+	for (const Cause c : {Cause::Valcourt, Cause::Ysmere, Cause::Peace}) { crown.list.push_back({"Stand up in the square and speak for " + std::string(c == Cause::Peace ? "peace" : causeName(static_cast<int>(c))), [r, c] { return r->speakFor(c); }}); }
+	for (const Cause c : {Cause::Valcourt, Cause::Ysmere}) { crown.list.push_back({"Give 50 coins to " + std::string(causeName(static_cast<int>(c))) + ", quietly", [r, c] { return r->fund(c, 50); }}); }
+	keep(all, std::move(crown));
+}
+}
+
 std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 {
 	std::vector<Sheet> all;
@@ -580,14 +698,14 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 	{
 		if (magic.known[static_cast<int>(gift)] <= 0 || (gift == School::Curse && age < 16)) { continue; }
 		const School g = gift;
-		close.list.push_back({label, [r, who, g] { return r->cast(g, who); }, g == School::Curse});
+		close.list.push_back({label, [r, who, g] { return r->cast(g, who); }, g == School::Curse, static_cast<int>(g), static_cast<int>(g), who});
 	}
 	for (size_t i = 0; i < magic.spells.size(); ++i)
 	{
 		const Spell& s = magic.spells[i];
 		const int spell = static_cast<int>(i);
 		auto onPeople = [](School g) { return g == School::Mend || g == School::Sight || g == School::Curse; };
-		if (onPeople(s.a) || onPeople(s.b)) { close.list.push_back({"Cast " + s.name + " on them", [r, spell, who] { return r->castSpell(spell, who); }, s.a == School::Curse || s.b == School::Curse}); }
+		if (onPeople(s.a) || onPeople(s.b)) { close.list.push_back({"Cast " + s.name + " on them", [r, spell, who] { return r->castSpell(spell, who); }, s.a == School::Curse || s.b == School::Curse, static_cast<int>(s.a), static_cast<int>(s.b), who}); }
 	}
 	keep(all, std::move(close));
 
@@ -670,7 +788,7 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 			if ((mine && !town.hearth().bought) || (!mine && at.household < 0)) { spot.list.push_back({"Buy it, for " + coins(town.homePrice(place)), [r, place] { return r->takeHome(place, true); }}); }
 			if (mine) { spot.list.push_back({"Give up this home", [r, here] { return r->at(here).leaveHome(); }, true}); }
 		}
-		if (at.kind == PlaceKind::Temple) { spot.list.push_back({"Ask for a blessing", [r] { return r->askBlessing(); }}); }
+		if (at.kind == PlaceKind::Temple) { spot.list.push_back({"Ask for a blessing", [r] { return r->askBlessing(); }}); if (town.playerHome() >= 0) { spot.list.push_back({"Give a home to a child who has none", [r, here] { return r->at(here).adopt(); }}); } }
 		if (at.business >= 0)
 		{
 			const Business& shop = town.businesses()[static_cast<size_t>(at.business)];
@@ -722,6 +840,7 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 			if (h.soul == region.life().chosen || ++offered > 3) { continue; }
 			const int32_t soul = h.soul;
 			self.list.push_back({"Leave everything to " + region.town(h.town).people()[static_cast<size_t>(h.who)].given + ", " + h.how, [r, soul] { return r->nameHeir(soul); }});
+			if (offered == 1) { self.list.push_back({"Hand your life over to " + region.town(h.town).people()[static_cast<size_t>(h.who)].given + " now", [r, soul] { return r->handOver(soul); }, true}); }
 		}
 	}
 	if (powers.mine >= 0) { self.list.push_back({"Walk away from " + powers.list[static_cast<size_t>(powers.mine)].name, [r] { return r->leavePower(); }, true}); }
@@ -733,6 +852,8 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 		return said(text.empty() ? "Nothing much." : text + "."); }});
 	keep(all, std::move(self));
 	spoilSheet(region, all);
+	powerSheets(region, all);
+	if (!outside) { huntSheets(region, all); crownSheet(region, all); }
 	if (const int32_t call = region.summons(); call >= 0)
 	{
 		Sheet trial{"Your trial", region.caseText(call) + " They will hear you between ten and six.", {}};
@@ -821,14 +942,14 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 	auto cast = [r](School g, int target) { return [r, g, target] { return r->cast(g, target); }; };
 	if (!outside)
 	{
-		if (magic.known[static_cast<int>(School::Mend)] > 0 && (me.injury > 0.05f || me.illness > 0.05f)) { arts.list.push_back({"Mend yourself by magic", cast(School::Mend, me.id)}); }
-		if (magic.known[static_cast<int>(School::Weather)] > 0) { arts.list.push_back({"Call the rain", cast(School::Weather, None)}); }
-		if (magic.known[static_cast<int>(School::Fire)] > 0) { arts.list.push_back({"Quiet the fire", cast(School::Fire, None)}); }
-		if (magic.known[static_cast<int>(School::Ward)] > 0) { arts.list.push_back({"Ward this building", cast(School::Ward, None)}); }
-		if (magic.known[static_cast<int>(School::Grow)] > 0) { arts.list.push_back({"Make things grow here", cast(School::Grow, None)}); }
-		if (magic.known[static_cast<int>(School::Glamour)] > 0) { arts.list.push_back({"Put on a glamour", cast(School::Glamour, None)}); }
-		if (magic.known[static_cast<int>(School::Dead)] > 0) { for (const Haunting& h : magic.haunts) { if (h.known && h.town == here) { arts.list.push_back({"Speak with " + town.fullName(h.who) + ", who is dead", cast(School::Dead, h.id)}); break; } } }
-		for (size_t i = 0; i < magic.spells.size(); ++i) { const int spell = static_cast<int>(i); arts.list.push_back({"Cast " + magic.spells[i].name, [r, spell] { return r->castSpell(spell, None); }}); }
+		if (magic.known[static_cast<int>(School::Mend)] > 0 && (me.injury > 0.05f || me.illness > 0.05f)) { arts.list.push_back({"Mend yourself by magic", cast(School::Mend, me.id), false, static_cast<int>(School::Mend), static_cast<int>(School::Mend)}); }
+		if (magic.known[static_cast<int>(School::Weather)] > 0) { arts.list.push_back({"Call the rain", cast(School::Weather, None), false, static_cast<int>(School::Weather), static_cast<int>(School::Weather)}); }
+		if (magic.known[static_cast<int>(School::Fire)] > 0) { arts.list.push_back({"Quiet the fire", cast(School::Fire, None), false, static_cast<int>(School::Fire), static_cast<int>(School::Fire)}); }
+		if (magic.known[static_cast<int>(School::Ward)] > 0) { arts.list.push_back({"Ward this building", cast(School::Ward, None), false, static_cast<int>(School::Ward), static_cast<int>(School::Ward)}); }
+		if (magic.known[static_cast<int>(School::Grow)] > 0) { arts.list.push_back({"Make things grow here", cast(School::Grow, None), false, static_cast<int>(School::Grow), static_cast<int>(School::Grow)}); }
+		if (magic.known[static_cast<int>(School::Glamour)] > 0) { arts.list.push_back({"Put on a glamour", cast(School::Glamour, None), false, static_cast<int>(School::Glamour), static_cast<int>(School::Glamour)}); }
+		if (magic.known[static_cast<int>(School::Dead)] > 0) { for (const Haunting& h : magic.haunts) { if (h.known && h.town == here) { arts.list.push_back({"Speak with " + town.fullName(h.who) + ", who is dead", cast(School::Dead, h.id), false, static_cast<int>(School::Dead), static_cast<int>(School::Dead)}); break; } } }
+		for (size_t i = 0; i < magic.spells.size(); ++i) { const int spell = static_cast<int>(i); arts.list.push_back({"Cast " + magic.spells[i].name, [r, spell] { return r->castSpell(spell, None); }, false, static_cast<int>(magic.spells[i].a), static_cast<int>(magic.spells[i].b)}); }
 	}
 	if (!arts.list.empty()) { arts.note = "The Mana today: " + std::string(manaName(magic.mana)) + "." + (magic.strain > 60 ? " You are worn thin, and should rest." : magic.strain > 25 ? " You feel the last one in your teeth." : ""); }
 	keep(all, std::move(arts));
