@@ -171,7 +171,7 @@ void AHorizonSky::Tick(float DeltaTime)
 		Light->GetLightComponent()->SetVisibility(Up > 0.f);
 	};
 	Aim(Sun, ToSun, Noon);
-	Aim(Moon, -ToSun, 0.25f);
+	Aim(Moon, -ToSun, 2.f);  // enough to walk by, and dark where it does not reach
 	// Under heavy cloud the haze reaches high up and glows grey, which hides the blue sky and the sun.
 	const float High = FMath::Max(0.f, static_cast<float>(ToSun.Z)), Day = FMath::SmoothStep(-0.08f, 0.12f, static_cast<float>(ToSun.Z));
 	UExponentialHeightFogComponent* Fog = Haze->GetComponent();
