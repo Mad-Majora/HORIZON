@@ -2,6 +2,8 @@
 // sequence of player commands. Towns share nothing; a Region carries people,
 // goods and news between them.
 #pragma once
+#include "horizon/strife.h"
+#include "horizon/world.h"
 #include "horizon/deep.h"
 #include "horizon/history.h"
 #include "horizon/magic.h"
@@ -16,7 +18,7 @@
 
 namespace hz {
 
-struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = 412;
+struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = lore::kYear;
   SiteKind kind = SiteKind::Town; Living living = Living::Market; std::string name;  // an empty name is chosen from the seed
   int index = 0; bool inRegion = false;
   bool aging = true;  // chosen when a world is created; when off, adults stay the age they are and children still grow up
@@ -27,7 +29,7 @@ struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = 412
 
 struct PersonView { Vec2 pos; int8_t floor; bool walking, indoors; };  // metres
 
-enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths, Magic, Sights, Tastes };  // for Past, `about` counts how many old stories they have already told
+enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths, Magic, Sights, Tastes, Faith, Crown };  // for Past, `about` counts how many old stories they have already told
 enum class Deed : uint8_t { Chat, Compliment, Joke, Insult, Gift, Flirt, HelpWork, Threaten, Fight, Rumour, Steal, AskWork, Apologise };
 
 struct DeedResult { bool ok = false; std::string text; };
@@ -43,7 +45,7 @@ class Region;
 constexpr Id kOutsider = -3;  // describe() for the ears of someone from elsewhere
 
 class Town {
-  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave;
+  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Herald;
  public:
   explicit Town(const TownConfig& cfg);
   Town() = default;  // empty; only useful as a target for load()
@@ -92,6 +94,10 @@ class Town {
   std::string moodText(const Person& p) const;
   std::string relationText(Id a, Id b) const;          // "old friend", "sister", "rival"
   std::string describe(const Event& e, Id blamed = -2, Id reader = None) const;
+  int patron() const;                      // the deity the temple here leans towards
+  int shownGod(const Person& p) const;     // who they say they pray to, which for a tither is not who they pray to
+  std::string faithTalk(const Person& p, bool trusted) const;
+  std::string strifeTalk(const Person& p) const;
   std::string say(Id speaker, Topic topic, Id about = None) const;  // to the player
 
   // --- the player, who is a citizen under the same rules
@@ -265,6 +271,10 @@ class Town {
 
   // landmark.cpp
   std::string sightTalk(const Person& p) const;
+
+  // faith.cpp
+  void chooseGod(Person& p);
+  void prayed(Person& p, float hours);
   std::string landmarkStory(const Person& p, int id) const;
 
   // craft.cpp
@@ -303,6 +313,7 @@ class Town {
   const Magic* magic_ = nullptr;          // likewise
   const Life* life_ = nullptr;            // likewise
   const Sights* sights_ = nullptr;        // likewise
+  const Strife* strife_ = nullptr;        // likewise
   const Craft* craft_ = nullptr;          // likewise
   bool founder_ = false, pot_ = true;     // led by the player who started it, and whether the chest feeds the hungry
   Id raising_ = None; float laid_ = 0;    // what its people are building together, and the hours put in since it was last looked at

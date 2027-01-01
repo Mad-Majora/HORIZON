@@ -30,6 +30,7 @@ Person& Town::newPerson(bool female, int birthDay, const std::string& family) {
     if (!clash) break;
   }
   p.hair = static_cast<uint8_t>(rng_.below(6)); p.build = static_cast<uint8_t>(rng_.below(4));
+  p.god = static_cast<uint8_t>(patron());
   p.hobby = static_cast<Hobby>(rng_.below(static_cast<int>(Hobby::Count)));
   float o = rng_.unit();
   p.likesMen = female ? o < 0.93f : o > 0.93f || o < 0.03f;
@@ -47,6 +48,7 @@ void Town::inheritTraits(Person& c, const Person* m, const Person* f) {
     if (f) { base += f->trait[i]; ++n; }
     if (n) c.trait[i] = clampf(base / static_cast<float>(n) * 0.55f + rng_.bell() * 0.40f, -1, 1);
   }
+  if (m || f) { const Person& g = m && (!f || rng_.chance(0.6f)) ? *m : *f; c.god = static_cast<uint8_t>(shownGod(g)); }  // children are taught what their parents say, not what they do
   if (m && f) c.hair = rng_.chance(0.5f) ? m->hair : f->hair;
 }
 
@@ -216,7 +218,7 @@ void Town::populate(int population) {
     if (!pl.name.empty()) { b.name = pl.name; continue; }
     std::string who = b.owner >= 0 ? P(b.owner).family + "'s " : "The ";
     switch (b.kind) {
-      case BizKind::Temple: { static const char* const t[] = {"Temple of the Kindled Star", "Temple of the Quiet Mother", "Temple of the Open Road"}; b.name = t[temples++ % 3]; break; }
+      case BizKind::Temple: b.name = std::string("Temple of ") + lore::kPair[(patron() + 3 * temples++) % lore::kPairs].title; break;
       case BizKind::Watch: b.name = "Watch House"; break;
       case BizKind::Hall: b.name = kind_ == SiteKind::City ? "High Hall" : "Town Hall"; break;
       case BizKind::School: b.name = "Schoolhouse"; break;
@@ -225,7 +227,7 @@ void Town::populate(int population) {
     }
     pl.name = b.name;
   }
-  for (Person& p : people_) chooseDream(p);
+  for (Person& p : people_) { chooseDream(p); if (ageOn(p, day) >= 16) chooseGod(p); }
   if (inRegion_) {  // what the place gets through in a day, so that trade starts from something true
     const float n = static_cast<float>(people_.size()), h = static_cast<float>(households_.size());
     const std::pair<Good, float> daily[] = {{Good::Bread, n * 0.5f}, {Good::Vegetables, n * 0.3f}, {Good::Fish, n * 0.12f}, {Good::Meat, n * 0.08f}, {Good::Wood, h * 0.8f}, {Good::Clothes, n * 0.0045f}, {Good::Tools, h * 0.0056f}, {Good::Furniture, h * 0.0033f}, {Good::Medicine, n * 0.004f}, {Good::Luxury, h * 0.01f}};
@@ -244,7 +246,7 @@ Id Town::openBusiness(Id place) {
   }
   switch (b.kind) {
     case BizKind::Tavern: b.name = kTavern[(seed_ >> 8) % 8]; break;
-    case BizKind::Temple: { static const char* const t[] = {"Temple of the Kindled Star", "Temple of the Quiet Mother", "Temple of the Open Road"}; b.name = t[(seed_ >> 12) % 3]; break; }
+    case BizKind::Temple: b.name = std::string("Temple of ") + lore::kPair[patron()].title; break;
     case BizKind::Mine: b.name = "the new mine"; break;
     default: b.name = (best >= 0 ? P(best).family + "'s " : "The ") + std::string(placeKindName(b.kind)); break;
   }

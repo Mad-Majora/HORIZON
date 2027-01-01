@@ -66,7 +66,7 @@ std::string Town::activityLine(const Activity& a, const Person& p) const {
     case Act::Visit: return "Visiting " + with + " " + at;
     case Act::Stroll: return "Out walking, " + at;
     case Act::Chat: return "Talking with people " + at;
-    case Act::Worship: return "Praying at the temple";
+    case Act::Worship: return std::string("Praying to ") + lore::godName(shownGod(p)) + " at the temple";
     case Act::Play: return "Playing " + at;
     case Act::Hobby: { static const char* n[] = {"Fishing","Reading","Tending a garden","Playing the fiddle","Carving wood","Watching the sky","Playing dice","Sketching","Foraging","Singing"}; return std::string(n[static_cast<int>(p.hobby)]) + " " + at; }
     case Act::Chores: return s.pick({"Doing the housework", "Mending and cleaning", "Seeing to the house"}) + " " + at;
@@ -158,6 +158,7 @@ std::string Town::reasonText(const Person& p) const {
     case Why::Market: return p.visitor ? "Came from " + siteName(p.livesIn) + " for Marketday." : "It is Marketday.";
     case Why::Hunt: return "Out hunting.";
     case Why::Delve: return "Gone to see what is left of the old places.";
+    case Why::Soldiering: return "Gone for a soldier.";
     case Why::Raising: return "If they don't build it, nobody will.";
     case Why::Exile: return "Driven out of " + name_ + ".";
     case Why::Cart: return "Drove a cart here from " + siteName(p.livesIn) + ".";
@@ -232,7 +233,7 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::Betrothal: t = pair() + " are to be married"; break;
     case Ev::Courting: t = pair() + " started courting"; break;
     case Ev::Breakup: t = pair() + " went their separate ways"; break;
-    case Ev::Quarrel: t = A + " quarrelled with " + B1; break;
+    case Ev::Quarrel: t = A + " quarrelled with " + B1 + (e.amount > 2.5f ? " about the Concord" : e.amount > 1.5f ? " about the Union" : e.amount > 0.5f ? " about the crown" : ""); break;
     case Ev::Fight: t = A + " came to blows with " + B1 + (pl.empty() ? "" : " at " + pl); break;
     case Ev::Theft: t = (blamed < 0 ? "Someone" : A) + " stole " + coins(e.amount) + " from " + pl; break;
     case Ev::Arrest: t = A + was(blamed) + "arrested by the watch"; break;
@@ -313,6 +314,15 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::Evicted: t = A + was(blamed) + "put out for not paying the rent"; break;
     case Ev::Jilted: t = blamed == reader && reader >= 0 ? "I left " + B1 + " standing at the temple" : A + " never came to the temple, and left " + B1 + " standing there"; break;
     case Ev::Adopted: t = A + " gave a home to " + (e.b >= 0 ? B1 : std::string("a child")) + ", who had nobody"; break;
+    case Ev::Spoke: { static const char* const what[] = {"for House %", "for House %", "for peace", "for leaving the Concord", "for staying in the Concord", "for joining the Union", "against the Union"}; const int k = clampi(static_cast<int>(e.amount), 0, 6); std::string w = what[k]; if (k < 2) w.replace(w.find('%'), 1, lore::kNoble[k]); t = A + " stood up and spoke " + w; break; }
+    case Ev::Levied: t = "The Empire's collectors took " + coins(e.amount) + " from " + name_; break;
+    case Ev::BoughtUp: t = std::string("A stranger bought up all the ") + (e.amount == static_cast<float>(Good::Wood) ? "charcoal" : "flour") + " in " + name_ + ", and would not say who for"; break;
+    case Ev::Enlisted: t = A + " took the coin and went for a soldier, with " + bannerName(static_cast<int>(e.amount)); break;
+    case Ev::FellInWar: t = B1 + " was killed in the war, fighting for " + bannerName(static_cast<int>(e.amount)); break;
+    case Ev::HomeFromWar: t = A + " came home from soldiering"; break;
+    case Ev::WarBegan: t = "War has come to " + std::string(lore::kLand); break;
+    case Ev::Crowned: t = std::string("House ") + lore::kNoble[clampi(static_cast<int>(e.amount), 0, 1)] + " has the crown"; break;
+    case Ev::LampCarried: t = A + " carried a lamp to the temple, for " + lore::godFull(static_cast<int>(e.amount)); break;
     case Ev::PassedOn: t = A + (e.b >= 0 ? " handed everything over to " + B1 : std::string(" laid down their work")); break;
     default: t = "Something happened"; break;
   }
@@ -344,6 +354,8 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     case Topic::Magic: return magicTalk(p);
     case Topic::Sights: return sightTalk(p);
     case Topic::Tastes: return tasteTalk(p);
+    case Topic::Crown: return strifeTalk(p);
+    case Topic::Faith: return faithTalk(p, r.trust > 55);
     case Topic::Power: return powerTalk(p, r.trust > 32 || (powers_ && p.faction >= 0 && powers_->mine == p.faction));
     case Topic::Greeting: {
       if (player_ >= 0 && a >= 14 && r.familiarity < 18) if (const Past* g = grudgeStory(p, P(player_))) { const Teller tl = teller(p); return "A " + P(player_).family + ". You've some nerve. " + past_->tell(*g, &tl) + "."; }
@@ -357,7 +369,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
       if (p.illness > 0.35f) return "Forgive me if I don't get up. I've been poorly.";
       int m = static_cast<int>(now_ % kDay); std::string hi = m < hm(12) && m > hm(4) ? "Morning" : m < hm(18) && m > hm(4) ? "Good day" : "Evening";
       if (r.affection > 40) return hi + ", " + you + "! " + s.pick({"I was hoping I'd see you.", "Come here, sit a moment.", "You look well. How are you getting on?"});
-      if (r.familiarity > 18) return hi + ", " + you + "." + (terse ? "" : s.pick({" Back again?", " Keeping busy?", " Good to see a face I know."}));
+      if (r.familiarity > 18) return (p.id % 3 ? hi : std::string("Good road")) + ", " + you + "." + (terse ? "" : s.pick({" Back again?", " Keeping busy?", " Good to see a face I know."}));
       if (terse) return hi + "." + s.pick({"", " Help you?", " You're new."});
       return gruff ? s.pick({"New here, are you? Mind the mud.", "Yes? I'm busy."}) : hi + s.pick({", stranger. Welcome to ", "! First time in ", ". You'll be new to "}) + name_ + "." + (warm ? " Ask if you need anything." : "");
     }
@@ -454,12 +466,13 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     case Topic::Town: {
       if (p.visitor) return name_ + "? " + (kind_ == SiteKind::City ? s.pick({"Too many people, all of them in a hurry.", "I get lost every time. I'd never say so at home."}) : kind_ == SiteKind::Village ? s.pick({"Quiet. You can hear yourself think.", "Small, but they feed you well."}) : s.pick({"It's a decent place. They keep the road mended.", "I like it well enough."})) + " I'll be glad to see " + siteName(p.livesIn) + " again, though.";
       std::string t = name_ + (p.trait[Openness] > 0.3f ? (kind_ == SiteKind::City ? "? You'll never see all of it. I haven't. " : "? It's small. But it's ours. ") : " suits me. ");
+      for (const lore::NamedTown& n : lore::kTown) if (name_ == n.name && p.id % 2 == 0) t = std::string(n.habit) + " ";
       if (mayor_ == speaker) t += kind_ == SiteKind::Village ? "They call me elder here, so be kind." : "And I'm its mayor, so be kind."; else if (mayor_ >= 0) { const Rel* m = findRel(speaker, mayor_); t += (kind_ == SiteKind::Village ? "The elder's " : "The mayor's ") + fullName(mayor_) + (m && m->respect > 15 ? ", and does it well. " : m && m->respect < -15 ? ", more's the pity. " : ". "); }
       if (price_[static_cast<int>(Good::Bread)] > goodInfo(Good::Bread).base * 1.3f) t += "Bread costs too much, everyone will tell you that.";
       else if (weather_.rain > 0.3f) t += "It isn't always this wet.";
       return t;
     }
-    default: return cold ? "Good." : r.affection > 30 ? s.pick({"Don't be a stranger.", "Come and find me again."}) : s.pick({"Safe roads.", "Right, then.", "Star keep you."});
+    default: return cold ? "Good." : r.affection > 30 ? (p.id % 3 == 0 ? std::string(lore::godName(shownGod(p))) + " keep you." : s.pick({"Keep your lamp lit.", "Come and find me again.", "Don't be a stranger."})) : s.pick({"Good road.", "Right, then.", "Keep your lamp lit."});
   }
 }
 

@@ -60,6 +60,7 @@ void Town::dailyPerson(Person& p) {
   p.unhappyDays = p.mood < -30 ? p.unhappyDays + 1 : std::max(0, p.unhappyDays - 1);
   // Birthdays that change a life.
   if (day - p.birthDay == 14 * kDaysPerYear) { p.dream = Dream::MasterCraft; }
+  if (day - p.birthDay == 16 * kDaysPerYear) { chooseGod(p); noteLife(p.id, happen(Ev::LampCarried, p.id, None, p.act.place, static_cast<float>(shownGod(p)), 0)); }  // they carry their own lamp to the temple
   if (day - p.birthDay == 18 * kDaysPerYear) { int32_t e = happen(Ev::CameOfAge, p.id, None, p.act.place, 0, 1); noteLife(p.id, e); chooseDream(p); }
   if (a >= 66 && p.business >= 0 && rng_.chance(0.02f)) leaveJob(p.id, Ev::Quit);
   // Sickness

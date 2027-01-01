@@ -14,7 +14,7 @@ std::string family(const std::string& n) { return n.back() == 's' ? n : n.size()
 
 const char* const kKind[] = {"a ruined village", "a field of spears", "a beast's bones", "a hill shrine", "a watchtower",
   "a leaning peak", "stone needles", "a stone arch", "a great waterfall", "a giant tree", "a flat-topped hill", "a sea stack", "a fallen star", "a wood turned to stone", "steaming pools",
-  "standing stones", "a stair to nowhere", "a buried giant", "a colossus", "a beacon tower", "a lone bell tower", "a great bridge", "a family tomb", "a wind harp"};
+  "standing stones", "a stair to nowhere", "a buried giant", "a colossus", "a beacon tower", "a lone bell tower", "a great bridge", "a family tomb", "a wind harp", "a ruined tower with a light in it"};
 
 // Names for what nobody built. What was built is named after somebody.
 const char* const kNames[][8] = {
@@ -62,6 +62,7 @@ std::string afar(const Landmark& m, const std::string& who, const std::string& h
     case LK::Bell: return m.ruined ? "A bell tower with no town under it, and no bell in it any more." : "A bell tower, standing all by itself, with no town under it.";
     case LK::Span: return m.ruined ? "A bridge far bigger than the river needs, with its middle gone. The two ends still point at each other." : "A bridge of tall white arches, far bigger than the river needs.";
     case LK::Tomb: return m.ruined ? "A stepped hill of dressed stone, slumped at one corner, with trees growing from the ledges." : "A stepped hill of dressed stone, too even to be a hill, with one dark door. The " + family(house) + " are in it.";
+    case LK::Spire: return alike ? "A tall ruined tower, standing out of the mist like a mast. The top is open to the sky. There is a light in it every night, and nobody lights it." : "A thin old tower with half its crown gone, taller than anything else in the Vale. At dusk a light comes on near the top. Nobody has gone in.";
     default: return m.ruined ? "A frame of black timber as high as a mast, with a few wires left in it." : "A frame of black timber as high as a mast, strung with wire. When the wind is right you hear it before you see it.";
   }
 }
@@ -92,6 +93,7 @@ std::string closer(const Landmark& m) {
     case LK::Bell: return k ? "Names run round the inside, very small. You could read them only by standing where the ringer stood." : "The rope is new. Nobody will say who changes it.";
     case LK::Span: return k ? "Under the last arch there is a bed, a shelf, and a kettle, all very neat." : "Every mason signed their own arch. One of them signed it twice, and drew a heart.";
     case LK::Tomb: return k ? "Somebody still leaves bread by the door. It is today's." : "The carving over the door shows everyone who is inside, in order, and three blank places.";
+    case LK::Spire: return k ? "The stair inside stops after nine steps. The light is a long way above that." : "Everything inside has fallen in. The floor has been swept.";
     default: return k ? "One string is much finer than the others. It is not wire. It is hair." : "There is a little box at the foot of it, with wax and spare wire, and a list of whose turn it is.";
   }
 }
@@ -226,9 +228,21 @@ struct Surveyor {
     ++count[static_cast<int>(m.kind)]; out.push_back(m);
   }
 
+  // The one in the first view anyone has of the Vale: on a rise, a short walk out from the city.
+  void spire() {
+    const Site& s = r.sites_[0]; float top = -1e9f; Landmark m; m.kind = LK::Spire;
+    for (int far = 9; far < n && top < -1e8f; far += 6) for (int y = std::max(6, s.y - far); y <= std::min(n - 7, s.y + far); ++y) for (int x = std::max(6, s.x - far); x <= std::min(n - 7, s.x + far); ++x) {
+      const Land l = map.at(x, y); if (!main[ix(y * n + x)] || road[ix(y * n + x)] || l == Land::Sea || l == Land::River || l == Land::Mountain || toTown(x, y) < 3 || gapFrom(x, y) < 3) continue;
+      const float v = proud(x, y) * 2 + high(x, y) * 0.01f - (l == Land::Forest ? 0.7f : 0.0f) + (around(x, y, 2, Land::Forest) > 3 ? 0.2f : 0.0f) - std::fabs(toTown(x, y) - 5) * 0.12f; if (v > top) { top = v; m.x = static_cast<int16_t>(x); m.y = static_cast<int16_t>(y); }
+    }
+    if (top < -1e8f) return;
+    m.id = static_cast<int32_t>(out.size()); m.name = lore::kSpire; m.ruined = true; m.reach = 2; m.town = 0; m.look = static_cast<uint8_t>(rng.below(256)); ++count[static_cast<int>(LK::Spire)]; out.push_back(m); given.push_back(LK::Spire);
+  }
+
   void survey() {
     for (const Mark& k : h.marks) { Landmark m; m.id = static_cast<int32_t>(out.size()); m.kind = static_cast<LK>(k.kind); m.name = k.name; m.x = k.x; m.y = k.y; m.event = k.event; m.ruined = k.kind == MarkKind::Ruin || k.kind == MarkKind::Fort; m.look = static_cast<uint8_t>(rng.below(256)); if (k.kind == MarkKind::Lair && k.event >= 0) m.look = static_cast<uint8_t>(m.look / 6 * 3 + h.events[ix(k.event)].shade % 3);
       m.reach = k.kind == MarkKind::Fort ? 1 : 0; ++count[static_cast<int>(m.kind)]; out.push_back(m); }
+    spire();
     // A few that can be seen from half the region, well apart, each a different kind.
     for (int k = 0, tries = 0; k < 5 && tries < 60; ++tries) {
       const int x = rng.between(12, n - 13), y = rng.between(12, n - 13); if (!main[ix(y * n + x)]) continue; bool far = true; for (const Landmark& m : out) far = far && (m.reach < 2 || std::abs(m.x - x) + std::abs(m.y - y) > 42);
@@ -236,6 +250,7 @@ struct Surveyor {
     }
     // One for every settlement, of a kind no other settlement has.
     for (int i = 0; i < static_cast<int>(r.sites_.size()); ++i) {
+      if (i == 0 && count[static_cast<int>(LK::Spire)]) continue;
       const Site& s = r.sites_[ix(i)]; int best = -1; float d = 5.1f;
       for (const Landmark& m : out) { if (m.kind == LK::Ruin || m.kind == LK::Spears || m.town >= 0 || std::find(given.begin(), given.end(), m.kind) != given.end()) continue; const float dx = static_cast<float>(m.x - s.x), dy = static_cast<float>(m.y - s.y), q = std::sqrt(dx * dx + dy * dy); if (q < d) { d = q; best = m.id; } }
       if (best >= 0) { out[ix(best)].town = static_cast<int16_t>(i); given.push_back(out[ix(best)].kind); continue; }
@@ -317,6 +332,10 @@ std::string Town::landmarkStory(const Person& p, int id) const {
     return s;
   }
   if (m.kind < LK::Horn) return m.event >= 0 && age(p) >= 12 ? "That's from " + h.whyIt(h.events[ix(m.event)]) + ". You don't forget it, with that standing there." : "You're not meant to go there. I've been twice.";
+  if (m.kind == LK::Spire) {
+    if (age(p) < 12) return w % 2 ? "A lady lights it. She's been dead for ages. I've seen her, but only the edge." : "We dared each other to touch the door. I touched it. It was warm.";
+    const char* const s[] = {"Nobody lights it. I sat up and watched once. Nobody went in, and then it was lit.", "My cousin slept at the foot of it for a bet. Heard feet on the stairs all night. There aren't any stairs.", "The temple says it isn't one of their lamps. They don't like being asked.", "Carters steer by it. It's never once gone out. I try not to wonder about the night it does."}; return s[w % 4];
+  }
   const int turn = static_cast<int>(w % 3); return kBelief[static_cast<int>(m.kind) - static_cast<int>(LK::Horn)][age(p) < 12 && turn == 2 ? 0 : turn];
 }
 std::string Town::sightTalk(const Person& p) const {

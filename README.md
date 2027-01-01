@@ -44,6 +44,12 @@ ctest --test-dir build -C Release --output-on-failure
 
 `Realm` (`horizon/colony.h`, `src/colony.cpp`) holds the settlements the player has started. `Region::whyNotFound()` says whether a cell will do, and `found()` turns it into one more `Town`, with its own `Site`, road and landmark, so `size()`, `sites()` and `roads()` all grow during play. Its map is laid out from the first day but nothing on it is built: every indoor `Place` starts with `built` false, so shops and temples can be unbuilt here, not only houses. Settlers raise one project at a time (`Act::Build`), `lendHand()` is the player's share, and the common chest is the town treasury. People come through the same journeys as everyone else, by `invite()`, `callSettlers()`, `bringFamily()` or because they heard about it. Whenever a building opens, a road is made or a camp becomes a hamlet, `Realm::changes` goes up. If the settlers come to dislike the player enough, they choose their own leader and `Colony::led` turns false for good.
 
+`horizon/world.h` and `src/world.cpp` hold every name that comes from the lore workbook: the land, its towns, houses, gods, orders and old tales. Change a name there and it changes everywhere. Play starts in Year 227 of the Concord, in the Vale of Embers.
+
+`Person::god` is who somebody really prays to, and `Town::shownGod()` is who they say they pray to (`src/faith.cpp`).
+
+`Strife` (`horizon/strife.h`, `src/strife.cpp`) is the quarrel over the crown of Bretonnia. The Queen dies in her own time, and an heir is named, married, yielded to or fought for. Soldiers are townspeople who leave, and come home or do not. `Region::speakFor()` and `fund()` let the player push it.
+
 The same seed always gives the same world, on every compiler and in the browser. Keep it that way: take all randomness from the town's own `Rng`, never draw from it twice inside one call or expression (compilers differ on the order), and add any new state to `serialize()` in `save.cpp`.
 
 ## Build the browser viewer

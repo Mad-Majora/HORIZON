@@ -359,7 +359,7 @@ void Town::finishActivity(Person& p, int minutes) {
     case Act::Hobby: p.joy = clampf(p.joy + 24 * h, 0, 100); if (p.hobby == Hobby::Fishing) hh.pantry[static_cast<int>(Good::Fish)] += 0.5f * h; if (p.hobby == Hobby::Gardening && dateOf(now_).season != Season::Winter) hh.pantry[static_cast<int>(Good::Vegetables)] += 0.5f * h; break;
     case Act::Chores: hh.clothesWear -= 0.8f * h; hh.furnitureWear -= 0.8f * h; mingle(p, minutes / 3); break;
     case Act::Childcare: p.joy = clampf(p.joy + 4 * h, 0, 100); mingle(p, minutes / 2); break;
-    case Act::Worship: p.faith = clampf(p.faith + 75 * h, 0, 100); p.lastWorshipDay = day; mingle(p, minutes / 2); break;
+    case Act::Worship: p.faith = clampf(p.faith + 75 * h, 0, 100); p.lastWorshipDay = day; prayed(p, h); mingle(p, minutes / 2); break;
     case Act::Mourn: p.faith = clampf(p.faith + 20 * h, 0, 100); for (Memory& e : p.memories) if (e.feeling < -0.3f) e.strength *= 0.96f; break;
     case Act::Attend: p.joy = clampf(p.joy + (p.act.why == Why::Funeral ? 2.0f : 26.0f) * h, 0, 100); mingle(p, minutes * 3 / 2); break;
     case Act::Court:

@@ -5,7 +5,7 @@
 
 namespace hz {
 namespace {
-const char* const kNoble[] = {"Valcourt", "Orrendel", "Tarrant", "Ravensworth", "Ysmere", "Caradoc"};
+using lore::kNoble;
 constexpr int kNobles = 6;
 
 struct Maker {
@@ -218,7 +218,7 @@ struct Maker {
   void wars() {
     if (!war.on) {
       if (year < h.from + 28 || year - lastWar < 16 || year > h.to - 22 || !r.chance(0.035f)) return;
-      war = {}; war.on = true; war.foe = r.below(5); war.ends = year + 1 + r.below(4); Past& e = note(PastKind::War, -1, 3); e.shade = static_cast<uint8_t>(war.foe); war.event = war.last = e.id; return;
+      war = {}; war.on = true; war.foe = r.below(lore::kFoes); war.ends = year + 1 + r.below(4); Past& e = note(PastKind::War, -1, 3); e.shade = static_cast<uint8_t>(war.foe); war.event = war.last = e.id; return;
     }
     if (year >= war.ends) {
       Past& e = note(PastKind::Peace, -1, 2, war.last); e.shade = static_cast<uint8_t>(war.foe); e.number = war.won >= war.lost; const int32_t id = e.id; war.on = false; lastWar = year;
@@ -292,6 +292,16 @@ struct Maker {
       used.push_back(n); h.roads[i] = n; year = yr; Past& e = note(PastKind::RoadMade, end, 1); e.number = static_cast<int>(i); if (ruled) { e.who = lord; e.house = F(lord).house; }
     }
   }
+  // Once, a gate of the city was opened from the inside, and the family people blame is still rich.
+  void gate() {
+    int32_t siege = -1; for (const Past& e : h.events) if (e.kind == PastKind::Siege && e.place == 0 && e.year > h.from + 40 && e.year < h.to - 35) siege = e.id;
+    if (siege < 0) { year = h.to - 60 - r.below(80); const int foe = r.below(lore::kFoes); Past& e = note(PastKind::Siege, 0, 3); e.shade = static_cast<uint8_t>(foe); e.number = 3 + r.below(20); siege = e.id; }
+    const Past s = h.events[static_cast<size_t>(siege)]; year = s.year; int32_t who = -1; float top = -1e9f;
+    for (const Figure& f : h.figures) if (f.house < kHouses && f.born <= year - 20 && f.born > year - 64 && (f.died < 0 || f.died > year) && count[static_cast<size_t>(f.house)] > 2 && H(f.house).since > 0 && H(f.house).since < year && f.id != s.who && f.house != s.house) { const float v = H(f.house).standing * 2 + static_cast<float>(count[static_cast<size_t>(f.house)]) * 0.3f + r.unit(); if (v > top) { top = v; who = f.id; } }
+    if (who < 0) return;
+    Past& e = note(PastKind::Gate, 0, 3, siege); e.who = who; e.house = F(who).house; e.shade = s.shade; H(e.house).standing += 9;
+    for (int q = 0; q < kHouses; ++q) if (q != e.house) h.setGrudge(q, e.house, h.grudge(q, e.house) + 9);
+  }
   void statues() {
     std::vector<std::string> used;
     for (int p = 0; p < live; ++p) {
@@ -314,8 +324,10 @@ struct Maker {
       for (size_t p = 0; p < people.size(); ++p) if (standing(static_cast<int>(p))) { const float cap = h.places[p].kind == SiteKind::City ? 900.0f : h.places[p].kind == SiteKind::Town ? 300.0f : 90.0f; people[p] += people[p] * 0.03f * (1 - people[p] / cap) + 0.2f; }
       lives(); wars(); misfortune(); feuds(); sweep(); hall(); sweep();
     }
+    gate();
     // Every ruin needs its reason; nothing lost is left standing.
     year = h.to - 26; for (int p = live; p < static_cast<int>(h.places.size()); ++p) if (S(p).lost == 0 && S(p).founded > 0) { const int32_t c = famine; if (S(p).founded > year - 5) { S(p).founded = static_cast<int16_t>(year - 30); } lose(p, PastKind::Abandoned, c >= 0 && h.events[static_cast<size_t>(c)].year > S(p).founded ? c : -1); }
+    if (h.from < lore::kFreed - 1 && h.to > lore::kFreed + 1) { year = lore::kFreed; note(PastKind::Freed, -1, 3); }
     nameRoads(); year = h.to;
     for (Figure& f : h.figures) if (f.died < 0) f.died = 0;
     for (size_t q = 0; q < h.houses.size(); ++q) if (static_cast<int>(q) >= kHouses) { int last = 0; for (const Figure& f : h.figures) if (f.house == static_cast<int>(q)) last = f.died == 0 ? 9999 : std::max<int>(last, f.died); if (last > 0) h.houses[q].gone = static_cast<int16_t>(last == 9999 ? h.to - 1 : last); }
@@ -342,7 +354,7 @@ int32_t History::lastBetween(int a, int b) const {
   return -1;
 }
 void History::make(uint64_t seed, const RegionMap& map, const std::vector<Site>& sites, const std::vector<Road>& ways, const std::string& name, int year) {
-  *this = History{}; region = name; to = year; Maker m(*this, seed, map, sites, ways); from = year - 230 - m.r.below(60);
+  *this = History{}; region = name; to = year; Maker m(*this, seed, map, sites, ways); from = std::max(1, year - 290);  // nobody wrote anything down before the Concord
   for (const Site& s : sites) { OldPlace p; p.name = s.name; p.kind = s.kind; p.living = s.living; p.x = static_cast<int16_t>(s.x); p.y = static_cast<int16_t>(s.y); places.push_back(p); }
   m.run(); linked.assign(figures.size(), 0);
 }

@@ -30,7 +30,7 @@ float Town::compat(const Person& a, const Person& b) const {
   float warm = (a.trait[Kindness] + b.trait[Kindness]) * 0.32f; if (past_) warm -= past_->grudge(a.house, b.house) * 0.008f;  // whose grandchildren they are
   if (powers_ && a.faction >= 0 && b.faction >= 0) warm += a.faction == b.faction ? 0.12f : powers_->stance(a.faction, b.faction) * 0.0022f;
   float spark = static_cast<float>(mix64(static_cast<uint64_t>(std::min(a.id, b.id)) * 100003u + static_cast<uint64_t>(std::max(a.id, b.id)) + seed_) >> 40) / 16777216.0f - 0.5f;
-  return clampf(0.62f - d * 0.24f + warm + spark * 0.9f + (a.hobby == b.hobby ? 0.2f : 0.0f), -1, 1);
+  return clampf(0.62f - d * 0.24f + warm + spark * 0.9f + (a.hobby == b.hobby ? 0.2f : 0.0f) + (shownGod(a) == shownGod(b) ? 0.05f : 0.0f), -1, 1);
 }
 
 bool Town::related(const Person& a, const Person& b) const {
@@ -129,6 +129,11 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::Laid: return {0.6f, 0, 0.7f};
     case Ev::Settled: return {0.05f, 0, 0.3f};     case Ev::Evicted: return {0, 0, 0.35f};
     case Ev::Jilted: return {-0.5f, 0.95f, 0.85f}; case Ev::Adopted: return {0.45f, -0.6f, 0.6f};
+    case Ev::Spoke: return {0, 0, 0.3f};           case Ev::Levied: return {0, 0.2f, 0.35f};
+    case Ev::BoughtUp: return {0, 0.1f, 0.25f};    case Ev::Enlisted: return {0, 0, 0.55f};
+    case Ev::FellInWar: return {0, 1.0f, 0.9f};    case Ev::HomeFromWar: return {0.3f, -0.9f, 0.7f};
+    case Ev::WarBegan: return {0, 0.6f, 0.95f};    case Ev::Crowned: return {0, 0, 0.8f};
+    case Ev::LampCarried: return {0.05f, 0.35f, 0.2f};
     case Ev::PassedOn: return {0.1f, -0.2f, 0.6f};
     case Ev::Crafted: return {0.2f, 0, 0.4f};      case Ev::Made: return {0.4f, -0.5f, 0.25f};
     case Ev::Raised: return {0.25f, 0, 0.5f};
@@ -168,7 +173,7 @@ void Town::feel(Person& p, const Event& e, Id blamed, float strength, bool first
   else if (e.kind == Ev::Birth) feeling = e.a >= 0 && P(e.a).father == p.id ? 1.0f : 0.1f + 0.7f * std::max(aff(e.b), 0.0f);
   else if (e.kind == Ev::HarvestFailed || e.kind == Ev::Fever) feeling = -0.35f - 0.2f * p.trait[Worry];
   else if (e.kind == Ev::Mauled) feeling = -0.2f - std::max(victim, 0.0f) * 0.7f - 0.15f * p.trait[Worry];
-  else if (e.kind == Ev::Vanished || e.kind == Ev::Perished) feeling = -0.2f - std::max(victim, 0.0f) * 0.75f;
+  else if (e.kind == Ev::Vanished || e.kind == Ev::Perished || e.kind == Ev::FellInWar) feeling = -0.2f - std::max(victim, 0.0f) * 0.75f;
   else if (e.kind == Ev::Rescued) feeling = 0.25f + std::max(victim, 0.0f) * 0.7f;
   else if (e.kind == Ev::Slain) feeling = 0.35f;
   else if (e.kind == Ev::Haunted) feeling = -0.3f - 0.25f * p.trait[Worry];
@@ -251,13 +256,18 @@ void Town::converse(Person& a, Person& b) {
   for (Rel* r : {&ra, &rb}) { r->familiarity = clampf(r->familiarity + 2.2f, 0, 100); r->lastMetDay = day; }
   a.social = clampf(a.social + 13, 0, 100); b.social = clampf(b.social + 11, 0, 100);
   const bool child = ageOn(a, day) < 14 || ageOn(b, day) < 14;
+  int about = 0;  // the crown, the Union and the Concord come up at every table now
+  if (strife_ && !child && rng_.chance(strife_->heat * 0.0011f)) {
+    const int gap[3] = {a.crown * b.crown < 0 ? std::min(std::abs(int(a.crown)), std::abs(int(b.crown))) : 0, a.elven * b.elven < 0 ? std::min(std::abs(int(a.elven)), std::abs(int(b.elven))) : 0, a.concord * b.concord < 0 ? std::min(std::abs(int(a.concord)), std::abs(int(b.concord))) : 0};
+    const int k = gap[0] >= gap[1] && gap[0] >= gap[2] ? 0 : gap[1] >= gap[2] ? 1 : 2; if (gap[k] > 24) { tone -= 0.25f + static_cast<float>(gap[k]) * 0.009f; about = k + 1; } else if (a.crown * b.crown > 600) tone += 0.08f;
+  }
   if (tone < -0.28f) {
     float hurt = (-tone) * 7;
     ra.affection = clampf(ra.affection - hurt, -100, 100); rb.affection = clampf(rb.affection - hurt * 1.1f, -100, 100);
     ra.trust = clampf(ra.trust - hurt * 0.5f, -100, 100); rb.trust = clampf(rb.trust - hurt * 0.5f, -100, 100);
     float temper = -a.trait[Kindness] + a.trait[Courage] * 0.5f + (a.act.kind == Act::Drink ? 0.4f : 0.0f);
     if (!child && ra.affection < -35 && tone < -0.5f && temper > 0.4f && rng_.chance(0.018f)) { brawl(a, b); return; }
-    if (tone < -0.42f && rng_.chance(0.09f)) { int32_t e = happen(Ev::Quarrel, a.id, b.id, a.act.place, 0, 0); if (rng_.chance(0.5f)) witness(e, a.act.place); }
+    if (tone < -0.42f && rng_.chance(about ? 0.3f : 0.09f)) { int32_t e = happen(Ev::Quarrel, a.id, b.id, a.act.place, static_cast<float>(about), 0); if (rng_.chance(0.5f)) witness(e, a.act.place); }
     if (a.partner == b.id && a.bond != Bond::Married && ra.affection < 15) endBond(a, false);
     return;
   }

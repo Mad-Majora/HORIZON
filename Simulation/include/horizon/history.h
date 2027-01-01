@@ -32,7 +32,7 @@ struct OldPlace {                 // the settlements of today come first, then t
 };
 
 enum class PastKind : uint8_t { Founded, HouseCame, Crowned, Usurped, Council, War, Battle, Siege, Razed, Peace, Plague, Famine, Flood,
-  GreatFire, MineFall, Beast, Slain, Abandoned, FeudBegan, Murder, Duel, Burning, MadePeace, Eloped, Revolt, Built, RoadMade, Saint, Song, Recent, Count };
+  GreatFire, MineFall, Beast, Slain, Abandoned, FeudBegan, Murder, Duel, Burning, MadePeace, Eloped, Revolt, Built, RoadMade, Saint, Song, Recent, Gate, Freed, Count };
 
 struct Past {
   int32_t id = 0; PastKind kind = PastKind::Founded; int16_t year = 0;
@@ -59,6 +59,7 @@ struct History {
   void setGrudge(int a, int b, float v) { v = clampf(v, 0, 100); grudges[static_cast<size_t>(a) * houses.size() + static_cast<size_t>(b)] = v; grudges[static_cast<size_t>(b) * houses.size() + static_cast<size_t>(a)] = v; }
   bool siblings(int32_t a, int32_t b) const;
   int32_t lastBetween(int a, int b) const;                   // the latest thing that set two families against each other
+  std::string lived(const Figure& f) const;                  // "31 to 84", or "before the Concord to 34"
   std::string nameOf(int32_t figure, bool full = true) const;
   std::string tell(const Past& e, const Teller* t = nullptr) const;  // no teller: the chronicle
   std::string whyIt(const Past& e) const;                    // short title, "the feud over the mill race"
