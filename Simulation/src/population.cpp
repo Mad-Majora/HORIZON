@@ -17,19 +17,20 @@ int familyIndex(const std::string& f) { for (int i = 0; i < kHouses; ++i) if (f 
 const char* familyName(int i) { return kFamilies[i]; }
 const char* givenName(bool female, Rng& r) { return female ? any(kWomen, r) : any(kMen, r); }
 
-Person& Town::newPerson(bool female, int birthDay, const std::string& family) {
+Person& Town::newPerson(bool female, int birthDay, const std::string& family, Folk folk) {
   people_.emplace_back();
   Person& p = people_.back();
   p.id = static_cast<Id>(people_.size()) - 1;
   p.soul = (static_cast<int32_t>(index_) << 20) | p.id; p.livesIn = index_;
-  p.female = female; p.birthDay = birthDay; p.family = p.born = family; p.house = static_cast<int16_t>(familyIndex(family));
+  p.female = female; p.folk = folk; p.birthDay = birthDay; p.family = p.born = family; p.house = static_cast<int16_t>(familyIndex(family));
   for (int tries = 0; tries < 12; ++tries) {  // avoid two living people with one name
-    p.given = female ? any(kWomen, rng_) : any(kMen, rng_);
+    p.given = folkGiven(folk, female, rng_);
     bool clash = false;
     for (const Person& q : people_) if (q.id != p.id && q.alive && q.given == p.given && (q.family == p.family || tries < 6)) { clash = true; break; }
     if (!clash) break;
   }
   p.hair = static_cast<uint8_t>(rng_.below(6)); p.build = static_cast<uint8_t>(rng_.below(4));
+  p.god = static_cast<uint8_t>(patron());
   p.hobby = static_cast<Hobby>(rng_.below(static_cast<int>(Hobby::Count)));
   float o = rng_.unit();
   p.likesMen = female ? o < 0.93f : o > 0.93f || o < 0.03f;
@@ -47,6 +48,7 @@ void Town::inheritTraits(Person& c, const Person* m, const Person* f) {
     if (f) { base += f->trait[i]; ++n; }
     if (n) c.trait[i] = clampf(base / static_cast<float>(n) * 0.55f + rng_.bell() * 0.40f, -1, 1);
   }
+  if (m || f) { const Person& g = m && (!f || rng_.chance(0.6f)) ? *m : *f; c.god = static_cast<uint8_t>(shownGod(g)); }  // children are taught what their parents say, not what they do
   if (m && f) c.hair = rng_.chance(0.5f) ? m->hair : f->hair;
 }
 
@@ -132,7 +134,8 @@ void Town::populate(int population) {
   int day = today(), families = 0;
   std::vector<int> order; for (int i = 0; i < 50; ++i) order.push_back(i);
   for (size_t i = order.size() - 1; i > 0; --i) std::swap(order[i], order[static_cast<size_t>(r.below(static_cast<int>(i) + 1))]);
-  auto bornAt = [&](int years) { return day - years * kDaysPerYear - r.below(kDaysPerYear); };
+  auto bornAt = [&](int years, Folk f) { return day - daysLivedAt(f, years) - r.below(years < 18 ? kDaysPerYear : static_cast<int>(static_cast<float>(kDaysPerYear) * folkInfo(f).pace * 0.98f)); };
+  auto called = [&](Folk f, const std::string& old) { return bretonnian(f) ? old : folkFamily(f, r); };
   std::vector<Id> elders;
   while (static_cast<int>(people_.size()) < population) {
     std::string fam = kFamilies[order[static_cast<size_t>(families++ % 50)]];
@@ -140,40 +143,43 @@ void Town::populate(int population) {
     size_t first = people_.size();
     if (kind < 0.68f) {  // a couple, usually with children
       int a = r.between(22, 62);
-      Id x = newPerson(true, bornAt(a), fam).id, y = newPerson(false, bornAt(std::max(20, a + r.between(-4, 6))), fam).id;
+      const Folk hers = pickFolk(r), his = matchFolk(hers, r); const std::string her = called(hers, fam), name = bretonnian(his) && bretonnian(hers) ? fam : folkInfo(his).shares && his == hers ? her : called(his, kFamilies[r.below(50)]);
+      Id x = newPerson(true, bornAt(a, hers), her, hers).id; const int b = std::max(20, a + r.between(-4, 6)); Id y = newPerson(false, bornAt(b, his), name, his).id;
       if (r.chance(0.06f)) {  // same-sex couples raise children who lost their parents
         Person& q = P(y); q.female = P(x).female = r.chance(0.5f);
-        q.given = q.female ? any(kWomen, r) : any(kMen, r); P(x).given = P(x).female ? any(kWomen, r) : any(kMen, r);
+        q.given = folkGiven(q.folk, q.female, r); P(x).given = folkGiven(P(x).folk, P(x).female, r);
         for (Id i : {x, y}) { P(i).likesMen = !P(i).female; P(i).likesWomen = P(i).female; }
       } else { P(x).likesMen = true; P(y).likesWomen = true; }
-      P(x).born = kFamilies[r.below(50)];
+      { const std::string was = kFamilies[r.below(50)]; if (bretonnian(hers)) P(x).born = was; }
       P(x).partner = y; P(y).partner = x; P(x).bond = P(y).bond = Bond::Married;
       P(x).bondDay = P(y).bondDay = day - (a - 20) * kDaysPerYear;
       int kids = a < 25 ? r.below(2) : r.between(0, 4);
       for (int c = 0; c < kids; ++c) {
         int ca = r.between(0, a - 20);
         if (ca > 19) continue;  // grown and gone to other homes
-        const bool girl = r.chance(0.5f); Person& ch = newPerson(girl, bornAt(ca), fam);
+        const bool girl = r.chance(0.5f); const Folk kind_of = childFolk(hers, his, r); const std::string theirs = childFamily(kind_of, girl, P(x), &P(y)); Person& ch = newPerson(girl, bornAt(ca, kind_of), theirs, kind_of);
         ch.mother = x; ch.father = y; inheritTraits(ch, &P(x), &P(y));
         P(x).children.push_back(ch.id); P(y).children.push_back(ch.id);
       }
     } else if (kind < 0.80f) {  // someone old, living alone
-      const bool woman = r.chance(0.55f); Person& e = newPerson(woman, bornAt(r.between(63, 80)), fam); elders.push_back(e.id);
+      const bool woman = r.chance(0.55f); const Folk f = pickFolk(r); const std::string name = called(f, fam); Person& e = newPerson(woman, bornAt(r.between(63, 80), f), name, f); elders.push_back(e.id);
     } else {  // young adults, alone or sharing with a sibling
       int n = r.between(1, 2);
-      for (int i = 0; i < n; ++i) { const bool woman = r.chance(0.5f); newPerson(woman, bornAt(r.between(18, 34)), fam); }
+      const Folk f = pickFolk(r); const std::string name = called(f, fam);
+      for (int i = 0; i < n; ++i) { const bool woman = r.chance(0.5f); const std::string own = i > 0 && !folkInfo(f).shares ? folkFamily(f, r) : name; newPerson(woman, bornAt(r.between(18, 34), f), own, f); }
     }
     int size = static_cast<int>(people_.size() - first);
     Id home = findHome(size);
     Id hh = newHousehold(home, r.range(60, 420));
     for (size_t i = first; i < people_.size(); ++i) joinHousehold(static_cast<Id>(i), hh);
   }
+  for (Person& p : people_) if (p.folk == Folk::Orc) p.family = p.born = orcName(p.family, p.female);
   // Some elders are parents of the middle generation.
   for (Person& p : people_) {
     int a = ageOn(p, day);
     if (a < 25 || a > 45 || p.mother >= 0 || p.father >= 0 || elders.empty() || !r.chance(0.4f)) continue;
     Id e = elders[static_cast<size_t>(r.below(static_cast<int>(elders.size())))];
-    if (ageOn(P(e), day) - a < 20 || P(e).children.size() > 4) continue;
+    if (ageOn(P(e), day) - a < 20 || P(e).children.size() > 4 || !couldBeParent(P(e).folk, p.folk) || p.birthDay - P(e).birthDay < 19 * kDaysPerYear || (p.folk == Folk::Orc && P(e).female)) continue;
     if (p.partner >= 0 && (p.partner == e || P(p.partner).mother == e || P(p.partner).father == e)) continue;
     (P(e).female ? p.mother : p.father) = e; P(e).children.push_back(p.id); inheritTraits(p, &P(e), nullptr);
   }
@@ -181,7 +187,7 @@ void Town::populate(int population) {
   for (Person& p : people_) {
     int a = ageOn(p, day);
     if (a < 14) continue;
-    int craft = r.below(kBizKinds);
+    int craft = r.below(kBizKinds); if (!bretonnian(p.folk) && r.chance(0.55f)) craft = static_cast<int>(folkInfo(p.folk).craft[r.below(2)]);
     p.skill[craft] = clampf(static_cast<float>(a - 14) * r.range(1.0f, 2.4f) + 8, 5, 92);
     const int second = r.below(kBizKinds); p.skill[second] += r.range(3, 25);
   }
@@ -216,7 +222,7 @@ void Town::populate(int population) {
     if (!pl.name.empty()) { b.name = pl.name; continue; }
     std::string who = b.owner >= 0 ? P(b.owner).family + "'s " : "The ";
     switch (b.kind) {
-      case BizKind::Temple: { static const char* const t[] = {"Temple of the Kindled Star", "Temple of the Quiet Mother", "Temple of the Open Road"}; b.name = t[temples++ % 3]; break; }
+      case BizKind::Temple: b.name = std::string("Temple of ") + lore::kPair[(patron() + 3 * temples++) % lore::kPairs].title; break;
       case BizKind::Watch: b.name = "Watch House"; break;
       case BizKind::Hall: b.name = kind_ == SiteKind::City ? "High Hall" : "Town Hall"; break;
       case BizKind::School: b.name = "Schoolhouse"; break;
@@ -225,7 +231,7 @@ void Town::populate(int population) {
     }
     pl.name = b.name;
   }
-  for (Person& p : people_) chooseDream(p);
+  for (Person& p : people_) { chooseDream(p); if (ageOn(p, day) >= 16) chooseGod(p); }
   if (inRegion_) {  // what the place gets through in a day, so that trade starts from something true
     const float n = static_cast<float>(people_.size()), h = static_cast<float>(households_.size());
     const std::pair<Good, float> daily[] = {{Good::Bread, n * 0.5f}, {Good::Vegetables, n * 0.3f}, {Good::Fish, n * 0.12f}, {Good::Meat, n * 0.08f}, {Good::Wood, h * 0.8f}, {Good::Clothes, n * 0.0045f}, {Good::Tools, h * 0.0056f}, {Good::Furniture, h * 0.0033f}, {Good::Medicine, n * 0.004f}, {Good::Luxury, h * 0.01f}};
@@ -244,7 +250,7 @@ Id Town::openBusiness(Id place) {
   }
   switch (b.kind) {
     case BizKind::Tavern: b.name = kTavern[(seed_ >> 8) % 8]; break;
-    case BizKind::Temple: { static const char* const t[] = {"Temple of the Kindled Star", "Temple of the Quiet Mother", "Temple of the Open Road"}; b.name = t[(seed_ >> 12) % 3]; break; }
+    case BizKind::Temple: b.name = std::string("Temple of ") + lore::kPair[patron()].title; break;
     case BizKind::Mine: b.name = "the new mine"; break;
     default: b.name = (best >= 0 ? P(best).family + "'s " : "The ") + std::string(placeKindName(b.kind)); break;
   }
@@ -268,7 +274,7 @@ void Town::seedRelationships() {
   for (size_t i = 0; i < n; ++i) for (size_t j = i + 1; j < n; ++j) {
     const Person &a = people_[i], &b = people_[j];
     if (a.household == b.household || related(a, b)) continue;
-    int gap = std::abs(a.birthDay - b.birthDay) / kDaysPerYear;
+    int gap = std::abs(ageOn(a, today()) - ageOn(b, today()));
     float know = 0.05f;
     if (a.business >= 0 && a.business == b.business) know = 1; else if (gap < 6) know = 0.16f;
     if (reach(houseOf(a).home, houseOf(b).home) <= 1) know += 0.4f;

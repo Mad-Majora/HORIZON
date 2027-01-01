@@ -37,7 +37,7 @@ bool hearthed(Verb v) { return v == Verb::Boil || v == Verb::Bake || v == Verb::
 bool holds(const Place& p, FurnKind k) { for (const Furn& f : p.furniture) if (f.kind == k) return true; return false; }
 Thing rawThing(S s, int32_t today) { Thing t; t.parts = {{s, 1}}; t.made = today; t.how = stuffName(s); t.work = 0; return t; }
 bool alike(const Thing& a, const Thing& b) {
-  if (a.form != b.form || a.parts.size() != b.parts.size() || a.made != b.made || a.kept != b.kept || a.tint != b.tint || a.size != b.size || a.cooked != b.cooked || a.burnt != b.burnt || a.dry != b.dry || a.work != b.work || a.edge != b.edge || a.temper != b.temper || a.polish != b.polish || a.fired != b.fired || a.hafted != b.hafted || a.strung != b.strung || a.leather != b.leather || a.name != b.name || a.how != b.how) return false;
+  if (a.form != b.form || a.parts.size() != b.parts.size() || a.made != b.made || a.kept != b.kept || a.tint != b.tint || a.size != b.size || a.cooked != b.cooked || a.burnt != b.burnt || a.dry != b.dry || a.work != b.work || a.edge != b.edge || a.temper != b.temper || a.polish != b.polish || a.fired != b.fired || a.hafted != b.hafted || a.strung != b.strung || a.leather != b.leather || a.name != b.name || a.how != b.how || a.charm != b.charm || a.charmed != b.charmed) return false;
   for (size_t i = 0; i < a.parts.size(); ++i) if (a.parts[i].stuff != b.parts[i].stuff || a.parts[i].share != b.parts[i].share) return false;
   return true;
 }
@@ -86,8 +86,8 @@ std::string Town::tasteTalk(const Person& p) const {
 
 // ---------------------------------------------------------------- finding things
 
-float Region::armed() const { const Thing* t = craft_ && craft_->wield >= 0 ? craft_->find(craft_->wield) : nullptr; return t ? weaponOf(*t, static_cast<int32_t>(now_ / kDay)) * 1.4f : 0.0f; }
-float Region::turned(float hit) const { const Thing* t = craft_ && craft_->wear >= 0 ? craft_->find(craft_->wear) : nullptr; return t ? hit * (1 - 0.6f * guardOf(*t, static_cast<int32_t>(now_ / kDay))) : hit; }
+float Region::armed() const { const Thing* t = craft_ && craft_->wield >= 0 ? craft_->find(craft_->wield) : nullptr; return t ? weaponOf(*t, static_cast<int32_t>(now_ / kDay)) * 1.4f + 0.35f * std::max(charmed(School::Curse), charmed(School::Fire)) : 0.0f; }
+float Region::turned(float hit) const { const Thing* t = craft_ && craft_->wear >= 0 ? craft_->find(craft_->wear) : nullptr; hit *= 1 - 0.35f * charmed(School::Ward); return t ? hit * (1 - 0.6f * guardOf(*t, static_cast<int32_t>(now_ / kDay))) : hit; }
 
 std::vector<Growing> Region::growing(Ground g) const {
   std::vector<Growing> out; if (player_ < 0 || g >= Ground::Count) return out; const Vec2 at0 = playerCell(); const int cx = static_cast<int>(at0.x), cy = static_cast<int>(at0.y), reach = outside_ ? 1 : 5; int fields = 0, woods = 0, wet = 0, hills = 0, high = 0, sea = 0;
@@ -244,7 +244,7 @@ DeedResult Region::giveThing(int32_t id, Id who) {
 
 bool Region::thingSound(const Thing& t) {
   const auto ok = [](float v, float lo, float hi) { return v >= lo && v <= hi; }; const auto text = [](const std::string& s) { return s.size() <= 400; };
-  if (t.form >= F::Count || t.parts.empty() || t.parts.size() > 8 || t.count < 1 || t.count > 9999 || !ok(t.size, 0.01f, 100) || !ok(t.cooked, 0, 1) || !ok(t.burnt, 0, 1) || !ok(t.dry, 0, 1) || !ok(t.work, 0, 1) || !ok(t.edge, 0, 1) || !ok(t.temper, 0, 1) || !ok(t.polish, 0, 1) || !ok(t.fired, 0, 1) || t.made < -100000 || t.made > 10000000 || t.kept > 10000000 || t.kept < -1 || t.tint < -1 || t.tint > 0xffffff || !text(t.name) || !text(t.how)) return false;
+  if (t.form >= F::Count || t.parts.empty() || t.parts.size() > 8 || t.count < 1 || t.count > 9999 || !ok(t.size, 0.01f, 100) || !ok(t.cooked, 0, 1) || !ok(t.burnt, 0, 1) || !ok(t.dry, 0, 1) || !ok(t.work, 0, 1) || !ok(t.edge, 0, 1) || !ok(t.temper, 0, 1) || !ok(t.polish, 0, 1) || !ok(t.fired, 0, 1) || t.made < -100000 || t.made > 10000000 || t.kept > 10000000 || t.kept < -1 || t.tint < -1 || t.tint > 0xffffff || t.charm < -1 || t.charm >= kSchools || t.charm == static_cast<int8_t>(School::Enchant) || t.charmed > 100 || !text(t.name) || !text(t.how)) return false;
   float sum = 0; for (const Part& p : t.parts) { if (p.stuff >= S::Count || !ok(p.share, 0, 1.01f)) return false; sum += p.share; } if (!ok(sum, 0.9f, 1.1f)) return false;
   return true;
 }

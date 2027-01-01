@@ -87,7 +87,7 @@ DeedResult Town::deed(Deed d, Id target, Id about, int amount) {
   Person& q = P(target); Person& me = P(player_); Household& mine = houseOf(me);
   const std::string n = q.given; const bool child = ageOn(q, today()) < 14, adult = ageOn(q, today()) >= 18;
   if (asleep(q) && d != Deed::Steal) return {false, n + " is asleep."};
-  rel(target, player_); const float aff0 = findRel(target, player_)->affection, c = compat(q, me);
+  rel(target, player_); const float aff0 = findRel(target, player_)->affection, c = clampf(compat(q, me) + (magic_ && magic_->shining > static_cast<int32_t>(now_ / 60) ? magic_->shine : 0.0f), -1, 1);
   auto bump = [&](float a, float t, float resp) { Rel& x = rel(target, player_); x.affection = clampf(x.affection + a, -100, 100); x.trust = clampf(x.trust + t, -100, 100); x.respect = clampf(x.respect + resp, -100, 100); x.familiarity = clampf(x.familiarity + 5, 0, 100); x.lastMetDay = today(); };
   auto seenHere = [&](int32_t e) { witness(e, me.act.place); int k = 0; for (Id i : L(me.act.place).occupants) if (i != target && i != player_ && awakeHere(P(i), me.act.place)) ++k; return k; };
   auto spread = [&](int k) { return k == 0 ? std::string(" Nobody else was there.") : " " + std::to_string(k) + (k == 1 ? " other person" : " others") + " saw it."; };
@@ -95,7 +95,7 @@ DeedResult Town::deed(Deed d, Id target, Id about, int amount) {
   switch (d) {
     case Deed::Compliment: if (q.trait[Worry] > 0.5f && aff0 < 5) { bump(0.5f, -1, 0); out = n + " looks at you sideways, unsure what you want."; } else { bump(3 + q.trait[Sociability], 0.5f, 0); q.mood = clampf(q.mood + 4, -100, 100); out = n + (q.trait[Kindness] > 0 ? " laughs and tells you to stop, clearly pleased." : " grunts, but stands a little taller."); } break;
     case Deed::Joke: if (rng_.unit() < 0.55f + c * 0.3f + q.mood * 0.002f) { bump(4, 1, 0); q.joy = clampf(q.joy + 10, 0, 100); out = n + " snorts with laughter."; } else { bump(-2, 0, -1); out = "The joke dies in the air. " + n + " waits for it to be over."; } break;
-    case Deed::Insult: { int32_t e = happen(Ev::Insult, player_, target, me.act.place, 0, 0); bump(-14, -6, -4); int k = seenHere(e); out = n + (q.trait[Courage] > 0.3f ? " steps closer. \"Say that again.\"" : q.trait[Kindness] < -0.2f ? " gives it back to you, twice as sharp." : " goes red and says nothing.") + spread(k); break; }
+    case Deed::Insult: { int32_t e = happen(Ev::Insult, player_, target, me.act.place, 0, 0); bump(-14, -6, -4); int k = seenHere(e); out = n + (q.trait[Courage] > 0.3f ? " steps closer. \"Say that again.\"" : q.trait[Kindness] < -0.2f ? " gives it back to you, twice as sharp." : " goes red and says nothing.") + (past_ && e % 3 == 0 ? " You called them a gate-opener, and that is the worst word there is in " + std::string(lore::kLand) + "." : std::string()) + spread(k); break; }
     case Deed::Gift: { float g = static_cast<float>(std::max(1, amount)); if (mine.coin < g) return {false, "You do not have that much."};
       mine.coin -= g; houseOf(q).coin += g; float poor = houseOf(q).coin < 80 ? 2.2f : houseOf(q).coin > 500 ? 0.5f : 1.0f;
       int32_t e = happen(Ev::Gift, player_, target, me.act.place, g, 1); bump(std::min(18.0f, 2 + g * 0.35f * poor), 3 * poor, 2); int k = seenHere(e);
