@@ -2,6 +2,7 @@
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "GameFramework/HUD.h"
@@ -26,7 +27,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -48,6 +49,10 @@ const FView Views[] = {
 	{ TEXT("4-autumn-woods"), 9.f, FVector(-900, -1100, 400), 1.f, 0.f, Sky(0.3f, 0.3f), false, true, 60.f, EFind::Nothing, 1.f },
 	{ TEXT("6-two-moons"), 20.6f, FVector(-210, -90, 700), 15.f, 0.f, Sky(0.2f, 0.2f), false, true, 25.f },
 	{ TEXT("5-glowgrass"), 21.5f, FVector(0, 0, 190), 2.f, 0.f, Sky(0.15f, 0.2f), false, false, 20.f, EFind::Glow },
+	// Kind of place, and kind of hall.
+	{ TEXT("9-cave-pool"), 11.f, FVector(2, 26, 165), -9.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
+	{ TEXT("a-deep-tomb"), 11.f, FVector(1, 22, 165), -9.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
+	{ TEXT("b-old-street"), 15.5f, FVector(0, 1, 165), -3.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Hall },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
 };
 }
@@ -118,6 +123,44 @@ bool AHorizonPhotographer::SetUpShot()
 				Most = Company;
 				Where = Stand;
 				Aim.Yaw = Turn + 180.0;
+				break;
+			}
+		}
+	}
+	else if (View.Find == EFind::Hall)
+	{
+		// Go into the first old place of that kind, and look along the hall with a torch in hand.
+		if (Sim->IsInside())
+		{
+			const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Feet);
+			if (!Sheets.IsEmpty()) { Sim->DoThis(0, Sheets[0].Labels.Num() - 1); }
+		}
+		const hz::Region* Region = Sim->GetRegion();
+		for (size_t M = 0; M < Region->history().marks.size() && !Sim->IsInside(); ++M)
+		{
+			if (static_cast<int32>(Region->history().marks[M].kind) != FMath::RoundToInt32(View.Offset.X)) { continue; }
+			const hz::Country::Landmark& L = Sim->GetCountry()->landmarks[M];
+			const FVector Spot = FVector(L.x + L.flat * 0.5f, L.y, L.z) * 100.0;
+			Sim->PlacePlayer(Spot);
+			for (int32 K = 0; K < 6 && !Sim->GetThreat().IsEmpty(); ++K) { Sim->FaceThreat(EHorizonStance::Run); }
+			const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Spot);
+			for (int32 S = 0; S < Sheets.Num() && !Sim->IsInside(); ++S)
+			{
+				const int32 In = Sheets[S].Labels.IndexOfByPredicate([](const FString& Label) { return Label.StartsWith(TEXT("Go inside")); });
+				if (In != INDEX_NONE) { Sim->DoThis(S, In); break; }
+			}
+		}
+		if (Sim->IsInside())
+		{
+			const std::vector<hz::Hall>& Halls = Region->depths().delves[static_cast<size_t>(Region->depths().inside)].halls;
+			for (size_t H = 0; H < Halls.size(); ++H)
+			{
+				FVector Middle;
+				FVector2D Size;
+				if (static_cast<int32>(Halls[H].kind) != FMath::RoundToInt32(View.Offset.Y) || !Sim->GetHall(static_cast<int32>(H), Middle, Size)) { continue; }
+				const bool bLong = Size.X >= Size.Y;
+				Where = Middle + FVector(bLong ? Size.X * -0.42 : Size.X * 0.12, bLong ? Size.Y * 0.12 : Size.Y * -0.42, View.Offset.Z);
+				Aim.Yaw = bLong ? -6.0 : 84.0;
 				break;
 			}
 		}
@@ -213,6 +256,16 @@ bool AHorizonPhotographer::SetUpShot()
 	FPostProcessSettings& Eye = Camera->GetCameraComponent()->PostProcessSettings;
 	Eye.bOverride_AutoExposureSpeedUp = Eye.bOverride_AutoExposureSpeedDown = true;
 	Eye.AutoExposureSpeedUp = Eye.AutoExposureSpeedDown = 20.f;
+	if (View.Find == EFind::Hall)
+	{
+		UPointLightComponent* Torch = NewObject<UPointLightComponent>(Camera);
+		Torch->SetupAttachment(Camera->GetCameraComponent());
+		Torch->SetRelativeLocation(FVector(35.f, 30.f, -35.f));
+		Torch->SetIntensityUnits(ELightUnits::Lumens);
+		Torch->SetIntensity(1100.f);
+		Torch->SetLightColor(FLinearColor(1.f, 0.6f, 0.3f));
+		Torch->RegisterComponent();
+	}
 	Player->SetViewTarget(Camera);
 	return true;
 }

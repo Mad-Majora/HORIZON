@@ -435,6 +435,69 @@ void bookSheets(Region& region, Bench& bench, std::vector<Sheet>& all)
 }
 }
 
+namespace
+{
+const char* wayTo(const Hall& from, const Hall& to) { return to.gx > from.gx ? "east" : to.gx < from.gx ? "west" : to.gy > from.gy ? "south" : "north"; }
+
+/** What was carried out of the old places, to read again or to sell. */
+void spoilSheet(Region& region, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	const Depths& w = region.depths();
+	Sheet sheet{"What you brought back", "", {}};
+	for (size_t m = 0; m < w.delves.size(); ++m)
+	{
+		for (size_t i = 0; i < w.delves[m].relics.size() && sheet.list.size() < 8; ++i)
+		{
+			const Relic& q = w.delves[m].relics[i];
+			if (q.held != Held::Carried || q.kind == RelicKind::Key) { continue; }
+			const int id = relicId(static_cast<int>(m), static_cast<int>(i));
+			const std::string name = region.relicName(id);
+			sheet.list.push_back({"Look at " + name, [r, id] { return r->readRelic(id); }});
+			if (w.inside < 0 && !region.playerOutside()) { sheet.list.push_back({"Sell " + name, [r, id] { return r->sellRelic(id); }}); }
+		}
+	}
+	sheet.note = "Somebody's family may still be looking for some of it.";
+	keep(all, std::move(sheet));
+}
+
+void insideSheets(Region& region, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	const Depths& w = region.depths();
+	const int mark = w.inside, at = w.at;
+	const Delve& d = w.delves[static_cast<size_t>(mark)];
+	const Hall& hall = d.halls[static_cast<size_t>(at)];
+	Sheet here{hallName(hall.kind), region.hallText() + (w.light > 0 ? " You have light for another " + std::to_string((w.light + 9) / 10 * 10) + " minutes." : " You have no torches left."), {}};
+	for (const Missing& m : w.missing)
+	{
+		if (m.delve == mark && m.hall == at && m.until > 0) { here.list.push_back({m.dead ? "Cover the body" : "Get them out from under the stones", [r] { return r->freeTrapped(); }}); break; }
+	}
+	here.list.push_back({"Search every corner, for half an hour", [r] { return r->search(); }});
+	for (size_t i = 0; i < d.relics.size() && here.list.size() < 6; ++i)
+	{
+		const Relic& q = d.relics[i];
+		if (q.hall != at || q.hidden || q.held != Held::There) { continue; }
+		const int id = relicId(mark, static_cast<int>(i));
+		if (q.kind == RelicKind::Stone) { here.list.push_back({"Read the words in the stone", [r, id] { return r->readRelic(id); }}); }
+		else { here.list.push_back({"Take " + region.relicName(id), [r, id] { return r->take(id); }}); }
+	}
+	for (size_t i = 0; i < d.gaps.size() && here.list.size() < 8; ++i)
+	{
+		const Gap& g = d.gaps[i];
+		if (!g.shut || g.kind == GapKind::Hidden || (g.a != at && g.b != at)) { continue; }
+		const int gap = static_cast<int>(i);
+		const std::string way = wayTo(hall, d.halls[static_cast<size_t>(g.a == at ? g.b : g.a)]);
+		bool key = false;
+		for (const Relic& q : d.relics) { key = key || (q.kind == RelicKind::Key && q.look == gap && q.held == Held::Carried); }
+		here.list.push_back({g.kind == GapKind::Rubble ? "Clear the stones from the way " + way : key ? "Unlock the door to the " + way : "Try to force the door to the " + way, [r, gap] { return r->force(gap); }});
+	}
+	here.list.push_back({"Go back out the way you came", [r] { return r->leaveDeep(); }});
+	keep(all, std::move(here));
+	spoilSheet(region, all);
+}
+}
+
 std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 {
 	std::vector<Sheet> all;
@@ -521,6 +584,17 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 
 	Sheet present{"Give them something", "", {}};
 	const int32_t today = static_cast<int32_t>(region.now() / kDay);
+	const std::vector<Delve>& old = region.depths().delves;
+	for (size_t m = 0; m < old.size(); ++m)
+	{
+		for (size_t i = 0; i < old[m].relics.size() && present.list.size() < 4; ++i)
+		{
+			const Relic& q = old[m].relics[i];
+			if (q.held != Held::Carried || q.kind == RelicKind::Key) { continue; }
+			const int32_t id = relicId(static_cast<int>(m), static_cast<int>(i));
+			present.list.push_back({capital(region.relicName(id)) + (q.house >= 0 && q.house == p.house ? ", which was their family's" : ""), [r, id, who] { return r->giveRelic(id, who); }});
+		}
+	}
 	for (const bool made : {true, false})  // what was made by hand comes first
 	{
 		for (const Thing& t : region.craft().things)
@@ -539,7 +613,8 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 	std::vector<Sheet> all;
 	Region* r = &region;
 	const int here = region.playerTown();
-	if (here < 0 || region.depths().inside >= 0) { return all; }
+	if (here < 0) { return all; }
+	if (region.depths().inside >= 0) { insideSheets(region, all); return all; }
 	Town& town = region.at(here);
 	const Person& me = person(town, town.player());
 	const bool outside = region.playerOutside();
@@ -548,6 +623,12 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 	{
 		Sheet sight{region.landmarks()[static_cast<size_t>(landmark)].name, "", {{"Look at it", [r, landmark] { return said(r->landmarkText(landmark)); }}}};
 		if (!region.landmarkPast(landmark).empty()) { sight.list.push_back({"Remember what is said of it", [r, landmark] { return said(r->landmarkPast(landmark)); }}); }
+		if (outside && landmark < static_cast<int>(region.depths().delves.size()))
+		{
+			sight.note = region.delveText(landmark);
+			sight.list.push_back({"Go inside, with six torches for 12 coins", [r, landmark] { return r->enter(landmark, 0, 6); }});
+			sight.list.push_back({"Go inside without a light", [r, landmark] { return r->enter(landmark, 0, 0); }});
+		}
 		keep(all, std::move(sight));
 	}
 
@@ -631,6 +712,7 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 		for (size_t i = t.events().size(); i-- > 0 && told < 3;) { if (t.events()[i].weight >= 1) { text += (told++ ? ". " : "") + t.describe(t.events()[i]); } }
 		return said(text.empty() ? "Nothing much." : text + "."); }});
 	keep(all, std::move(self));
+	spoilSheet(region, all);
 	const Magic& magic = region.magic();
 	Sheet arts{"Magic", "", {}};
 	auto cast = [r](School g, int target) { return [r, g, target] { return r->cast(g, target); }; };

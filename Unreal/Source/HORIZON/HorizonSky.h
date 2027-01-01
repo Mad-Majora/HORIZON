@@ -6,6 +6,7 @@
 
 class ADirectionalLight;
 class AExponentialHeightFog;
+class ASkyLight;
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
 
@@ -33,8 +34,9 @@ private:
 	UPROPERTY() TObjectPtr<ADirectionalLight> Sun;
 	UPROPERTY() TObjectPtr<ADirectionalLight> Moon;
 	UPROPERTY() TObjectPtr<AExponentialHeightFog> Haze;
+	UPROPERTY() TObjectPtr<ASkyLight> SkyFill;
 	/** The great moon, its ring and the small moon, drawn far off and carried along with whoever looks. */
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Moons;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> MoonPaint;
-	float Overcast = 0.f, LastHour = 0.f, Valley = 0.f;
+	float Overcast = 0.f, LastHour = 0.f, Valley = 0.f, Shelter = 0.f;
 };

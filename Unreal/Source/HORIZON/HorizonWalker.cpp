@@ -104,7 +104,11 @@ void AHorizonWalker::Look(float Value)
 
 void AHorizonWalker::Run() { GetCharacterMovement()->MaxWalkSpeed = RunSpeed; }
 void AHorizonWalker::Walk() { GetCharacterMovement()->MaxWalkSpeed = WalkSpeed; }
-void AHorizonWalker::ToggleLantern() { Lantern->ToggleVisibility(); }
+void AHorizonWalker::ToggleLantern()
+{
+	if (Sim() && Sim()->IsInside() && Sim()->GetTorchlight() <= 0) { Say(TEXT("You have nothing left to burn.")); return; }
+	Lantern->ToggleVisibility();
+}
 
 void AHorizonWalker::HurryTime()
 {
@@ -118,10 +122,36 @@ void AHorizonWalker::NormalTime()
 
 bool AHorizonWalker::IsAfloat() const { return GetCharacterMovement()->IsFlying(); }
 
+void AHorizonWalker::Follow()
+{
+	UHorizonTownSubsystem* Town = Sim();
+	FVector Feet;
+	if (!Town || !Town->TakeMove(Feet)) { return; }
+	Hands->ReleaseComponent();
+	TeleportTo(Feet + FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f), GetActorRotation(), false, true);
+	GetCharacterMovement()->StopMovementImmediately();
+	if (IsAfloat()) { GetCharacterMovement()->SetMovementMode(MOVE_Falling); }
+	Placed = Feet;
+	// The way in is in the north wall.
+	if (Town->IsInside() && !bDelving && Controller) { Controller->SetControlRotation(FRotator(0, 90, 0)); }
+	APlayerController* Player = Cast<APlayerController>(Controller);
+	if (Player && Player->PlayerCameraManager) { Player->PlayerCameraManager->StartCameraFade(1.f, 0.f, 1.5f, FLinearColor::Black); }
+}
+
 void AHorizonWalker::Wade()
 {
 	const UHorizonTownSubsystem* Town = Sim();
 	if (!Town || !Town->HasTown()) { return; }
+	if (Town->IsInside())
+	{
+		const FVector Up(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), Feet = GetActorLocation() - Up, Kept = Town->KeepInHall(Feet);
+		if (!Kept.Equals(Feet, 0.1))
+		{
+			SetActorLocation(Kept + Up + FVector(0, 0, Kept.Z > Feet.Z + 1.0 ? 4.0 : 0.0));
+			GetCharacterMovement()->StopMovementImmediately();
+		}
+		return;
+	}
 	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	const FVector Kept = Town->KeepInside(GetActorLocation());
 	if (!Kept.Equals(GetActorLocation(), 0.1)) { SetActorLocation(Kept); }
@@ -163,12 +193,16 @@ void AHorizonWalker::Use()
 		return;
 	}
 	if (Facing >= 0) { Ask(EHorizonTopic::Greeting); return; }
+	if (Sim() && Sim()->IsInside())
+	{
+		if (const FString Told = Sim()->UseAtHand(From, Ahead); !Told.IsEmpty()) { Say(Told); Follow(); return; }
+	}
 
 	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	FVector Feet;
 	if (Sim() && Sim()->FindStairs(GetActorLocation() - FVector(0, 0, Half), Ahead.Z >= -0.2, Feet))
 	{
-		TeleportTo(Feet + FVector(0, 0, Half + 3.f), GetActorRotation());
+		TeleportTo(Feet + FVector(0, 0, Half + 3.f), GetActorRotation(), false, Sim()->IsInside());
 		GetCharacterMovement()->StopMovementImmediately();
 	}
 }
@@ -226,8 +260,14 @@ void AHorizonWalker::Choose(int32 Number)
 	if (!Town) { return; }
 	if (!Threat.IsEmpty())
 	{
-		if (Number > 3) { return; }
+		if (Number > 3)
+		{
+			if (const FString Told = Town->SayName(Number - 4); !Told.IsEmpty()) { Say(Told); }
+			Threat = Town->GetThreat();
+			return;
+		}
 		Say(Town->FaceThreat(static_cast<EHorizonStance>(Number)));
+		Follow();
 		Threat = Town->GetThreat();
 		return;
 	}
@@ -242,6 +282,7 @@ void AHorizonWalker::Choose(int32 Number)
 	if (const FString Told = Town->DoThis(On, Number); !Told.IsEmpty()) { Say(Told); }
 	Meet(With);
 	Placed = FVector(UE_BIG_NUMBER);
+	Follow();
 	if (Town->GetLay() != Lay)
 	{
 		// The ground was levelled for a new settlement.
@@ -308,6 +349,7 @@ void AHorizonWalker::PressLoad() { Say(LoadGame() ? TEXT("You are back where you
 void AHorizonWalker::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	Follow();
 	Wade();
 	if (IsHolding())
 	{
@@ -327,7 +369,16 @@ void AHorizonWalker::Tick(float DeltaTime)
 	if (UHorizonTownSubsystem* Town = Sim())
 	{
 		const FVector Feet = GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
-		if (FVector::DistSquared(Feet, Placed) > FMath::Square(50.0)) { Placed = Feet; Town->PlacePlayer(Feet); }
+		if (FVector::DistSquared(Feet, Placed) > FMath::Square(50.0)) { Placed = Feet; Town->PlacePlayer(Feet, GetVelocity().Size2D() < (WalkSpeed + RunSpeed) / 2.f); }
+		AtHand = Town->GetAtHand(Eyes->GetComponentLocation(), GetViewRotation().Vector());
+		if (const bool bIn = Town->IsInside(); bIn || bDelving)
+		{
+			// Torches are lit on the way in, and burn down whether the player looks at them or not.
+			if (bIn != bDelving) { bDelving = bIn; Lantern->SetVisibility(bIn && Town->GetTorchlight() > 0); }
+			if (bIn && Town->GetTorchlight() <= 0 && Lantern->IsVisible()) { Lantern->SetVisibility(false); Say(TEXT("The last of your torches goes out.")); }
+			if (bIn) { Lantern->SetIntensity(1100.f * (1.f + 0.18f * FMath::PerlinNoise1D(static_cast<float>(GetWorld()->GetTimeSeconds()) * 5.f))); }
+			else { Lantern->SetIntensity(700.f); }
+		}
 		Threat = Town->GetThreat();
 		const FString Notice = Town->TakeNotice();
 		if (!Notice.IsEmpty()) { Say(Notice); }

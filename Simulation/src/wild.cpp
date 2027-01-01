@@ -586,7 +586,7 @@ std::string Region::beastPlace(int32_t band, int from) const { const Band* b = w
 bool Region::wildsSound() const {
   const Wilds& w = *wilds_; const int t = size(), side = map_.n / kBlock, l = static_cast<int>(w.legends.size()); auto num = [](float v, float lo, float hi) { return v >= lo && v <= hi; }; const float n = static_cast<float>(map_.n);
   auto codeOk = [&](int c) { const int b = c & (kFatal - 1); return c >= 0 && c < 2 * kFatal && b % 16 < kBeasts && b / 16 <= l; }; auto who = [&](int q, Id i) { return q >= 0 && q < t && i >= 0 && i < static_cast<Id>(town(q).people_.size()); };
-  if (outside_ && (player_ < 0 || depths_->inside >= 0 || town(player_).player_ < 0 || !town(player_).P(town(player_).player_).away || !num(cell_.x, 0, n) || !num(cell_.y, 0, n))) return false;
+  if (outside_ && (player_ < 0 || town(player_).player_ < 0 || !town(player_).P(town(player_).player_).away || !num(cell_.x, 0, n) || !num(cell_.y, 0, n))) return false;
   if (trophies_.size() > 50 || (mauled_ != -1 && !codeOk(mauled_))) return false;
   for (int32_t q : trophies_) if (!codeOk(q)) return false;
   if (w.grass.size() != ix(side * side) || w.dread.size() != ix(t) || !num(w.craft, 0, 100) || w.bound < -1 || w.bound >= t || l > 2000 || w.bands.size() > 5000) return false;
