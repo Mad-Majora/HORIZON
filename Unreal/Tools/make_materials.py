@@ -47,7 +47,7 @@ NORMAL = NOISE + """
 float level = 1 - z.puddle(Pos, Nrm, Wet);
 float3 q = z.turn(Pos) / 7; float a = z.n(q);
 float3 d = float3(z.n(q + float3(0.3,0,0)) - a, z.n(q + float3(0,0.3,0)) - a, z.n(q + float3(0,0,0.3)) - a);
-d = z.back(d) * Grain * 0.4 * level;
+d = z.back(d) * Grain * 0.28 * level;
 float2 w = Pos.xy / 100;
 d.xy += Ripple * float2(cos(w.x * 2.1 + w.y * 0.9 + Tim * 1.3) + 0.6 * cos(w.x * 5.3 - w.y * 2.2 + Tim * 2.1), cos(w.y * 2.4 - w.x * 0.7 + Tim * 1.1) + 0.6 * cos(w.y * 4.9 + w.x * 1.7 + Tim * 2.4));
 return normalize(Nrm - (d - Nrm * dot(d, Nrm)));
@@ -161,7 +161,7 @@ def make(name, two_sided=False, see_through=False, land=False, folk=False, leaf=
         paint = "min(lerp(1, Dye, Leaf) * pow(max(Corner, 0.0001), 2.2) * 8, 0.9)"
         write(COLOUR.replace("Tint", paint), FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Corner", "Dye", "Leaf", "Grain", "Wet", "Snow")
         write(ROUGH, FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "Wet", "Snow")
-        write("return %s * float3(1.1, 1.05, 0.5) * Leaf * 0.7 * (1 - Snow);" % paint, FLOAT3, P.MP_SUBSURFACE_COLOR, "Corner", "Dye", "Leaf", "Snow")
+        write("return %s * float3(1.1, 1.0, 0.6) * Leaf * 0.45 * (1 - Snow);" % paint, FLOAT3, P.MP_SUBSURFACE_COLOR, "Corner", "Dye", "Leaf", "Snow")
     elif folk:
         write(COLOUR.replace("Tint", "min(Dye * pow(max(Corner, 0.0001), 2.2) * 8, 0.9)"), FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Corner", "Dye", "Grain", "Wet", "Snow")
         write(ROUGH, FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "Wet", "Snow")

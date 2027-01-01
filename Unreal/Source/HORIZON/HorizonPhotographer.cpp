@@ -27,7 +27,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -46,7 +46,7 @@ const FView Views[] = {
 	{ TEXT("2-street-at-dusk"), 19.2f, FVector(-600, 0, 190), 5.f, 0.f, Sky(0.2f, 0.3f) },
 	{ TEXT("3-the-other-way"), 10.f, FVector(-500, 0, 260), 9.f, 180.f, Sky(0.3f, 0.3f) },
 	{ TEXT("7-peoples"), 12.3f, FVector(330, 0, 165), -5.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Peoples },
-	{ TEXT("4-autumn-woods"), 9.f, FVector(-900, -1100, 400), 1.f, 0.f, Sky(0.3f, 0.3f), false, true, 60.f, EFind::Nothing, 1.f },
+	{ TEXT("4-autumn-woods"), 9.f, FVector(0, 0, 230), 5.f, 0.f, Sky(0.3f, 0.3f), false, false, 60.f, EFind::Wood, 1.f },
 	{ TEXT("6-two-moons"), 20.6f, FVector(-210, -90, 700), 15.f, 0.f, Sky(0.2f, 0.2f), false, true, 25.f },
 	{ TEXT("5-glowgrass"), 21.5f, FVector(0, 0, 190), 2.f, 0.f, Sky(0.15f, 0.2f), false, false, 20.f, EFind::Glow },
 	// Kind of place, and kind of hall.
@@ -203,8 +203,23 @@ bool AHorizonPhotographer::SetUpShot()
 		{
 			const FVector Spot = FVector(Feet.X, Feet.Y, 0) + FRotator(0, I * 137.5, 0).Vector() * 10000.0 * FMath::Sqrt(double(I));
 			float Shine = 0.f;
-			for (int32 K = 1; K < 9; ++K) { for (int32 Side = -1; Side <= 1; ++Side) { Shine += Sim->GetMeadowGlow(Spot + FRotator(0, View.Yaw + Side * 25, 0).Vector() * K * 900.0); } }
+			for (int32 K = 1; K < 9; ++K) { for (int32 Side = -1; Side <= 1; ++Side) { Shine += Sim->GetMeadowGlow(Spot + FRotator(0, View.Yaw + Side * 25, 0).Vector() * K * 350.0) / K; } }
 			if (Shine > Most) { Most = Shine; Where = Spot; }
+		}
+		Where.Z = Sim->GetLandHeight(Where) + View.Offset.Z;
+		Aim.Yaw = View.Yaw;
+		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
+	}
+	else if (View.Find == EFind::Wood)
+	{
+		// The edge of the thickest wood: open where you stand, and trees all across the view.
+		float Most = -1e9f;
+		for (int32 I = 60; I < 1500; ++I)
+		{
+			const FVector Spot = FVector(Feet.X, Feet.Y, 0) + FRotator(0, I * 137.5, 0).Vector() * 6000.0 * FMath::Sqrt(double(I));
+			float Trees = -12.f * Sim->GetTreeChance(Spot);
+			for (int32 K = 1; K < 6; ++K) { for (int32 Side = -1; Side <= 1; ++Side) { Trees += Sim->GetTreeChance(Spot + FRotator(0, View.Yaw + Side * 30, 0).Vector() * (600.0 + K * 900.0)); } }
+			if (Trees > Most && Sim->GetLandHeight(Spot) > Sim->GetWaterHeight(Spot) + 50.f) { Most = Trees; Where = Spot; }
 		}
 		Where.Z = Sim->GetLandHeight(Where) + View.Offset.Z;
 		Aim.Yaw = View.Yaw;
