@@ -11,7 +11,7 @@ using figure::Mesh;
 using figure::V3;
 
 /** Wood has colours of its own. Leaves are painted around white, for a dye. */
-struct Plant { Mesh wood, leaf; };
+struct Plant { Mesh wood, leaf, glow; };  // glow shines by itself, at night
 
 enum class Tree : uint8_t { Oak, Birch, Pine, Fir, Snag, Count };
 constexpr int Trees = static_cast<int>(Tree::Count);
@@ -24,7 +24,7 @@ constexpr int Herbs = static_cast<int>(Herb::Count);
 Plant herb(Herb kind, int which);
 
 /** Something seen from far away that people steer by. In the order of hz::LandmarkKind. */
-enum class Sight : uint8_t { Ruin, Spears, Bones, Rest, Watch, Horn, Needles, Arch, Falls, Elder, Table, Stack, SkyStone, StoneWood, Terraces, Ring, Stair, Giant, Colossus, Beacon, Bell, Span, Tomb, Harp, Count };
+enum class Sight : uint8_t { Ruin, Spears, Bones, Rest, Watch, Horn, Needles, Arch, Falls, Elder, Table, Stack, SkyStone, StoneWood, Terraces, Ring, Stair, Giant, Colossus, Beacon, Bell, Span, Tomb, Harp, Lantern, Count };
 constexpr int Sights = static_cast<int>(Sight::Count);
 /**
  * Stands on level ground and reaches some metres below it. Each looks the way landmarkText() in the simulation tells it,

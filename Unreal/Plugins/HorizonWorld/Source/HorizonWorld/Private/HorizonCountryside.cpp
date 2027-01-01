@@ -1,6 +1,7 @@
 #include "HorizonCountryside.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -82,6 +83,11 @@ void AHorizonCountryside::BeginPlay()
 	Shrubs = Coat(Leafy, FLinearColor::White, 0.f, 1.5f);
 	Blades = Coat(Leafy, FLinearColor::White, 0.f, 13.f);
 	Ancient = Coat(Leafy, FLinearColor::White, 0.f, 0.003f);
+	if (UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_Moon.M_Moon"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		Lit = UMaterialInstanceDynamic::Create(Glow, this);
+		Lit->SetScalarParameterValue(TEXT("Flat"), 1.f);
+	}
 	Stone = Coat(Paint, FLinearColor(0.2f, 0.19f, 0.18f), 1.f);
 	Timber = Coat(Paint, FLinearColor(0.23f, 0.13f, 0.06f), 0.8f);
 	for (const bool bFar : { false, true })
@@ -488,10 +494,10 @@ void AHorizonCountryside::BuildSight(int32 Index, bool bSolid)
 	Mesh->RegisterComponent();
 	const hz::Country::Colour Green = Land.leaves(0, L.x, L.y, 0.5f);
 	int32 Section = 0;
-	for (const hz::figure::Mesh* Half : { &Shape->wood, &Shape->leaf })
+	for (const hz::figure::Mesh* Half : { &Shape->wood, &Shape->leaf, &Shape->glow })
 	{
 		if (Half->faces.empty()) { continue; }
-		const bool bLeaf = Half == &Shape->leaf;
+		const bool bLeaf = Half == &Shape->leaf, bGlow = Half == &Shape->glow;
 		TArray<FVector> At, Up;
 		TArray<FColor> Colours;
 		for (size_t I = 0; I < Half->at.size(); ++I)
@@ -505,11 +511,27 @@ void AHorizonCountryside::BuildSight(int32 Index, bool bSolid)
 			Colours.Add(Dyed.ToFColor(true));
 		}
 		TArray<int32> Order(Half->faces.data(), static_cast<int32>(Half->faces.size()));
-		Mesh->CreateMeshSection(Section, At, Order, Up, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), bSolid && !bLeaf);
-		Mesh->SetMaterial(Section, Ancient);
+		Mesh->CreateMeshSection(Section, At, Order, Up, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), bSolid && !bLeaf && !bGlow);
+		Mesh->SetMaterial(Section, bGlow && Lit ? Lit : Ancient);
 		++Section;
 	}
-	Sights.Add(Index, { Mesh, bSolid });
+	UPointLightComponent* Lamp = nullptr;
+	if (bSolid && !Shape->glow.at.empty())
+	{
+		FVector Middle = FVector::ZeroVector;
+		for (const hz::figure::V3& P : Shape->glow.at) { Middle += FVector(P.x, P.y, P.z) * 100.0 / static_cast<double>(Shape->glow.at.size()); }
+		Lamp = NewObject<UPointLightComponent>(this);
+		Lamp->SetupAttachment(Mesh);
+		Lamp->SetRelativeLocation(Middle);
+		Lamp->SetMobility(EComponentMobility::Movable);
+		Lamp->SetLightColor(FLinearColor(1.f, 0.66f, 0.32f));
+		Lamp->SetIntensityUnits(ELightUnits::Lumens);
+		Lamp->SetAttenuationRadius(9000.f);
+		Lamp->SetCastShadows(false);
+		Lamp->SetVisibility(false);
+		Lamp->RegisterComponent();
+	}
+	Sights.Add(Index, { Mesh, bSolid, Lamp });
 }
 
 // Landmarks are drawn from far beyond the last trees. Only near ones can be touched.
@@ -528,6 +550,7 @@ void AHorizonCountryside::UpdateSights(const FVector& Eye, bool bAll)
 		if (bWanted && !bAll && ++Made > 1) { continue; }  // one at a time while playing
 		if (Old)
 		{
+			if (UPointLightComponent* Lamp = Old->Lamp.Get()) { Lamp->DestroyComponent(); }
 			if (UProceduralMeshComponent* Gone = Old->Mesh.Get()) { Gone->DestroyComponent(); }
 			Sights.Remove(I);
 		}
@@ -639,6 +662,13 @@ void AHorizonCountryside::UpdateWeather()
 	const FVector Wind = Sim->GetWind();
 	TArray<UMaterialInstanceDynamic*> Growing = { Leaves, Shrubs, Blades, Ancient };
 	for (UMaterialInstanceDynamic* M : Growing) { M->SetVectorParameterValue(TEXT("Wind"), FLinearColor(F(Wind.X), F(Wind.Y), 0.f)); }
+	// It is lit at dusk and goes out at dawn, and nobody has ever been seen to do either.
+	const float Hour = Sim->GetHour(), Dark = FMath::Clamp(FMath::Max(Hour - 18.f, 6.5f - Hour) * 2.f, 0.f, 1.f);
+	if (Lit) { Lit->SetScalarParameterValue(TEXT("Strength"), 0.3f + 60.f * Dark); }
+	for (const TPair<int32, FSight>& S : Sights)
+	{
+		if (UPointLightComponent* Lamp = S.Value.Lamp.Get()) { Lamp->SetVisibility(Dark > 0.f); Lamp->SetIntensity(90000.f * Dark); }
+	}
 	const float Wet = Sim->GetGroundWet(), White = Sim->GetSnowCover();
 	if (FMath::Abs(Wet - ShownWet) < 0.01f && FMath::Abs(White - ShownSnow) < 0.01f) { return; }
 	ShownWet = Wet;

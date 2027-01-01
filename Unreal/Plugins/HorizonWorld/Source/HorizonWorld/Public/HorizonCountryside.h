@@ -10,6 +10,7 @@ class AHorizonTownPreview;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UPointLightComponent;
 class UProceduralMeshComponent;
 class UStaticMesh;
 
@@ -49,7 +50,7 @@ private:
 		friend uint32 GetTypeHash(const FPatchKey& K) { return HashCombine(HashCombine(::GetTypeHash(K.Level), ::GetTypeHash(K.X)), ::GetTypeHash(K.Y)); }
 	};
 	struct FGrove { TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Parts; bool bNear = false; int32 Trees = 0; };
-	struct FSight { TWeakObjectPtr<UProceduralMeshComponent> Mesh; bool bSolid = false; };
+	struct FSight { TWeakObjectPtr<UProceduralMeshComponent> Mesh; bool bSolid = false; TWeakObjectPtr<UPointLightComponent> Lamp; };
 	struct FBeast { FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Stride = 0.f, Pace = 0.f, Graze = 0.f, Rest = 0.f; uint64 Seen = 0; bool bNew = true; };
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Cube;
@@ -65,6 +66,7 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Shrubs;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Blades;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Ancient;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Lit;  // a light that nobody tends
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Stone;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Timber;
 	UPROPERTY() TMap<int32, TObjectPtr<AHorizonTownPreview>> Towns;

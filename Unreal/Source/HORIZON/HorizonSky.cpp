@@ -37,7 +37,7 @@ FVector AHorizonSky::SunDirection(float Hour)
 
 FVector AHorizonSky::SmallMoonDirection(float Hour)
 {
-	const double Angle = (Hour - 21.5) / 12.0 * UE_DOUBLE_PI;
+	const double Angle = (Hour - 18.6) / 12.0 * UE_DOUBLE_PI;
 	return FVector(FMath::Cos(Angle), -0.35 * FMath::Sin(Angle), 0.937 * FMath::Sin(Angle)).GetSafeNormal();
 }
 

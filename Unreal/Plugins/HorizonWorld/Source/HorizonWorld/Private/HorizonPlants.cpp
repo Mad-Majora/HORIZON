@@ -477,7 +477,7 @@ void ring(Plant& p, Dice& d)
 	for (int i = 0; i < Stones; ++i)
 	{
 		const float a = Tau * static_cast<float>(i) / Stones, tall = d(7.5f, 9);
-		if (d() < 0.16f) { block(p.wood, d, round(a, 19, 0.5f), {1.0f, 1.3f, 4.2f}, a, warm, 0.12f, unit(round(a + 0.6f, 1, 0.12f))); continue; }
+		if (d() < 0.16f) { block(p.wood, d, round(a, 19, 0.5f), {1.0f, 1.3f, 4.2f}, a, warm, 0.12f, unit(round(a + 0.6f, 1, 0.25f))); continue; }
 		block(p.wood, d, round(a, 17, tall / 2 - 1.5f), {0.95f, 1.5f, tall / 2 + 1.5f}, a, warm, 0.12f, unit(round(a, d(-0.06f, 0.06f), 1)));
 		if (d() < 0.55f) { block(p.wood, d, round(a + Tau / Stones / 2, 17 * std::cos(Tau / Stones / 2), 9.0f), {1.0f, 4.6f, 0.8f}, a + Tau / Stones / 2, warm, 0.08f); }
 	}
@@ -587,6 +587,88 @@ void bow(Mesh& m, Dice& d, V3 left, V3 right, float high, float thick, float wid
 		const float a = Tau / 2 * (static_cast<float>(i) + 0.5f) / Stones, along = -std::cos(a), up = std::sin(a);
 		block(m, d, mid + half * along + V3{0, 0, up * high}, {thick, wide, Tau / 2 * std::max(reach, high) / Stones / 2 * 1.1f}, turn, colour, 0.03f, unit(V3{half.x / reach * up, half.y / reach * up, -along * high / reach} * -1.0f + V3{0, 0, 0.001f}));
 	}
+}
+
+/** A round wall of cut stones, with openings where the caller says so. */
+template <class Open>
+void drum(Mesh& m, Dice& d, float from, float to, float low, float high, int around, float course, float thick, V3 colour, Open open)
+{
+	int c = 0;
+	for (float z = from; z < to; z += course, ++c)
+	{
+		const float r = low + (high - low) * std::clamp((z - std::max(from, 0.0f)) / std::max(1.0f, to - std::max(from, 0.0f)), 0.0f, 1.0f);
+		for (int k = 0; k < around; ++k)
+		{
+			const float a = Tau * (static_cast<float>(k) + (c % 2 ? 0.5f : 0.0f)) / static_cast<float>(around);
+			if (open(a, z + course / 2)) { continue; }
+			block(m, d, round(a, r - thick / 2, z + course / 2), {thick / 2, Tau / 2 * r / static_cast<float>(around) * 1.04f, course / 2 * 1.02f}, a, colour * d(0.88f, 1.1f), 0.03f);
+		}
+	}
+}
+
+/** Heavy work by people below, slender work by elves above, and half of it fallen. The light at the top is nobody's. */
+void lantern(Plant& p, Dice& d)
+{
+	Mesh& m = p.wood;
+	const V3 heavy = warm * 0.95f, pale = mix(white, warm, 0.25f) * 1.05f;
+	constexpr float Waist = 27, Chamber = 64;
+	auto off = [](float a, float b) { return std::remainder(a - b, Tau); };
+	// A tall pointed window or door, dark within, with a frame that stands out from the wall.
+	auto pointed = [&](float a, float reach, float z, float wide, float tall, float taper)
+	{
+		const V3 out = round(a, 1), along{-out.y, out.x, 0};
+		auto at = [&](float across, float up, float proud) { return out * (reach - taper * up + proud) + along * across + V3{0, 0, z + up}; };
+		const float spring = tall * 0.58f, thick = wide * 0.24f;
+		const V3 dark{0.02f, 0.022f, 0.03f};
+		quad(m, at(-wide, 0, 0.25f), at(wide, 0, 0.25f), at(wide, spring, 0.25f), at(-wide, spring, 0.25f), out, dark);
+		for (int s = -1; s <= 1; s += 2)
+		{
+			const float y = static_cast<float>(s) * wide;
+			quad(m, at(0, spring, 0.25f), at(y, spring, 0.25f), at(y * 0.72f, mix({spring, 0, 0}, {tall, 0, 0}, 0.55f).x, 0.25f), at(0, tall, 0.25f), out, dark);
+			limb(m, at(y, -0.3f, 0.24f), at(y, spring, 0.24f), thick, thick, 5, pale); limb(m, at(y, spring, 0.24f), at(y * 0.74f, spring + (tall - spring) * 0.55f, 0.24f), thick, thick, 5, pale); limb(m, at(y * 0.74f, spring + (tall - spring) * 0.55f, 0.24f), at(0, tall + thick, 0.24f), thick, thick, 5, pale);
+		}
+		limb(m, at(-wide * 1.25f, -0.3f, 0.15f), at(wide * 1.25f, -0.3f, 0.15f), thick * 1.2f, thick * 1.2f, 5, pale);
+	};
+	constexpr float Fallen = 2.3f;
+	drum(m, d, -4, Waist, 9, 7.4f, 18, 1.5f, 2.0f, heavy, [&](float a, float z)
+	{
+		return z > Waist - 15 * std::max(0.0f, 1 - std::fabs(off(a, Fallen)) / 0.9f);
+	});
+	pointed(0, 9.05f, 0, 1.9f, 7.5f, 0.06f);
+	for (float a : {-0.02f, 1.05f, -1.05f, 3.14f}) { pointed(a, 8.2f, 14, 1.0f, 6, 0.06f); }
+	for (int k = 0; k < 6; ++k)  // buttresses, each ending lower than the last
+	{
+		const float a = Tau * (static_cast<float>(k) + 0.5f) / 6, tall = k == 2 ? 7.0f : 21 - 1.4f * static_cast<float>(k);
+		for (float z = -3; z < tall; z += 1.8f) { block(m, d, round(a, 10.4f - 1.7f * std::max(0.0f, z) / tall, z + 0.9f), {2.3f * (1 - 0.45f * std::max(0.0f, z) / tall), 1.25f, 0.92f}, a, heavy * 0.92f, 0.05f); }
+		if (k != 2) { const V3 top = round(a, 9, tall + 0.1f); limb(m, top, top + V3{0, 0, 5.5f}, 1.0f, 0.06f, 6, pale); }
+	}
+	drum(m, d, Waist - 2, Chamber, 4.9f, 3.5f, 14, 1.25f, 1.1f, pale, [&](float a, float z)
+	{
+		// A long wound down one side.
+		return z > 40 && z < 58 && std::fabs(off(a, Fallen + 0.25f * std::sin(z * 0.45f))) < 0.5f * std::sin((z - 40) / 18 * Tau / 2) + 0.1f;
+	});
+	for (int k = 0; k < 9; ++k) { const float a = 2.0944f * static_cast<float>(k % 3) + (k / 3 == 1 ? 1.0472f : 0.0f) + 0.2f, z = 30.0f + (k / 3 == 0 ? 0.0f : k / 3 == 1 ? 8.0f : 18.5f); if (std::fabs(off(a, Fallen)) > 0.6f) { pointed(a, 4.9f - 0.038f * (z - 27), z, 0.8f, 7, 0.038f); } }
+	for (float z : {Waist + 0.2f, 45.0f, Chamber - 0.2f}) { for (int k = 0; k < 16; ++k) { const float a = Tau * static_cast<float>(k) / 16, r = z < 30 ? 6.6f : z < 50 ? 4.7f : 4.9f; if (z < 30 && std::fabs(off(a, Fallen)) < 0.8f) { continue; } block(m, d, round(a, r - 0.9f, z), {1.2f, r * 0.21f, 0.35f}, a, pale * 1.05f, 0.03f); } }
+	for (int k = 0; k < 8; ++k)  // the lantern room: eight slim posts, pointed arches between them, two of them gone
+	{
+		const float a = Tau * static_cast<float>(k) / 8, b = a + Tau / 8, mid = a + Tau / 16;
+		const bool gone = std::fabs(off(a, Fallen)) < 0.45f;
+		const V3 foot = round(a, 4, Chamber), top = round(a, 4, Chamber + (gone ? d(1.5f, 3) : 7.0f));
+		limb(m, foot, top, 0.36f, 0.3f, 6, pale);
+		if (gone || std::fabs(off(b, Fallen)) < 0.45f) { continue; }
+		const V3 tip = round(mid, 3.75f, Chamber + 10);
+		limb(m, top, tip, 0.34f, 0.26f, 5, pale, {0, 0, -0.4f}); limb(m, round(b, 4, Chamber + 7), tip, 0.34f, 0.26f, 5, pale, {0, 0, -0.4f});
+		limb(m, tip, round(mid, 1.2f, Chamber + 17), 0.26f, 0.16f, 5, pale); limb(m, top, top + V3{0, 0, 5}, 0.32f, 0.03f, 5, pale);
+	}
+	limb(m, {0, 0, Chamber + 16.5f}, {0.5f, 0.2f, Chamber + 27}, 1.25f, 0.05f, 8, pale * 0.95f);
+	blob(p.glow, d, {0, 0, Chamber + 4.6f}, {1.5f, 1.5f, 2.1f}, 7, 10, {1.0f, 0.62f, 0.24f}, 0.05f);
+	for (int k = 0; k < 30; ++k)  // what is left of the walls round it
+	{
+		const float a = Tau * static_cast<float>(k) / 30, high = 5.5f * std::max(0.0f, 0.35f + 0.8f * std::sin(a * 2 + 1) + d(-0.15f, 0.15f));
+		if (std::fabs(off(a, 0)) < 0.2f) { continue; }
+		for (float z = -3; z < high; z += 1.5f) { block(m, d, round(a, 23, z), {0.9f, 2.5f, 0.77f}, a, heavy * 0.9f); }
+	}
+	for (int k = 0; k < 46; ++k) { const float s = d(0.35f, 1.5f); block(m, d, round(Fallen + d(-0.8f, 0.8f), d(10, 25), s * 0.3f), {s, s * d(0.7f, 1.3f), s * 0.7f}, d(0, Tau), k % 3 ? heavy : pale, 0.12f, unit(any(d) + V3{0, 0, 1.2f})); }
 }
 }  // namespace
 
@@ -870,6 +952,7 @@ Plant sight(Sight kind, int look, bool ruined)
 		}
 		block(m, d, {17.6f, 0, 1.6f}, {0.3f, 2.5f, 3}, 0, {0.02f, 0.02f, 0.025f}, 0.01f);
 		break;
+	case Sight::Lantern: lantern(p, d); break;
 	default:  // a wind harp
 	{
 		for (int s = -1; s <= 1; s += 2) { const float y = static_cast<float>(s) * 5; limb(m, {0, y * 1.25f, -1.5f}, {0, y, 22}, 0.55f, 0.35f, 6, iron); limb(m, {5, y * 1.2f, -1}, {0, y * 1.05f, 12}, 0.32f, 0.22f, 5, iron); limb(m, {-5, y * 1.2f, -1}, {0, y * 1.05f, 12}, 0.32f, 0.22f, 5, iron); }
