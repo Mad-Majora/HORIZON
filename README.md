@@ -52,6 +52,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 `Strife` (`horizon/strife.h`, `src/strife.cpp`) is the quarrel over the crown of Bretonnia. The Queen dies in her own time, and an heir is named, married, yielded to or fought for. Soldiers are townspeople who leave, and come home or do not. `Region::speakFor()` and `fund()` let the player push it.
 
+`Campaign` (`horizon/campaign.h`, `src/campaign.cpp`) is that war when it comes to the Vale. Each house sends one army, which marches by road, eats what the towns have, and asks them to open their gates. A town that refuses is besieged: its roads are shut until the wall falls, the food runs out or the army leaves. `Region::warDeeds()` lists what the player can do where they stand, `warRefusal()` says why not now, and `warDeed()` does it.
+
 `Justice` (`horizon/justice.h`, `src/justice.cpp`) is what happens after a crime. Whoever did it leaves clues, a `Case` is opened, and the watch looks for somebody who fits, and is sometimes wrong. Trials are held in the High Hall two days after an arrest. `Region::examine()`, `question()`, `accuse()`, `testify()` and `standTrial()` are the player's side of it. `Case::culprit` is the truth, and the game must not show it.
 
 `Customs` (`horizon/custom.h`, `src/custom.cpp`) is how people do things. Each people keeps the ways of the land it came from: what they say at the door, what happens when a child is born or comes of age, and how they marry. Festivals hold contests. `Region::invitations()`, `attend()`, `compete()`, `perform()`, `dice()` and `swearKin()` are the player's side of it. What a festival or a custom is belongs to the lore workbook, so change `kWays` only to match it.

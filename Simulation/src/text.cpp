@@ -229,6 +229,7 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
   if (pl.rfind("Watch", 0) == 0 || pl.rfind("Town", 0) == 0 || pl.rfind("Temple", 0) == 0 || pl.rfind("School", 0) == 0 || pl.rfind("Deepvein", 0) == 0) pl = "the " + pl;
   const std::string side = powers_ && e.power >= 0 ? powers_->list[static_cast<size_t>(e.power)].name : "somebody";
   std::string t;
+  const int house = e.kind >= Ev::HostCame ? clampi(static_cast<int>(e.amount), 0, 1) : 0;
   switch (e.kind) {
     case Ev::Birth: { const Person& c = P(e.a); Id dad = c.father; if (reader >= 0 && reader == dad && e.b >= 0) t = "my daughter " + c.given + " was born", t = c.female ? t : "my son " + c.given + " was born"; else if (reader == e.b && reader >= 0) t = std::string("I had a baby ") + (c.female ? "girl" : "boy") + ", " + c.given; else t = Bs + (dad >= 0 && reader < 0 ? " and " + fullName(dad) : "") + " had a baby " + (c.female ? "girl" : "boy") + ", " + c.given; break; }
     case Ev::Death: t = nm(e.a, true) + " died" + (reader < 0 ? ", aged " + std::to_string(e.a >= 0 ? trueAge(P(e.a)) : static_cast<int>(e.amount)) : ""); break;
@@ -342,6 +343,21 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::Tamed: t = A + " came home with a tame " + kinName(static_cast<Kin>(clampi(static_cast<int>(e.amount), 0, kKins - 1))); break;
     case Ev::Bitten: t = B1 + was(e.b) + "hurt by " + kinGroup(static_cast<int>(e.amount)) + " of their own"; break;
     case Ev::Beaten: t = A + " beat " + kinGroup(static_cast<int>(e.amount)) + " in front of everyone"; break;
+    case Ev::HostCame: t = std::string(causeName(house)) + "'s army came to " + name_; break;
+    case Ev::GatesShut: t = name_ + " shut its gate against " + causeName(house); break;
+    case Ev::GateOpened: t = (blamed >= 0 ? A + " opened the gate of " + name_ + " in the night, and let in " : e.a >= 0 ? "Somebody opened the gate of " + name_ + " in the night, and let in " : name_ + " opened its gate to ") + causeName(house); break;
+    case Ev::TownTaken: t = std::string(causeName(static_cast<int>(e.amount) % 2)) + (e.amount >= 4 ? " took " + name_ + " by storm" : e.amount >= 2 ? " was let into " + name_ + " on terms" : "'s flag went up over " + name_); break;
+    case Ev::SiegeLifted: t = std::string(causeName(house)) + "'s army gave up, and left " + name_ + " alone"; break;
+    case Ev::Battled: t = std::string(causeName(house)) + " won a battle in the fields outside " + name_; break;
+    case Ev::Defended: t = name_ + " threw " + causeName(house) + "'s army back off its wall"; break;
+    case Ev::CutDown: t = B1 + was(e.b) + "killed when " + name_ + " was stormed"; break;
+    case Ev::Quartered: t = "The army took " + coins(e.amount) + " out of the chest in " + name_; break;
+    case Ev::StoodFast: t = A + (e.amount > 1.5f ? " talked the captain into paying for what the army takes" : e.amount > 0.5f ? " worked on the wall with everybody else" : " stood on the wall when it mattered"); break;
+    case Ev::CarriedOut: t = A + " carried the wounded out of the battle, whoever they belonged to"; break;
+    case Ev::Championed: t = A + " fought one against one so that two armies wouldn't have to" + (e.amount > 0.5f ? ", and won" : ", and lost"); break;
+    case Ev::Smuggled: t = A + " brought bread in through the lines"; break;
+    case Ev::Buried: t = A + " helped to bury the dead"; break;
+    case Ev::PeaceMade: t = A + " carried the letters that ended the war"; break;
     case Ev::PassedOn: t = A + (e.b >= 0 ? " handed everything over to " + B1 : std::string(" laid down their work")); break;
     default: t = "Something happened"; break;
   }

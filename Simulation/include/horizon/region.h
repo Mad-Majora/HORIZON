@@ -47,7 +47,7 @@ struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villa
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
-  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker; friend struct Keeper;
+  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker; friend struct Keeper; friend struct Marshal;
  public:
   explicit Region(const RegionConfig& cfg);
   Region() = default;
@@ -64,7 +64,7 @@ class Region {
   const std::vector<Site>& sites() const { return sites_; }
   const std::vector<Road>& roads() const { return roads_; }
   const std::vector<Journey>& journeys() const { return journeys_; }
-  std::vector<int16_t> route(int a, int b) const;       // settlements on the best open road, or empty
+  std::vector<int16_t> route(int a, int b, bool shut = false) const;  // settlements on the best open road, or empty. shut: count the closed ones too
   int minutesBetween(int a, int b) const;               // on foot; -1 when there is no way through
   Vec2 where(const Journey& j, double t) const;         // in cells
   float traded(int from, int to, Good g) const { return flow_[static_cast<size_t>((from * size() + to) * kGoods + static_cast<int>(g))]; }  // units a week, lately
@@ -79,6 +79,7 @@ class Region {
   Vec2 where(const Venture& v, double t) const;
   Vec2 where(const Band& b, double t) const;            // in cells
   Vec2 where(const Hunt& h, double t) const;
+  Vec2 where(const Host& h, double t) const;
   std::string beastPlace(int32_t band, int from) const; // "6 km north-east of Aldermoor"
   uint64_t hash() const;
 
@@ -277,6 +278,15 @@ class Region {
   float eggOdds(int32_t band) const;
   DeedResult takeEgg(int32_t band);                     // from a gryphon's nest, in spring
 
+  // The war, when it comes to the Vale. campaign.cpp
+  const Campaign& campaign() const { return *war_; }
+  std::string warText(int town) const;                  // how things stand in one settlement, or empty
+  std::string hostText(int side) const;                 // one army: where, how many, and in what temper
+  float battleOdds(int town) const;                     // that whoever came to fight there will win, as anybody can judge it from the wall
+  std::vector<WarDeed> warDeeds() const;                // what there is to do about it where the player stands
+  std::string warRefusal(WarDeed k) const;              // why not now, or empty
+  DeedResult warDeed(WarDeed k);
+
   // Crimes, clues and trials. Cases are numbered by Case::id. justice.cpp
   const Justice& justice() const { return *justice_; }
   std::string caseText(int32_t id) const;               // what is known about it in the town
@@ -410,6 +420,14 @@ class Region {
   float noses(Kin k) const;                             // how much use one of that kind is being, 0..1
   float shielded(float hit, std::string& text);         // an animal may take it instead
   bool keptSound() const;
+  void raiseWar(uint64_t seed);
+  void campaigning(int hour);
+  bool warSound() const;
+  int far_(int a, int b) const;                         // for a walker, whether the roads are open or not
+  void soldiersFall(int lost);                          // strife.cpp
+  void chronicle(const std::string& s);
+  void makePeace(int heir);
+  void riseNear(int town);                              // wild.cpp
   bool castOut(int town, Id who, int days);            // magic.cpp: to live somewhere else until they are forgotten
   bool strifeSound() const;
   bool realmSound() const;
@@ -479,6 +497,7 @@ class Region {
   std::unique_ptr<Customs> customs_;
   std::unique_ptr<Guilds> guilds_;
   std::unique_ptr<Animals> kept_;
+  std::unique_ptr<Campaign> war_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
   bool outside_ = false; Vec2 cell_{};                  // out in the country, when the game says so
