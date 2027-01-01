@@ -9,6 +9,7 @@
 #include "HorizonCloth.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "HorizonCountry.h"
 #include "HorizonShapes.h"
 #include "HorizonTownSubsystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -52,6 +53,8 @@ void AHorizonTownPreview::BeginPlay()
 	if (UMaterialInterface* Found = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_Paint.M_Paint"), nullptr, LOAD_NoWarn | LOAD_Quiet)) { Paint = Found; }
 	ClothPaint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_Cloth.M_Cloth"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!ClothPaint) { ClothPaint = Paint; }
+	LeafPaint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_Leaf.M_Leaf"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!LeafPaint) { LeafPaint = Paint; }
 	if (!Sim->HasTown()) { Sim->CreateTown(Seed, bPeopleAge); }
 	if (TownIndex < 0) { TownIndex = Sim->GetHomeIndex(); }
 	// Everything below is placed from the corner of this settlement's map.
@@ -160,8 +163,9 @@ void AHorizonTownPreview::BuildGround()
 	UInstancedStaticMeshComponent* Trees[2];
 	for (int32 K = 0; K < 2; ++K)
 	{
-		Trees[K] = Part(K == 0 ? TEXT("Broadleaves") : TEXT("Firs"), HorizonShapes::Tree(this, K == 1, true), FLinearColor(0.1f, 0.065f, 0.035f), true, EFinish::Swaying);
-		Trees[K]->SetMaterial(1, Mix(this, Paint, K == 0 ? FLinearColor(0.055f, 0.13f, 0.025f) : FLinearColor(0.022f, 0.07f, 0.03f), EFinish::Swaying));
+		Trees[K] = Part(K == 0 ? TEXT("Broadleaves") : TEXT("Firs"), HorizonShapes::Planted(this, hz::plants::tree(K == 0 ? hz::plants::Tree::Oak : hz::plants::Tree::Fir, TownIndex % hz::plants::Shapes, false), true), FLinearColor::White);
+		Trees[K]->SetNumCustomDataFloats(3);
+		Trees[K]->SetMaterial(0, Mix(this, LeafPaint, FLinearColor::White, EFinish::Swaying));
 	}
 	UInstancedStaticMeshComponent* Rock = Part(TEXT("Rocks"), HorizonShapes::Boulder(this), FLinearColor(0.2f, 0.19f, 0.18f));
 
@@ -203,7 +207,11 @@ void AHorizonTownPreview::BuildGround()
 			case hz::Tile::Tree:
 			{
 				const double H = Dice.FRandRange(0.6f, 1.2f);
-				Trees[Dice.FRand() < 0.3f ? 1 : 0]->AddInstance(FTransform(FRotator(0, Dice.FRandRange(0.f, 360.f), 0), FVector(Cx, Cy, Street) * 100.0, FVector(H)));
+				const int32 Fir = Dice.FRand() < 0.3f ? 1 : 0;
+				const int32 Grown = Trees[Fir]->AddInstance(FTransform(FRotator(0, Dice.FRandRange(0.f, 360.f), 0), FVector(Cx, Cy, Street) * 100.0, FVector(H)));
+				const hz::Country::Colour Green = GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetCountry()->leaves(Fir ? 3 : 0, static_cast<float>(GetActorLocation().X / 100.0 + Cx), static_cast<float>(GetActorLocation().Y / 100.0 + Cy), Dice.FRand());
+				const float Dye[] = { Green.r, Green.g, Green.b };
+				Trees[Fir]->SetCustomData(Grown, MakeArrayView(Dye), true);
 				break;
 			}
 			case hz::Tile::Rock:

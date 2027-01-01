@@ -3,12 +3,14 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "HorizonCrowd.h"
+#include "HorizonPlants.h"
 #include "HorizonCountryside.generated.h"
 
 class AHorizonTownPreview;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UPointLightComponent;
 class UProceduralMeshComponent;
 class UStaticMesh;
 
@@ -32,6 +34,7 @@ public:
 	int32 GetTreeCount() const;
 	int32 GetGrassCount() const;
 	int32 GetBeastCount() const { return Drawn; }
+	int32 GetSightCount() const { return Sights.Num(); }
 	/** The settlements that are standing now. */
 	const TMap<int32, TObjectPtr<AHorizonTownPreview>>& GetTowns() const { return Towns; }
 
@@ -47,20 +50,23 @@ private:
 		friend uint32 GetTypeHash(const FPatchKey& K) { return HashCombine(HashCombine(::GetTypeHash(K.Level), ::GetTypeHash(K.X)), ::GetTypeHash(K.Y)); }
 	};
 	struct FGrove { TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Parts; bool bNear = false; int32 Trees = 0; };
+	struct FSight { TWeakObjectPtr<UProceduralMeshComponent> Mesh; bool bSolid = false; TWeakObjectPtr<UPointLightComponent> Lamp; };
 	struct FBeast { FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Stride = 0.f, Pace = 0.f, Graze = 0.f, Rest = 0.f; uint64 Seen = 0; bool bNew = true; };
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Cube;
 	UPROPERTY() TObjectPtr<UStaticMesh> Plane;
-	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> TreeShapes;  // broadleaf, conifer, and the plain far versions of both
-	UPROPERTY() TObjectPtr<UStaticMesh> GrassShape;
+	UPROPERTY() TObjectPtr<UStaticMesh> Cylinder;
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> TreeShapes;  // every shape of every kind, first the fine ones and then the plain ones for far away
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> HerbShapes;
 	UPROPERTY() TObjectPtr<UStaticMesh> BoulderShape;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Paint;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Ground;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Water;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Bark;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Leaves;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Needles;
-	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Blades;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Leaves;   // the same paint, giving way to the wind in different ways
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Shrubs;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Blades;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Ancient;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Lit;  // a light that nobody tends
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Stone;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Timber;
 	UPROPERTY() TMap<int32, TObjectPtr<AHorizonTownPreview>> Towns;
@@ -69,6 +75,8 @@ private:
 	TMap<FIntPoint, FGrove> Swards;
 	TArray<FHorizonCrowd> Kinds[hz::figure::Limbs];  // for each limb, one for each kind of beast
 	TMap<int64, FBeast> Beasts;
+	TMap<int32, FSight> Sights;
+	TMap<int32, TSharedPtr<hz::plants::Plant>> SightShapes;
 	int32 Drawn = 0;
 	FVector LastEye = FVector(UE_BIG_NUMBER);
 	float ShownWet = -1.f, ShownSnow = -1.f, UntilLook = 0.f;
@@ -85,6 +93,10 @@ private:
 	void PlantGrove(const FIntPoint& Where, bool bNear, FGrove& Out);
 	void SowSward(const FIntPoint& Where, FGrove& Out);
 	static void Fell(FGrove& Grove);
+	/** Many copies of one plant, each with its own place and colour. */
+	void Sow(FGrove& Out, UStaticMesh* Shape, UMaterialInterface* Coat, const TArray<FTransform>& Where, const TArray<FLinearColor>& Dyes, bool bSolid, bool bShadow);
+	void BuildSight(int32 Index, bool bSolid);
+	void UpdateSights(const FVector& Eye, bool bAll);
 	void UpdateTowns(const FVector& Eye);
 	void UpdateBeasts(const FVector& Eye, float DeltaTime);
 	void UpdateWeather();

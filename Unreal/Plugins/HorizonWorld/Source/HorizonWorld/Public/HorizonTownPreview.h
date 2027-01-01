@@ -61,6 +61,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Exposed;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Swaying;
 	UPROPERTY() TObjectPtr<UMaterialInterface> ClothPaint;
+	UPROPERTY() TObjectPtr<UMaterialInterface> LeafPaint;
 	float ShownWet = -1.f, ShownSnow = -1.f;
 	TArray<FFlame> Flames;
 	struct FRoof { int32 Place; int32 Instance; FTransform Whole; bool bFallen = false; };

@@ -14,5 +14,5 @@ public:
 	virtual void DrawHUD() override;
 
 private:
-	void Line(const FString& Text, float Y, const FLinearColor& Color, float Size);
+	void Line(const FString& Text, float Y, const FLinearColor& Color, float Size, float X = -1.f);
 };
