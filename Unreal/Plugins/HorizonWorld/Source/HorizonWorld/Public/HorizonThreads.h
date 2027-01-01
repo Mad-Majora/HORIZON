@@ -6,7 +6,7 @@
 
 #include "HorizonFigure.h"
 
-namespace hz::threads
+namespace hz::weaving
 {
 struct Cast
 {

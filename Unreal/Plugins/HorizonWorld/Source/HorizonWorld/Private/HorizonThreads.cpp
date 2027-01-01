@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace hz::threads
+namespace hz::weaving
 {
 namespace
 {

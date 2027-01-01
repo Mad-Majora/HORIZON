@@ -44,7 +44,7 @@ void AHorizonSpell::Show(const FHorizonSpell& Spell, const FVector& Feet, double
 {
 	// Everything is measured from the caster's feet, so that it stays exact far from the middle of the world.
 	SetActorLocation(Feet);
-	Work = hz::threads::Cast();
+	Work = hz::weaving::Cast();
 	Work.a = Spell.School;
 	Work.b = Spell.Other;
 	Work.fails = !Spell.bWorked;
@@ -81,7 +81,7 @@ void AHorizonSpell::Tick(float DeltaTime)
 	if (Held < 0.f)
 	{
 		Seconds += DeltaTime;
-		if (Body && Seconds < hz::threads::Gather)
+		if (Body && Seconds < hz::weaving::Gather)
 		{
 			// Until it leaves them, it follows the hands.
 			const FVector Feet = Body->GetActorLocation() - FVector(0, 0, Body->GetDefaultHalfHeight()), Ahead = FRotator(0, Body->GetControlRotation().Yaw, 0).Vector();
@@ -92,7 +92,7 @@ void AHorizonSpell::Tick(float DeltaTime)
 			Work.ahead = { static_cast<float>(Ahead.X), static_cast<float>(Ahead.Y), 0.f };
 		}
 	}
-	if (Seconds > hz::threads::Whole) { Stop(); return; }
+	if (Seconds > hz::weaving::Whole) { Stop(); return; }
 	Draw();
 }
 
@@ -104,7 +104,7 @@ void AHorizonSpell::Draw()
 		FRotator Unused;
 		Player->GetPlayerViewPoint(Eye, Unused);
 	}
-	const hz::threads::Ribbons Shape = hz::threads::weave(Work, Seconds, Metres(Eye - GetActorLocation()));
+	const hz::weaving::Ribbons Shape = hz::weaving::weave(Work, Seconds, Metres(Eye - GetActorLocation()));
 	TArray<FVector> At, Out;
 	TArray<FVector2D> Uv;
 	TArray<FColor> Colours;
@@ -129,10 +129,10 @@ void AHorizonSpell::Draw()
 	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
 	const float Hour = Sim ? Sim->GetHour() : 12.f, Day = FMath::SmoothStep(5.8f, 8.f, Hour) * (1.f - FMath::SmoothStep(16.f, 18.2f, Hour)) * (Sim ? 1.f - 0.8f * Sim->GetShelter(Eye) : 1.f);
 	if (Paint) { Paint->SetScalarParameterValue(TEXT("Strength"), FMath::Lerp(5.f, 38.f, Day)); }
-	const float Shine = hz::threads::shine(Seconds) * (Work.fails && Seconds > hz::threads::Gather ? FMath::Max(0.f, 1.f - (Seconds - hz::threads::Gather) * 2.f) : 1.f);
-	const hz::figure::V3 Hue = hz::threads::colour(Work.a);
+	const float Shine = hz::weaving::shine(Seconds) * (Work.fails && Seconds > hz::weaving::Gather ? FMath::Max(0.f, 1.f - (Seconds - hz::weaving::Gather) * 2.f) : 1.f);
+	const hz::figure::V3 Hue = hz::weaving::colour(Work.a);
 	Light->SetVisibility(Shine > 0.01f);
 	Light->SetLightColor(FLinearColor(Hue.x, Hue.y, Hue.z));
-	Light->SetIntensity((hz::threads::isDark(Work.a) ? 900.f : 1500.f) * Shine * (1.f + Day));
-	Light->SetRelativeLocation(Centimetres(hz::threads::heart(Work, Seconds)));
+	Light->SetIntensity((hz::weaving::isDark(Work.a) ? 900.f : 1500.f) * Shine * (1.f + Day));
+	Light->SetRelativeLocation(Centimetres(hz::weaving::heart(Work, Seconds)));
 }

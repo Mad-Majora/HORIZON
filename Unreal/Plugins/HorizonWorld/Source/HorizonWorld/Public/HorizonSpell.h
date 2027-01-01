@@ -33,7 +33,7 @@ private:
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Threads;
 	UPROPERTY() TObjectPtr<UPointLightComponent> Light;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Paint;
-	hz::threads::Cast Work;
+	hz::weaving::Cast Work;
 	float Seconds = -1.f, Held = -1.f;
 	int32 Seen = 0, Drawn = 0;
 
