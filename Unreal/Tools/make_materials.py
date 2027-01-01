@@ -7,6 +7,7 @@ M_Folk    skin, cloth and fur: a colour for each person or beast, times the colo
 M_Leaf    whatever grows: the same for leaves, which let light through and give way to the wind. Wood keeps its own colour
 M_Flame   a tongue of fire
 M_Smoke   a puff of smoke
+M_Moon    the moons, lit by the sun wherever it is
 M_Drop    falling rain and snow, slightly see-through
 """
 import unreal
@@ -75,6 +76,11 @@ SMOKE = CARD + """
 float rim = length(float2(across, up * 2 - 1));
 float churn = z.f(float3(Pos.xy / 130, (Pos.z - 110 * Tim) / 130));
 return smoothstep(1.0, 0.2, rim + (churn - 0.45) * 1.1) * smoothstep(1.0, 0.8, rim) * Strength;
+"""
+
+MOON = """
+float lit = lerp(smoothstep(-0.08, 0.5, dot(normalize(Nrm), Sun)), 0.8, Flat);
+return pow(max(Corner, 0.0001), 2.2) * 8 * (lit + 0.015) * Strength;
 """
 
 lib = unreal.MaterialEditingLibrary
@@ -219,6 +225,42 @@ def make_card(name, code, glows, colour, strength):
     unreal.log("Made " + path)
 
 
+def make_moon(name):
+    path = "/Game/Horizon/" + name
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        unreal.EditorAssetLibrary.delete_asset(path)
+    m = tools.create_asset(name, "/Game/Horizon", unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    source = {
+        "Corner": lib.create_material_expression(m, unreal.MaterialExpressionVertexColor, -900, 0),
+        "Nrm": lib.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -900, 120),
+    }
+    for n, value in (("Flat", 0.0), ("Strength", 3.5)):
+        source[n] = lib.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -900, 240 + 120 * len(source))
+        source[n].set_editor_property("parameter_name", n)
+        source[n].set_editor_property("default_value", value)
+    source["Sun"] = lib.create_material_expression(m, unreal.MaterialExpressionVectorParameter, -900, 800)
+    source["Sun"].set_editor_property("parameter_name", "Sun")
+    source["Sun"].set_editor_property("default_value", unreal.LinearColor(0, 0, 1, 1))
+    lit = lib.create_material_expression(m, unreal.MaterialExpressionCustom, -400, 200)
+    inputs = []
+    for n in source:
+        i = unreal.CustomInput()
+        i.set_editor_property("input_name", n)
+        inputs.append(i)
+    lit.set_editor_property("inputs", inputs)
+    lit.set_editor_property("output_type", FLOAT3)
+    lit.set_editor_property("code", MOON)
+    for n, e in source.items():
+        assert lib.connect_material_expressions(e, "", lit, n), "%s: could not connect %s" % (name, n)
+    assert lib.connect_material_property(lit, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    lib.recompile_material(m)
+    assert unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False), "could not save " + path
+    unreal.log("Made " + path)
+
+
+make_moon("M_Moon")
 make_card("M_Flame", FLAME, True, (1.0, 0.2, 0.025), 3.0)
 make_card("M_Smoke", SMOKE, False, (0.05, 0.045, 0.04), 0.45)
 make("M_Paint")

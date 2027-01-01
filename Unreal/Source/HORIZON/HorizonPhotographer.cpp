@@ -42,8 +42,7 @@ FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = fals
 // Out in the country they are metres east and south of the middle of town, and centimetres above the ground there.
 const FView Views[] = {
 	{ TEXT("1-peaks"), 8.5f, FVector(-2766, -6366, 1200), 1.f, 0.f, Sky(0.35f, 0.3f), false, true, -120.f },
-	{ TEXT("2-crags"), 17.f, FVector(-1566, -1666, 900), -2.f, 0.f, Sky(0.3f, 0.3f), false, true, -40.f },
-	{ TEXT("3-arch"), 10.f, FVector(85, 7, 180), 7.f, 0.f, Sky(0.35f, 0.3f), false, false, 0.f, EFind::Sight },
+	{ TEXT("2-two-moons"), 20.6f, FVector(-210, -90, 700), 15.f, 0.f, Sky(0.2f, 0.2f), false, true, 25.f },
 	{ TEXT("4-great-tree"), 16.5f, FVector(105, 9, 170), 12.f, 0.f, Sky(0.25f, 0.4f), false, false, 0.f, EFind::Sight },
 	{ TEXT("5-colossus"), 15.5f, FVector(95, 18, 180), 11.f, 0.f, Sky(0.4f, 0.4f), false, false, 0.f, EFind::Sight },
 	{ TEXT("6-falls"), 11.5f, FVector(70, 8, 200), 7.f, 0.f, Sky(0.3f, 0.3f), false, false, 0.f, EFind::Sight },

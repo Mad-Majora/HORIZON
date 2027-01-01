@@ -1,5 +1,6 @@
 #include "HorizonShapes.h"
 
+#include "HorizonHeavens.h"
 #include "Engine/StaticMesh.h"
 #include "MeshDescription.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -171,3 +172,5 @@ UStaticMesh* HorizonShapes::Sculpted(UObject* Owner, const hz::figure::Mesh& Sha
 	}
 	return S.Build(Owner, 1);
 }
+
+UStaticMesh* HorizonShapes::Moon(UObject* Owner, int32 Which) { return Sculpted(Owner, Which == 2 ? hz::heavens::ring() : hz::heavens::moon(Which == 0)); }

@@ -185,6 +185,7 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 		TActorIterator<AHorizonSky> Sky(World);
 		if (TestTrue(TEXT("There is a sky"), static_cast<bool>(Sky)) && TestNotNull(TEXT("There is a sun"), Sky->GetSun()))
 		{
+			TestEqual(TEXT("Both moons and the ring are in the sky"), Sky->GetMoonCount(), 3);
 			TestTrue(TEXT("The sun is high at noon"), AHorizonSky::SunDirection(12.f).Z > 0.7);
 			TestTrue(TEXT("The sun is down at midnight"), AHorizonSky::SunDirection(0.f).Z < -0.7);
 			Sky->Tick(0.f);  // the conversation took a minute or two
