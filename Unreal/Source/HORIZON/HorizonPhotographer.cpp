@@ -131,7 +131,7 @@ bool AHorizonPhotographer::SetUpShot()
 				Score = FMath::Min(Stand.Z - Foot.Z, 900.0) + Side + Front;
 				// Not from behind a wood.
 				double Hidden = 0.0;
-				for (int32 Step = 0; Step < 12; ++Step) { const FVector On = FMath::Lerp(Stand, Foot, Step / 14.0) / 100.0; Hidden += Sim->GetCountry()->trees(static_cast<float>(On.X), static_cast<float>(On.Y)); }
+				for (int32 Step = 0; Step < 12; ++Step) { Hidden += Sim->GetTreeChance(FMath::Lerp(Stand, Foot, Step / 14.0)); }
 				Score -= Hidden * 1200.0;
 				if (Score > Good) { Good = Score; Where = Stand; Aim.Yaw = Turn + 180.0; }
 			}

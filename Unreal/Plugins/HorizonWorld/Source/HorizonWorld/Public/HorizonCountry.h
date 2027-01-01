@@ -9,11 +9,6 @@
 #include <cstdint>
 #include <vector>
 
-// Unreal sets this to share a function with the game. Outside Unreal it means nothing.
-#ifndef HORIZONWORLD_API
-#define HORIZONWORLD_API
-#endif
-
 namespace hz
 {
 class Country
@@ -43,7 +38,7 @@ public:
 	float toWater(float x, float y) const;
 	float toSettlement(float x, float y) const;
 	/** Chance, 0 to 1, that a spot of about 60 square metres has a tree. */
-	HORIZONWORLD_API float trees(float x, float y) const;
+	float trees(float x, float y) const;
 	/** Which kind of tree grows here, counting as hz::plants::Tree does, and the colour of its leaves. Luck runs from 0 to 1. */
 	int treeKind(float x, float y, float z, float luck) const;
 	Colour leaves(int kind, float x, float y, float luck) const;

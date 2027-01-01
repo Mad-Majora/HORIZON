@@ -99,6 +99,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Horizon") float GetDistanceToTown(const FVector& At) const;
 	/** The height of the land here, and of the water, which is far below the land where there is none. */
 	UFUNCTION(BlueprintPure, Category = "Horizon") float GetLandHeight(const FVector& At) const;
+	/** Chance, 0 to 1, that a spot of about 60 square metres has a tree. */
+	float GetTreeChance(const FVector& Where) const;
 	UFUNCTION(BlueprintPure, Category = "Horizon") float GetWaterHeight(const FVector& At) const;
 	/** Keeps a spot within the country. */
 	FVector KeepInside(const FVector& At) const;

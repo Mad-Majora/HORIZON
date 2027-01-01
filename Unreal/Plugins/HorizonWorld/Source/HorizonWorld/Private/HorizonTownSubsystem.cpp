@@ -91,6 +91,8 @@ int32 UHorizonTownSubsystem::GetLandmark(const FVector& At) const
 }
 
 float UHorizonTownSubsystem::GetDistanceToTown(const FVector& At) const { return Country ? Country->toSettlement(static_cast<float>(At.X / 100.0), static_cast<float>(At.Y / 100.0)) * 100.f : 0.f; }
+float UHorizonTownSubsystem::GetTreeChance(const FVector& Where) const { return Country ? Country->trees(static_cast<float>(Where.X / 100.0), static_cast<float>(Where.Y / 100.0)) : 0.f; }
+
 float UHorizonTownSubsystem::GetLandHeight(const FVector& At) const { return Country ? Country->height(static_cast<float>(At.X / 100.0), static_cast<float>(At.Y / 100.0)) * 100.f : 0.f; }
 float UHorizonTownSubsystem::GetWaterHeight(const FVector& At) const
 {
