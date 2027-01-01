@@ -89,6 +89,7 @@ const hz::labour::Step* AHorizonWork::Current() const
 	return All.empty() ? nullptr : &All[static_cast<size_t>(Step) % All.size()];
 }
 
+int32 AHorizonWork::GetStepCount(int32 Trade) { return static_cast<int32>(craft(static_cast<hz::BizKind>(Trade)).size()); }
 float AHorizonWork::GetMark() const { return Bout.mark(); }
 void AHorizonWork::GetAim(float& Low, float& High) const { Low = Bout.low(); High = Bout.high(); }
 bool AHorizonWork::GetSpot(FVector& Out) const { Out = Origin + Cm(Spot.at); return bSpot; }

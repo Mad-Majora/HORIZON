@@ -34,6 +34,8 @@ public:
 	const hz::labour::Bout& GetBout() const { return Bout; }
 	float GetMark() const;
 	void GetAim(float& Low, float& High) const;
+	/** How many things there are to do in one piece of work. */
+	static int32 GetStepCount(int32 Trade);
 	/** How many pieces were finished since the player began. */
 	int32 GetPieces() const { return Pieces; }
 	/** Where the next thing is to be done. */

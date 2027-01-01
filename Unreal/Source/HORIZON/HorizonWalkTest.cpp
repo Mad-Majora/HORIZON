@@ -226,7 +226,7 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				const double Began = Sim->GetMinutes();
 				FString Did;
 				int32 Most = 0;
-				const int32 Steps = static_cast<int32>(hz::labour::craft(hz::BizKind::Smithy).size());
+				const int32 Steps = AHorizonWork::GetStepCount(static_cast<int32>(hz::BizKind::Smithy));
 				for (int32 I = 0; I < Steps; ++I)
 				{
 					FVector Spot;
