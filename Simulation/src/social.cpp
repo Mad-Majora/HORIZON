@@ -83,6 +83,7 @@ int32_t Town::happen(Ev k, Id a, Id b, Id place, float amount, int weight) {
 }
 
 void Town::witness(int32_t event, Id place) {
+  if (place < 0) return;
   const Event e = *findEvent(event);
   std::vector<Id> here = L(place).occupants;
   for (Id i : here) if (i != e.a && i != e.b && awakeHere(P(i), place)) learn(P(i), event, e.a, None, 0, 0.9f);
@@ -129,6 +130,11 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::Settled: return {0.05f, 0, 0.3f};     case Ev::Evicted: return {0, 0, 0.35f};
     case Ev::Jilted: return {-0.5f, 0.95f, 0.85f}; case Ev::Adopted: return {0.45f, -0.6f, 0.6f};
     case Ev::PassedOn: return {0.1f, -0.2f, 0.6f};
+    case Ev::Crafted: return {0.2f, 0, 0.4f};      case Ev::Made: return {0.4f, -0.5f, 0.25f};
+    case Ev::Raised: return {0.25f, 0, 0.5f};
+    case Ev::Founded: return {0.3f, 0, 0.8f};
+    case Ev::Grew: return {0.2f, 0, 0.7f};
+    case Ev::Poisoned: return {-0.9f, 0.95f, 0.85f};
     default: return {0, 0, 0.2f};
   }
 }
@@ -149,7 +155,7 @@ void Town::feel(Person& p, const Event& e, Id blamed, float strength, bool first
       case Ev::Delved: feeling = 0.3f; break; case Ev::Rescued: feeling = 0.8f; break; case Ev::Returned: feeling = 0.5f; break;
       case Ev::Laid: feeling = 0.5f; break; case Ev::CameBack: feeling = 0.8f; break; case Ev::Accused: feeling = 0.1f; break;
       case Ev::Slain: feeling = 0.8f; break; case Ev::Faced: feeling = 0.2f; break; case Ev::Fled: feeling = -0.4f; break;
-      case Ev::Elected: feeling = 0.9f; break;   case Ev::DreamCameTrue: feeling = 0.9f; break; case Ev::Gift: case Ev::Helped: feeling = 0.2f; break;
+      case Ev::Elected: feeling = 0.9f; break;   case Ev::DreamCameTrue: feeling = 0.9f; break; case Ev::Gift: case Ev::Helped: case Ev::Made: feeling = 0.2f; break;
       case Ev::FellIll: feeling = -0.2f; break;  case Ev::Recovered: feeling = 0.3f; break; case Ev::Reconciled: feeling = 0.3f; break; case Ev::CameOfAge: feeling = 0.3f; break;
       case Ev::Rescue: feeling = 0.6f; break;    case Ev::Freed: feeling = 0.4f; break; case Ev::Inherited: feeling = 0.1f; break;
       default: break;

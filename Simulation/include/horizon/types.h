@@ -47,6 +47,8 @@ struct Place {
   float damage = 0;                    // 0 sound .. 1 ruined
   float fire = 0;                      // 0 none .. 1 fully ablaze
   Id business = None, household = None;
+  bool yours = false;                  // the player owns the ground, whatever stands on it
+  float grade = 1, burns = 1;          // how good a house it is, and how fast a fire takes hold
   std::vector<Room> rooms; std::vector<Door> doors; std::vector<Stair> stairs; std::vector<Furn> furniture;
   std::vector<Id> occupants;           // people here or on their way here
   bool usable() const { return built && damage < 0.5f && fire <= 0; }
@@ -56,11 +58,11 @@ struct Place {
 enum Trait : uint8_t { Openness, Diligence, Sociability, Kindness, Worry, Honesty, Ambition, Courage, TraitCount };
 
 enum class Act : uint8_t { Idle, Sleep, Eat, Work, School, Shop, Drink, Visit, Stroll, Chat, Worship, Play, Hobby,
-  Chores, Childcare, RestSick, SeeHealer, Court, Mourn, Attend, SeekWork, Jail, FightFire, Steal, Away, Count };
+  Chores, Childcare, RestSick, SeeHealer, Court, Mourn, Attend, SeekWork, Jail, FightFire, Steal, Away, Build, Count };
 
 enum class Why : uint8_t { None, Night, Exhausted, Hungry, FamilySupper, Shift, PantryLow, NeedGoods, Lonely, Friend,
   Bored, Faith, Grief, Romance, Baby, Ill, Injured, Wedding, Funeral, Festival, Jobless, Desperate, Greedy, Sentence,
-  Alarm, Restless, HouseWork, Lessons, Troubled, Market, Player, Naming, Cart, Kin, Meeting, Hunt, Delve, Exile, Count };
+  Alarm, Restless, HouseWork, Lessons, Troubled, Market, Player, Naming, Cart, Kin, Meeting, Hunt, Delve, Exile, Raising, Count };
 
 enum class Hobby : uint8_t { Fishing, Reading, Gardening, Fiddle, Carving, Stargazing, Dice, Sketching, Foraging, Singing, Count };
 enum class Dream : uint8_t { OwnBusiness, FindLove, RaiseFamily, MasterCraft, Wealth, SeeWorld, BeRespected, QuietLife, Count };
@@ -82,7 +84,8 @@ enum class Ev : uint8_t { Birth, Death, Wedding, Betrothal, Courting, Breakup, Q
   Mauled, Preyed, Trampled, Faced, Fled, Bounty, Slain,
   Delved, Vanished, Perished, Rescued, Returned,
   Wonder, Blessed, Cursed, Accused, Cleared, Banished, CameBack, Haunted, Laid,
-  Settled, Evicted, Jilted, Adopted, PassedOn, Count };
+  Settled, Evicted, Jilted, Adopted, PassedOn,
+  Crafted, Made, Poisoned, Raised, Founded, Grew, Count };
 
 // Something that really happened (or, for Rumour, something someone made up).
 struct Event {

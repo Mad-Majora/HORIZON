@@ -150,6 +150,7 @@ void Town::workHours(Person& p, float hours) {
   float pay = hours * 3.0f * (0.7f + sk * 0.006f) * (ageOn(p, today()) < 18 ? 0.5f : 1.0f);
   if (b.civic) { pay *= clampf(treasury_ / (1500 * scale_), 0.4f, 1.1f); treasury_ -= pay; } else { pay *= b.wage; b.coin -= pay; }
   houseOf(p).coin += pay; p.earnedToday += pay;
+  if (raising_ >= 0 && b.kind == BizKind::Builder) laid_ += hours * eff;
 }
 
 Id Town::findSeller(Good g, Id near) const {
@@ -252,6 +253,7 @@ void Town::updatePrices() {
     float push = clampf(1 - stock / ideal, -0.8f, 1);
     price_[g] = clampf(price_[g] * (1 + 0.035f * push) + (base - price_[g]) * 0.02f, base * (g <= static_cast<int>(Good::Bread) ? 0.85f : 0.7f), base * (g == static_cast<int>(Good::Luxury) ? 1.2f : 3.5f));
   }
+  if (founder_) return;  // whoever started it sets the tax
   float target = 3500 * scale_;  // the council nudges taxes toward a sound treasury
   taxRate_ = clampf(taxRate_ + (treasury_ < target ? 0.002f : -0.002f), 0.04f, 0.30f);
 }
@@ -306,7 +308,7 @@ void Town::closeBusiness(Business& b) {
 
 void Town::manageBusinesses() {
   const int day = today();
-  if (treasury_ > 5000 * scale_) { const float share = (treasury_ - 5000 * scale_) * 0.25f; treasury_ -= share; crown_ += share; }  // the crown takes its share
+  if (!founder_ && treasury_ > 5000 * scale_) { const float share = (treasury_ - 5000 * scale_) * 0.25f; treasury_ -= share; crown_ += share; }  // the crown takes its share
   for (Business& b : businesses_) {
     b.incomeAvg = b.incomeAvg * 0.7f + b.soldToday / 7 * 0.3f; b.soldToday = 0; b.hoursToday = 0;
     if (!b.open) {  // an empty shop is somebody's chance
@@ -337,7 +339,7 @@ void Town::manageBusinesses() {
       Household& oh = houseOf(P(b.owner));
       if (b.coin > 700) { float d = (b.coin - 700) * 0.4f; b.coin -= d; oh.coin += d; }
       if (b.coin < 60 && oh.coin > 200) { float d = std::min(150.0f, oh.coin * 0.3f); b.coin += d; oh.coin -= d; }
-    } else if (b.coin > 700) { float d = (b.coin - 700) * 0.4f; b.coin -= d; treasury_ += d; }
+    } else if (b.coin > 700) { float d = (b.coin - 700) * 0.4f; b.coin -= d; const float kept = founder_ ? d * std::min(1.0f, taxRate_ * 3) : d; treasury_ += kept; crown_ += d - kept; }  // a new place buys what it lacks from the city
     if (b.coin < 80 && treasury_ > 800 && (b.kind == BizKind::Mill || b.kind == BizKind::Bakery || b.kind == BizKind::Apothecary || (inRegion_ && b.kind == BizKind::Farm))) { const float help = kind_ == SiteKind::City ? 400.0f : 150.0f; b.coin += help; treasury_ -= help; }  // the council will not let the town go without
     b.troubledWeeks = b.coin < 0 ? b.troubledWeeks + 1 : 0;
     for (size_t cut = inRegion_ ? 1 + b.staff.size() / 4 : 1; cut > 0 && b.coin < -80 && b.staff.size() > 1; --cut) {

@@ -466,11 +466,11 @@ void Region::watchPlayer() {
     for (; k < ev.size(); ++k) {
       const Event e = ev[k]; w.seen[ix(t)] = e.id; if (e.origin >= 0 || c.player_ < 0) continue;
       const bool mine = e.a == c.player_ && e.power < 0; const Id other = e.b;
-      if (mine && other >= 0 && other != c.player_) { const int f = c.P(other).faction; if (f >= 0) { const float v = e.kind == Ev::Fight ? -14.0f : e.kind == Ev::Theft ? -10.0f : e.kind == Ev::Threat ? -9.0f : e.kind == Ev::Insult ? -4.0f : e.kind == Ev::Gift ? std::min(6.0f, 1 + e.amount * 0.1f) : e.kind == Ev::Helped ? 3.0f : 0.0f; if (v != 0 && w.task.soul != c.P(other).soul) g.regard(f, v); if (v < 0 && f == w.mine) w.favour = std::max(0.0f, w.favour + v * 0.6f); } }
+      if (mine && other >= 0 && other != c.player_) { const int f = c.P(other).faction; if (f >= 0) { const float v = e.kind == Ev::Fight ? -14.0f : e.kind == Ev::Poisoned ? -18.0f : e.kind == Ev::Made ? std::max(0.0f, 4 * e.amount) : e.kind == Ev::Theft ? -10.0f : e.kind == Ev::Threat ? -9.0f : e.kind == Ev::Insult ? -4.0f : e.kind == Ev::Gift ? std::min(6.0f, 1 + e.amount * 0.1f) : e.kind == Ev::Helped ? 3.0f : 0.0f; if (v != 0 && w.task.soul != c.P(other).soul) g.regard(f, v); if (v < 0 && f == w.mine) w.favour = std::max(0.0f, w.favour + v * 0.6f); } }
       if (w.task.kind == TaskKind::None || w.task.town != t || w.mine < 0) continue;
       const Id aim = w.task.soul >= 0 ? c.localOf(w.task.soul) : None; bool done = false;
       if (w.task.kind == TaskKind::Threaten) done = e.kind == Ev::Threat && mine && e.b == aim;
-      if (w.task.kind == TaskKind::Give) done = e.kind == Ev::Gift && mine && e.b == aim;
+      if (w.task.kind == TaskKind::Give) done = (e.kind == Ev::Gift || e.kind == Ev::Made) && mine && e.b == aim;
       if (w.task.kind == TaskKind::Whisper) done = e.kind == Ev::Rumour && e.b == aim && c.now_ - e.t < 60 && t == player_;
       if (w.task.kind == TaskKind::Steal) done = e.kind == Ev::Theft && mine && e.place == w.task.place;
       if (done) finishTask();

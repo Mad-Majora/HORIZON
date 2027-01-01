@@ -449,8 +449,8 @@ float Region::celebrate(int32_t slain, const std::vector<Id>& party) { Wildlife 
 float Region::odds(int32_t band, Way how, int helpers) const {
   const Band* b = wilds_->find(band); if (!b || player_ < 0) return 0;
   const float craft = wilds_->craft; const Person& me = town(player_).P(town(player_).player_);
-  if (!dangerous(b->kind)) return clampf((how == Way::Stalk ? 0.38f : how == Way::Trap ? 0.45f : 0.12f) + craft * 0.0055f + static_cast<float>(helpers) * 0.06f, 0.05f, 0.95f);
-  const float us = (1.3f + craft * 0.055f) * (1 - me.injury) * (how == Way::Stalk ? 1.5f : how == Way::Trap ? 1.35f : 1.0f) + static_cast<float>(helpers) * 1.6f, q = us / (nature(b->kind).power * static_cast<float>(b->count) * (b->legend >= 0 ? 1.35f : 1.0f)); return clampf(q * q / (q * q + 1), 0.01f, 0.97f);
+  if (!dangerous(b->kind)) return clampf((how == Way::Stalk ? 0.38f : how == Way::Trap ? 0.45f : 0.12f) + craft * 0.0055f + armed() * (how == Way::Trap ? 0.0f : 0.09f) + static_cast<float>(helpers) * 0.06f, 0.05f, 0.95f);
+  const float us = (1.3f + craft * 0.055f + armed()) * (1 - me.injury) * (how == Way::Stalk ? 1.5f : how == Way::Trap ? 1.35f : 1.0f) + static_cast<float>(helpers) * 1.6f, q = us / (nature(b->kind).power * static_cast<float>(b->count) * (b->legend >= 0 ? 1.35f : 1.0f)); return clampf(q * q / (q * q + 1), 0.01f, 0.97f);
 }
 int Region::huntMinutes(int32_t band, Way how) const { const Band* b = wilds_->find(band); if (!b || player_ < 0) return 0; const Site& s = sites_[ix(player_)]; const float d = Wildlife::apart(b->x, b->y, static_cast<float>(s.x) + 0.5f, static_cast<float>(s.y) + 0.5f); return 2 * (static_cast<int>(d * kCellKm * 19) + 10) + (how == Way::Trap ? 420 : how == Way::Stalk ? 150 : 45); }
 
@@ -489,7 +489,7 @@ DeedResult Region::hunt(int32_t band, Way how, int helpers) {
       else {
         const float hit = g.rng.range(0.25f, 0.6f); text = capital(b->legend >= 0 ? w.legends[ix(b->legend)] : what) + (b->count > 1 ? " turn on you." : " turns on you.");
         if (!party.empty() && g.rng.chance(0.6f)) { const Id v = party[ix(g.rng.below(static_cast<int>(party.size())))]; if (g.rng.chance(nature(b->kind).deadly)) { dead.push_back(v); w.lost.push_back({static_cast<int16_t>(t), v, g.code(*b, true), 0}); ++w.killed; ++b->kills; text += " " + c.fullName(v) + " does not get up again."; } else { g.wound(c.P(v), hit); text += " " + c.P(v).given + " is hurt, and you drag each other out of there."; } }
-        else { g.wound(p, hit); text += hit > 0.45f ? " You get away, but badly hurt." : " You get away bleeding."; }
+        else { g.wound(p, turned(hit)); text += turned(hit) > 0.45f ? " You get away, but badly hurt." : " You get away bleeding."; }
         slain = -2;
       }
     }
@@ -552,7 +552,7 @@ DeedResult Region::faceOutside(Stance s) {
     const float p = faceOdds(*this, *b, s); if (s == Stance::Feed) h.pantry[food] -= 2;
     through = g.rng.chance(p); text = faceText(s, through, many);
     if (through) { w.craft = std::min(100.0f, w.craft + (s == Stance::Fight ? 6.0f : 1.0f)); if (s != Stance::Fight) g.seek(*b, 16); }
-    else { const float hit = g.rng.range(0.25f, 0.6f); g.wound(c.P(me), hit); mauled_ = g.code(*b, false); b->harm += 2; text += " You get away in the end, bleeding."; if (!monstrous(k) || flies(k)) g.seek(*b, 16); } }
+    else { const float hit = g.rng.range(0.25f, 0.6f); g.wound(c.P(me), turned(hit)); mauled_ = g.code(*b, false); b->harm += 2; text += " You get away in the end, bleeding."; if (!monstrous(k) || flies(k)) g.seek(*b, 16); } }
   if (through && s == Stance::Fight) { const int32_t what = cullBand(w.facing); if (trophies_.size() < 50) trophies_.push_back(what); Wildlife(*this).tidy(); }
   w.facing = -1; w.bound = -1; wary_ = now_ + 90; return {through, text};
 }
@@ -574,7 +574,7 @@ DeedResult Region::face(Stance s) {
     through = g.rng.chance(p); text = faceText(s, through, many);
     if (through && s == Stance::Fight) { const int what = g.code(*b, false); g.cull(*b, b->count); int by = player_; const float coin = g.reward(b->id, true, by); h.coin += coin; w.craft = std::min(100.0f, w.craft + 6); g.triumph(player_, me, what, gate, {}); text += (coin >= 1 ? " There was a price on " + std::string(many ? "their heads" : "its head") + ", and " + coinText(coin) + " are yours." : std::string("")); }
     else if (through) { w.craft = std::min(100.0f, w.craft + 1); g.seek(*b, 16); }
-    else { const float hit = g.rng.range(0.25f, 0.6f); g.wound(c.P(me), hit); const float drop = std::floor(h.coin * 0.2f); h.coin -= drop; text += std::string(" You crawl back to ") + c.name_ + " bleeding" + (drop >= 1 ? ", and " + coinText(drop) + " lighter" : "") + "."; const int32_t e = g.event(player_, Ev::Mauled, None, me, gate, g.code(*b, false), 2); c.witness(e, gate); g.blame(*b, player_, 2); }
+    else { const float hit = g.rng.range(0.25f, 0.6f); g.wound(c.P(me), turned(hit)); const float drop = std::floor(h.coin * 0.2f); h.coin -= drop; text += std::string(" You crawl back to ") + c.name_ + " bleeding" + (drop >= 1 ? ", and " + coinText(drop) + " lighter" : "") + "."; const int32_t e = g.event(player_, Ev::Mauled, None, me, gate, g.code(*b, false), 2); c.witness(e, gate); g.blame(*b, player_, 2); }
     g.tidy(); }
   w.facing = -1; w.bound = -1;
   if (!through) { advance(90); return {false, text}; }

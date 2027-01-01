@@ -322,7 +322,7 @@ int Region::bestMove(int from, Id household) {
   for (int k = 0; k < size(); ++k) {
     if (k == from || minutesBetween(from, k) < 0) continue;
     const Town& d = town(k); int homes = 0, jobs = 0, coming = 0;
-    for (const Place& pl : d.places()) if (pl.kind == PlaceKind::House && pl.usable() && pl.household < 0) ++homes;
+    for (const Place& pl : d.places()) if (pl.kind == PlaceKind::House && pl.usable() && pl.household < 0 && !pl.yours) ++homes;
     for (const Business& b : d.businesses()) if (b.open) jobs += std::max(0, b.slots - static_cast<int>(b.staff.size()));
     for (const Journey& j : journeys_) if (j.errand == Errand::Moving && j.to == k) ++coming;
     if (homes - coming < 1) continue;
@@ -336,13 +336,13 @@ int Region::bestMove(int from, Id household) {
 void Region::movers() {
   for (int i = 0; i < size(); ++i) {
     Town& w = at(i); std::vector<Id> going; going.swap(w.leaving_);
-    const TownStats state = w.stats(); const bool hungry = state.avgFood < 55 || state.avgMood < -45;  // when a place fails, people go
+    const TownStats state = w.stats(); const int own = colonyOf(i); const bool hungry = own >= 0 && w.founder_ ? realm_->list[static_cast<size_t>(own)].hungry > 3 || (state.avgMood < -45 && now_ / kDay - realm_->list[static_cast<size_t>(own)].begun > 20) : state.avgFood < 55 || state.avgMood < -45;  // when a place fails, people go
     if (hungry || (static_cast<int>(now_ / kDay) % kDaysPerWeek == 3 && rng_.chance(0.6f))) {  // someone hears there is work elsewhere
       Id pick = None; int seen = 0;
       for (const Household& h : w.households()) {
         if (h.members.empty() || h.guest) continue;
         int grown = 0, stuck = 0; bool tied = false;
-        for (Id m : h.members) { const Person& p = w.P(m); if (p.player || p.away || p.id == w.mayor_) tied = true; if (w.age(p) >= 18) { ++grown; if (hungry ? p.food < 60 || p.mood < -40 : p.business < 0 && w.age(p) < 60 && p.joblessDays > 30) ++stuck; } }
+        for (Id m : h.members) { const Person& p = w.P(m); if (p.player || p.away || p.id == w.mayor_) tied = true; if (w.age(p) >= 18) { ++grown; if (hungry ? p.food < 60 || p.mood < -40 : p.business < 0 && w.age(p) < 60 && p.joblessDays > (w.founder_ ? 200 : 30)) ++stuck; } }
         if (!tied && grown > 0 && stuck == grown && rng_.below(++seen) == 0) pick = h.id;
       }
       if (pick >= 0) going.push_back(pick);
