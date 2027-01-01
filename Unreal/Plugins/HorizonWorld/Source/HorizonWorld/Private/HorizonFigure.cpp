@@ -127,6 +127,33 @@ Mesh sculpt(const std::vector<Lump>& lumps, float cell, float blend)
 }
 
 // ================================================================ people
+const Kin& kin(int folk)
+{
+	static const std::array<Kin, 13> all = []
+	{
+		std::array<Kin, 13> a{};
+		auto dye = [&](size_t k, V3 x, V3 y, V3 z) { a[k].hide = true; a[k].hides = {x, y, z}; };
+		// Half-elf, high elf, wood elf and dark elf: slight, with long ears.
+		a[1].longEars = 0.62f; a[1].wide = 0.97f;
+		a[2].longEars = 1.15f; a[2].wide = 0.9f; dye(2, {0.92f, 0.76f, 0.62f}, {0.86f, 0.7f, 0.51f}, {0.81f, 0.62f, 0.38f});
+		a[3].longEars = 1; a[3].wide = 0.94f; dye(3, {0.58f, 0.32f, 0.15f}, {0.39f, 0.18f, 0.065f}, {0.7f, 0.44f, 0.23f});
+		a[4].longEars = 1.1f; a[4].wide = 0.9f; dye(4, {0.2f, 0.24f, 0.37f}, {0.14f, 0.14f, 0.26f}, {0.27f, 0.23f, 0.38f});
+		// Dwarf, halfling and gnome: short, with heads nearly as large as anyone's.
+		a[5].wide = 1.36f; a[5].head = 1.22f; a[5].beards = true;
+		a[6].wide = 1.14f; a[6].head = 1.3f; a[6].longEars = 0.4f;
+		a[7].wide = 1.02f; a[7].head = 1.42f; a[7].wideEars = 0.62f;
+		// Orc, half-orc and goblin.
+		a[8].wide = 1.26f; a[8].longEars = 0.7f; a[8].tusks = true; dye(8, {0.21f, 0.32f, 0.14f}, {0.29f, 0.36f, 0.19f}, {0.15f, 0.23f, 0.12f});
+		a[9].wide = 1.14f; a[9].longEars = 0.5f; a[9].tusks = true; dye(9, {0.45f, 0.4f, 0.23f}, {0.37f, 0.35f, 0.2f}, {0.54f, 0.39f, 0.24f});
+		a[10].wide = 0.88f; a[10].head = 1.34f; a[10].wideEars = 1; dye(10, {0.34f, 0.45f, 0.1f}, {0.23f, 0.35f, 0.07f}, {0.45f, 0.42f, 0.1f});
+		// Beastfolk and lizardfolk.
+		a[11].wide = 1.06f; a[11].tuftEars = 1; a[11].muzzle = a[11].tail = true; dye(11, {0.58f, 0.28f, 0.085f}, {0.27f, 0.26f, 0.25f}, {0.72f, 0.55f, 0.35f});
+		a[12].wide = 1.05f; a[12].lizard = a[12].tail = true; dye(12, {0.115f, 0.32f, 0.23f}, {0.21f, 0.35f, 0.08f}, {0.08f, 0.26f, 0.35f});
+		return a;
+	}();
+	return all[static_cast<size_t>(folk >= 0 && folk < static_cast<int>(all.size()) ? folk : 0)];
+}
+
 namespace
 {
 constexpr float Thigh = 42, Shank = 39, Sole = 7, UpperArm = 28, LowerArm = 25, ShoulderUp = 46, NeckUp = 51;
@@ -197,6 +224,80 @@ Mesh shape(Bit bit)
 	case Bit::Far:  // a whole person, seen from far away. The feet are at the origin. White takes the colour of the clothes.
 		return sculpt(L{{{0, 0, 128}, {0, 0, 72}, 15, 17, 1.25f, 1}, {{0, -7, 72}, {0, -8, 6}, 8, 6, 1, 1, grey(0.4f)}, {{0, 7, 72}, {0, 8, 6}, 8, 6, 1, 1, grey(0.4f)}, {{0, -20, 130}, {4, -23, 84}, 6, 4.5f, 1, 1}, {{0, 20, 130}, {4, 23, 84}, 6, 4.5f, 1, 1},
 			{{0, 0, 142}, {0, 0, 160}, 6, 10, 1, 1, {2.2f, 1.6f, 1.2f}}, {{-3, 0, 163}, {0, 0, 165}, 9, 8, 1, 1, grey(0.35f)}}, 6, 4);
+	case Bit::LongEars:  // narrow, swept back and up
+	{
+		L ears;
+		for (float s : {-1.0f, 1.0f})
+		{
+			ears.push_back({{0, s * 7.8f, 17}, {-2.2f, s * 10.4f, 20.5f}, 1.9f, 1.7f, 0.5f, 1});
+			ears.push_back({{-2.2f, s * 10.4f, 20.5f}, {-6.2f, s * 13.6f, 26.5f}, 1.7f, 0.25f, 0.5f, 1});
+		}
+		return sculpt(ears, 0.8f, 1);
+	}
+	case Bit::WideEars:  // broad, and standing out to the sides
+	{
+		L ears;
+		for (float s : {-1.0f, 1.0f})
+		{
+			ears.push_back({{-0.5f, s * 7.8f, 17.5f}, {-2, s * 13, 19.5f}, 2.6f, 3, 0.4f, 1});
+			ears.push_back({{-2, s * 13, 19.5f}, {-4, s * 20.5f, 22.5f}, 3, 0.4f, 0.4f, 1});
+		}
+		return sculpt(ears, 0.95f, 1);
+	}
+	case Bit::TuftEars:  // upright, on top of the head
+	{
+		L ears;
+		for (float s : {-1.0f, 1.0f})
+		{
+			ears.push_back({{-0.5f, s * 5, 26}, {-1, s * 8, 39}, 4, 0.5f, 0.55f, 1});
+			ears.push_back({{2, s * 5.3f, 27}, {1.3f, s * 7.6f, 36}, 2, 0.4f, 0.6f, 1, grey(0.45f)});
+		}
+		return sculpt(ears, 0.95f, 1);
+	}
+	case Bit::Muzzle:
+		return sculpt(L{{{3, 0, 13.6f}, {14.5f, 0, 12}, 6.2f, 3.6f, 1.05f, 0.85f, grey(1.35f)}, {{15.5f, 0, 14.6f}, {17.4f, 0, 14}, 2.1f, 1.6f, 1.15f, 0.8f, grey(0.08f)}, {{6.5f, 0, 21}, {13.5f, 0, 15.5f}, 3, 2.4f, 1.1f, 1}, {{0, -7, 12}, {-3, -9, 7}, 4, 1, 0.7f, 1}, {{0, 7, 12}, {-3, 9, 7}, 4, 1, 0.7f, 1}}, 0.9f, 1.5f);
+	case Bit::Tusks:
+	{
+		L tusks;
+		for (float s : {-1.0f, 1.0f}) { tusks.push_back({{7.6f, s * 2.9f, 10.2f}, {9.9f, s * 3.6f, 15}, 1, 0.25f, 1, 1}); }
+		return sculpt(tusks, 0.6f, 0.5f);
+	}
+	case Bit::Snout:  // a lizard's head: all of it but the crest
+	{
+		L head{{{3, 0, 16.5f}, {15, 0, 13.6f}, 6.8f, 3.4f, 1.05f, 0.72f}, {{2, 0, 12}, {13.5f, 0, 11}, 4.8f, 2.6f, 1.1f, 0.6f, {1.25f, 1.25f, 1}}, {{-3, 0, 20}, {-4, 0, 8}, 7.5f, 6.4f, 1, 1}};
+		for (float s : {-1.0f, 1.0f})
+		{
+			head.push_back({{5.5f, s * 4.6f, 20.5f}, {2, s * 5, 21.5f}, 2, 1.8f, 1, 0.8f});
+			head.push_back({{16.8f, s * 1.3f, 15.4f}, {16.8f, s * 1.3f, 15.4f}, 0.6f, 0.6f, 1, 1, grey(0.2f)});
+			head.push_back({{7.2f, s * 5.9f, 19.2f}, {7.3f, s * 6, 19.2f}, 1.3f, 1.3f, 1, 1, {6, 2.4f, 0.3f}});
+		}
+		return sculpt(head, 0.95f, 1.2f);
+	}
+	case Bit::Crest:  // spines from the brow to the neck
+	{
+		L crest;
+		for (int i = 0; i < 7; ++i)
+		{
+			const float a = 0.9f + 0.36f * static_cast<float>(i), x = std::cos(a) * 9 - 1, z = 18 + std::sin(a) * 9;
+			crest.push_back({{x, 0, z}, {x - 3.5f, 0, z + 6.5f - std::fabs(static_cast<float>(i) - 2.5f) * 1.1f}, 1.9f, 0.35f, 0.45f, 1});
+		}
+		return sculpt(crest, 0.85f, 1);
+	}
+	case Bit::Tail:  // from the hips
+		return sculpt(L{{{-9, 0, -2}, {-24, 0, -34}, 6.2f, 4.4f, 1, 1}, {{-24, 0, -34}, {-42, 0, -62}, 4.4f, 2.8f, 1, 1}, {{-42, 0, -62}, {-66, 0, -70}, 2.8f, 0.6f, 1, 1}}, 1.9f, 3);
+	case Bit::GreatBeard:  // down to the belt, with two plaits
+	{
+		const V3 gold{3.2f, 2.3f, 0.8f};
+		L beard{{{5, 0, 10}, {10.5f, 0, -4}, 6.2f, 5, 1.2f, 1}, {{10.5f, 0, -4}, {13, 0, -18}, 4.6f, 1.6f, 1.2f, 1}};
+		for (float s : {-1.0f, 1.0f})
+		{
+			beard.push_back({{3, s * 6.5f, 15}, {7, s * 4, 8}, 2.4f, 3.6f, 1, 1});
+			beard.push_back({{9.5f, s * 4.5f, 2}, {13, s * 6, -13}, 2, 1.3f, 1, 1});
+			beard.push_back({{12.6f, s * 5.8f, -11}, {12.9f, s * 5.9f, -12.4f}, 2, 2, 1, 1, gold});
+			beard.push_back({{9.8f, s * 0.8f, 13.4f}, {8.8f, s * 5, 11.8f}, 1.3f, 0.8f, 1, 0.8f});
+		}
+		return sculpt(beard, 1.2f, 1.5f);
+	}
 	default: return {};
 	}
 }

@@ -493,7 +493,7 @@ void Country::placeLandmarks(const Region& region)
 	sights_.assign(idx(map_.n * map_.n), {});
 	for (size_t i = 0; i < landmarks.size(); ++i)
 	{
-		const float wide = landmarks[i].flat + 50;
+		const float wide = landmarks[i].flat + 100;
 		if (landmarks[i].flat <= 0) { continue; }
 		auto cell = [&](float v, float from) { return std::clamp(static_cast<int>(std::floor((v - from) / scale_)), 0, map_.n - 1); };
 		for (int cy = cell(landmarks[i].y - wide, top); cy <= cell(landmarks[i].y + wide, top); ++cy) { for (int cx = cell(landmarks[i].x - wide, left); cx <= cell(landmarks[i].x + wide, left); ++cx) { sights_[idx(cy * map_.n + cx)].push_back(static_cast<int>(i)); } }
@@ -582,7 +582,19 @@ float Country::trees(float x, float y) const
 	if (toSettlement(x, y) < 25 || toRoad(x, y) < 4 || toWater(x, y) < 2) { return 0; }
 	const float clump = rough(seed_ + 31, x / 45, y / 45, 3);
 	const int cx = static_cast<int>(std::floor((x - left) / scale_)), cy = static_cast<int>(std::floor((y - top) / scale_));
-	if (cx >= 0 && cy >= 0 && cx < map_.n && cy < map_.n && !sights_.empty()) { for (int i : sights_[idx(cy * map_.n + cx)]) { if (std::hypot(x - landmarks[idx(i)].x, y - landmarks[idx(i)].y) < landmarks[idx(i)].flat + 4 && landmarks[idx(i)].kind != static_cast<int>(LandmarkKind::Table)) { return 0; } } }
+	float open = 1;
+	if (cx >= 0 && cy >= 0 && cx < map_.n && cy < map_.n && !sights_.empty())
+	{
+		for (int i : sights_[idx(cy * map_.n + cx)])
+		{
+			const Landmark& l = landmarks[idx(i)];
+			const LandmarkKind k = static_cast<LandmarkKind>(l.kind);
+			const float d = std::hypot(x - l.x, y - l.y);
+			if (d < l.flat + 4 && k != LandmarkKind::Table) { return 0; }
+			// The tall ones stand in the open, so that walkers see all of them.
+			if (k == LandmarkKind::Colossus || k == LandmarkKind::Elder || k == LandmarkKind::Beacon || k == LandmarkKind::Watch || k == LandmarkKind::Horn || l.kind > static_cast<int>(LandmarkKind::Harp)) { open = std::min(open, 0.04f + ease(l.flat + 25, l.flat + 95, d)); }
+		}
+	}
 	float chance = 0;
 	switch (land(x, y))
 	{
@@ -593,7 +605,7 @@ float Country::trees(float x, float y) const
 	case Land::Mountain: chance = 0.03f + clump * 0.2f; break;
 	default: return 0;
 	}
-	return std::clamp(chance, 0.0f, 0.95f);
+	return std::clamp(chance, 0.0f, 0.95f) * std::min(1.0f, open);
 }
 
 int Country::treeKind(float x, float y, float z, float luck) const
@@ -606,12 +618,25 @@ int Country::treeKind(float x, float y, float z, float luck) const
 	return group < -0.1f || luck > 0.92f ? Birch : Oak;
 }
 
-Country::Colour Country::leaves(int kind, float x, float y, float luck) const
+Country::Colour Country::leaves(int kind, float x, float y, float luck, float autumn) const
 {
-	const Colour green[5] = {{0.1f, 0.19f, 0.035f}, {0.23f, 0.24f, 0.05f}, {0.055f, 0.13f, 0.05f}, {0.035f, 0.095f, 0.045f}, {0.1f, 0.1f, 0.05f}}, turned[5] = {{0.3f, 0.2f, 0.035f}, {0.42f, 0.28f, 0.035f}, {0.1f, 0.15f, 0.05f}, {0.05f, 0.11f, 0.06f}, {0.1f, 0.1f, 0.05f}};
-	const float gold = std::clamp(ease(0.12f, 0.45f, rough(seed_ + 33, x / 130, y / 130, 3) + (luck - 0.5f) * 0.5f), 0.0f, 0.85f), light = 0.85f + 0.3f * luck;
-	const Colour &a = green[std::clamp(kind, 0, 4)], &b = turned[std::clamp(kind, 0, 4)];
-	return {mix(a.r, b.r, gold) * light, mix(a.g, b.g, gold) * light, mix(a.b, b.b, gold) * light, 0};
+	// The Vale is known by its emberleaf: here and there a copper tree all year, and every old wood red in autumn.
+	const Colour green[5] = {{0.1f, 0.19f, 0.035f}, {0.2f, 0.24f, 0.05f}, {0.055f, 0.13f, 0.05f}, {0.035f, 0.095f, 0.045f}, {0.1f, 0.1f, 0.05f}};
+	const Colour copper[5] = {{0.36f, 0.15f, 0.03f}, {0.42f, 0.26f, 0.035f}, {0.1f, 0.14f, 0.045f}, {0.045f, 0.1f, 0.05f}, {0.1f, 0.1f, 0.05f}};
+	const Colour red[5] = {{0.44f, 0.07f, 0.018f}, {0.52f, 0.22f, 0.025f}, {0.12f, 0.13f, 0.04f}, {0.05f, 0.1f, 0.045f}, {0.1f, 0.1f, 0.05f}};
+	kind = std::clamp(kind, 0, 4);
+	const float patch = rough(seed_ + 33, x / 130, y / 130, 3) + (luck - 0.5f) * 0.5f, hint = ease(0.2f, 0.42f, patch) * 0.9f;
+	// Not every tree turns on the same day.
+	const float turned = ease(0, 0.45f, autumn * 1.45f - 0.5f + patch * 0.5f + 0.25f * luck), light = 0.8f + 0.4f * luck;
+	const Colour &a = green[kind], &b = copper[kind], &c = red[kind];
+	auto one = [&](float g, float h, float r) { return mix(mix(g, h, std::max(hint, std::min(1.0f, turned * 2) * 0.8f)), r, turned * (0.65f + 0.35f * luck)) * light; };
+	return {one(a.r, b.r, c.r), one(a.g, b.g, c.g), one(a.b, b.b, c.b), 0};
+}
+
+float Country::glow(float x, float y) const
+{
+	if (land(x, y) != Land::Meadow || toRoad(x, y) < 1.5f || toWater(x, y) < 2 || toSettlement(x, y) < 8) { return 0; }
+	return ease(0.04f, 0.2f, rough(seed_ + 51, x / 110, y / 110, 3));
 }
 
 Country::Colour Country::colour(float x, float y, float z, float steepness) const

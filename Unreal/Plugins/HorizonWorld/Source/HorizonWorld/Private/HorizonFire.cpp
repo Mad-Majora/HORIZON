@@ -5,6 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "HorizonMasonry.h"
 #include "HorizonTownSubsystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
@@ -135,7 +136,7 @@ void AHorizonFire::Tick(float DeltaTime)
 			{
 				// Through the roof, which is highest along its middle.
 				const bool bRidgeX = Size.X >= Size.Y;
-				const double Slope = (1.0 - FMath::Abs((bRidgeX ? V : U) * 2.0 - 1.0)) * FMath::Min(Size.X, Size.Y) * 0.35;
+				const double Slope = (1.0 - FMath::Abs((bRidgeX ? V : U) * 2.0 - 1.0)) * FMath::Min(Size.X, Size.Y) * 0.5 * hz::masonry::Pitch;
 				At = FVector(Plan.Min.X + U * Size.X, Plan.Min.Y + V * Size.Y, Eaves + Slope + 40.0);
 			}
 			At += FVector(Wind.X * 0.25, Wind.Y * 0.25, 60.0 * Big) * Life;
@@ -162,7 +163,7 @@ void AHorizonFire::Tick(float DeltaTime)
 		{
 			const float Flicker = 1.f + 0.3f * FMath::PerlinNoise1D(static_cast<float>(Time) * 6.f + Pl.id * 3.1f);
 			Lights[Burning]->SetVisibility(true);
-			Lights[Burning]->SetWorldLocation(FVector(Plan.GetCenter(), Eaves + FMath::Min(Size.X, Size.Y) * 0.35 + 450.0));
+			Lights[Burning]->SetWorldLocation(FVector(Plan.GetCenter(), Eaves + FMath::Min(Size.X, Size.Y) * 0.5 * hz::masonry::Pitch + 450.0));
 			Lights[Burning]->SetIntensity((8000.f + 60000.f * Pl.fire) * Flicker);
 		}
 		++Burning;

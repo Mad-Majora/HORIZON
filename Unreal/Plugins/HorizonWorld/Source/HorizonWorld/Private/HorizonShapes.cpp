@@ -4,6 +4,7 @@
 #include "Engine/StaticMesh.h"
 #include "MeshDescription.h"
 #include "PhysicsEngine/BodySetup.h"
+#include "ProceduralMeshComponent.h"
 #include "StaticMeshAttributes.h"
 
 namespace
@@ -174,3 +175,23 @@ UStaticMesh* HorizonShapes::Sculpted(UObject* Owner, const hz::figure::Mesh& Sha
 }
 
 UStaticMesh* HorizonShapes::Moon(UObject* Owner, int32 Which) { return Sculpted(Owner, Which == 2 ? hz::heavens::ring() : hz::heavens::moon(Which == 0)); }
+
+void HorizonShapes::Lay(UProceduralMeshComponent* To, const hz::figure::Mesh& Shape, UMaterialInterface* Dress, bool bSolid, const FLinearColor& Dye)
+{
+	TArray<FVector> At, Up;
+	TArray<FColor> Colours;
+	At.Reserve(static_cast<int32>(Shape.at.size()));
+	Up.Reserve(At.Max());
+	Colours.Reserve(At.Max());
+	for (size_t I = 0; I < Shape.at.size(); ++I)
+	{
+		const hz::figure::V3 &P = Shape.at[I], &N = Shape.out[I], &C = Shape.colour[I];
+		At.Add(FVector(P.x, P.y, P.z) * 100.0);
+		Up.Add(FVector(N.x, N.y, N.z));
+		Colours.Add(FLinearColor(C.x * Dye.R / 8.f, C.y * Dye.G / 8.f, C.z * Dye.B / 8.f, 0.f).ToFColor(true));
+	}
+	const TArray<int32> Order(Shape.faces.data(), static_cast<int32>(Shape.faces.size()));
+	const int32 Section = To->GetNumSections();
+	To->CreateMeshSection(Section, At, Order, Up, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), bSolid);
+	To->SetMaterial(Section, Dress);
+}

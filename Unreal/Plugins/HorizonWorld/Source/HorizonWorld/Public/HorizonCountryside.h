@@ -49,7 +49,7 @@ private:
 		bool operator==(const FPatchKey& O) const { return Level == O.Level && X == O.X && Y == O.Y; }
 		friend uint32 GetTypeHash(const FPatchKey& K) { return HashCombine(HashCombine(::GetTypeHash(K.Level), ::GetTypeHash(K.X)), ::GetTypeHash(K.Y)); }
 	};
-	struct FGrove { TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Parts; bool bNear = false; int32 Trees = 0; };
+	struct FGrove { TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Parts; bool bNear = false; int32 Trees = 0; float Autumn = 0.f; };
 	struct FSight { TWeakObjectPtr<UProceduralMeshComponent> Mesh; bool bSolid = false; TWeakObjectPtr<UPointLightComponent> Lamp; };
 	struct FBeast { FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Stride = 0.f, Pace = 0.f, Graze = 0.f, Rest = 0.f; uint64 Seen = 0; bool bNew = true; };
 
@@ -66,6 +66,8 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Shrubs;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Blades;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Ancient;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Shining;  // glowgrass
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> GlowShapes;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Lit;  // a light that nobody tends
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Stone;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Timber;
@@ -77,12 +79,15 @@ private:
 	TMap<int64, FBeast> Beasts;
 	TMap<int32, FSight> Sights;
 	TMap<int32, TSharedPtr<hz::plants::Plant>> SightShapes;
-	int32 Drawn = 0;
+	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> Laid;  // water and bridges
+	int32 Drawn = 0, Lay = 0;
 	FVector LastEye = FVector(UE_BIG_NUMBER);
 	float ShownWet = -1.f, ShownSnow = -1.f, UntilLook = 0.f;
 
 	UMaterialInstanceDynamic* Coat(UMaterialInterface* Base, const FLinearColor& Color, float Grain, float Sway = 0.f);
 	UInstancedStaticMeshComponent* Part(UStaticMesh* Mesh, bool bSolid);
+	/** Takes down everything that stands on the land, and puts it up again as the land is now. */
+	void Anew(const FVector& Eye);
 	void BuildWater();
 	void BuildBridges();
 	void BuildBeasts();

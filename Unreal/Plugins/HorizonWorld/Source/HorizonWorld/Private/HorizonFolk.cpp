@@ -7,7 +7,10 @@
 #include "MaterialDomain.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
+#include "horizon/folk.h"
 #include "horizon/town.h"
+
+static_assert(static_cast<int>(hz::Folk::Count) == 13);  // hz::figure::kin() knows this many
 
 using namespace hz::figure;
 
@@ -51,6 +54,7 @@ Doing DoingOf(const hz::Town& Town, const hz::Person& P, int32 Age)
 	case A::Play: return Age < 14 ? Doing::Play : Doing::Talk;
 	case A::Chores: return P.id % 2 ? Doing::Sweep : Doing::Knead;
 	case A::FightFire: return Doing::Throw;
+	case A::Build: return Doing::Hammer;
 	case A::Hobby:
 		switch (P.hobby)
 		{
@@ -97,7 +101,7 @@ void AHorizonFolk::Tick(float DeltaTime)
 		Player = Mind->GetPawn();
 	}
 	const float Time = static_cast<float>(GetWorld()->GetTimeSeconds());
-	Near = Far = 0;
+	Near = Far = Others = 0;
 	for (int32& N : Doings) { N = 0; }
 	const TArray<FHorizonStanding>& Everyone = Sim->GetStanding();
 
@@ -111,7 +115,8 @@ void AHorizonFolk::Tick(float DeltaTime)
 		const int32 Age = Here->age(P);
 		const float Seed = (Mixed(Now.Id, 1) % 1000) * 0.0137f;
 		const float Grown = Age >= 18 ? 1.f : 0.42f + 0.58f * Age / 18.f;
-		const float Tall = Grown * (P.female ? 0.95f : 1.01f) * (0.96f + 0.08f * (Mixed(Now.Id, 2) % 100) / 100.f);
+		const hz::figure::Kin& Kin = hz::figure::kin(static_cast<int>(P.folk));
+		const float Tall = Grown * static_cast<float>(hz::folkInfo(P.folk).height) * (P.female ? 0.95f : 1.01f) * (0.96f + 0.08f * (Mixed(Now.Id, 2) % 100) / 100.f);
 		const bool bSkirt = P.female;
 		Doing Does = Now.bWalking ? Doing::Walk : DoingOf(*Here, P, Age);
 		if (Age < 1) { Does = Doing::Lie; }
@@ -184,16 +189,17 @@ void AHorizonFolk::Tick(float DeltaTime)
 		Soul.bNew = false;
 
 		const FLinearColor Cloth = ClothDyes[Mixed(Now.Id, 4) % UE_ARRAY_COUNT(ClothDyes)];
-		const FTransform Whole(FRotator(0, Soul.Yaw, 0), At, FVector(Tall));
+		const FTransform Whole(FRotator(0, Soul.Yaw, 0), At, FVector(Tall)), Broad(FRotator(0, Soul.Yaw, 0), At, FVector(Tall * Kin.wide, Tall * Kin.wide, Tall));
 		if (Away > NearReach)
 		{
 			Soul.bPosed = false;
 			if (Does == Doing::Lie) { continue; }  // indoors and out of sight
-			Parts[static_cast<int32>(Bit::Far)].Add(Whole, Cloth);
+			Parts[static_cast<int32>(Bit::Far)].Add(Broad, Cloth);
 			++Far;
 			continue;
 		}
 		++Near;
+		Others += P.folk != hz::Folk::Human;
 		++Doings[static_cast<int32>(Does)];
 
 		Pose Target = pose(Does, Soul.Stride, Time, Seed);
@@ -211,40 +217,70 @@ void AHorizonFolk::Tick(float DeltaTime)
 		const Body B = assemble(Soul.Pose, Seat / Tall);
 
 		auto Put = [&](Bit Which, const Joint& J, const FLinearColor& Color) { Parts[static_cast<int32>(Which)].Add(FHorizonCrowd::Place(J, Whole), Color); };
-		const FLinearColor Skin = Skins[Mixed(P.house >= 0 ? P.house : Now.Id, 5) % 16 < 15 ? Mixed(P.house >= 0 ? P.house : Now.Id, 5) % 4 : 4];
+		// Broad people are broad in every limb, but their joints are where everybody's are.
+		auto PutBroad = [&](Bit Which, Joint J, const FLinearColor& Color)
+		{
+			J.x = J.x * Kin.wide;
+			J.y = J.y * Kin.wide;
+			Put(Which, J, Color);
+		};
+		const hz::figure::V3& Own = Kin.hides[Mixed(P.house >= 0 ? P.house : Now.Id, 11) % 3];
+		const FLinearColor Skin = Kin.hide ? FLinearColor(Own.x, Own.y, Own.z) * 0.85f : Skins[Mixed(P.house >= 0 ? P.house : Now.Id, 5) % 16 < 15 ? Mixed(P.house >= 0 ? P.house : Now.Id, 5) % 4 : 4];
 		const float Grey = FMath::Clamp((Age - 42 - static_cast<int32>(Mixed(Now.Id, 6) % 12)) / 18.f, 0.f, 1.f);
 		const FLinearColor Hair = FMath::Lerp(Hairs[P.hair % UE_ARRAY_COUNT(Hairs)], FLinearColor(0.42f, 0.41f, 0.4f), Grey);
 		const FLinearColor Legs = Trousers[Mixed(Now.Id, 7) % UE_ARRAY_COUNT(Trousers)], Leather(0.07f, 0.04f, 0.022f), Wood(0.23f, 0.12f, 0.05f);
-		Put(Bit::Torso, B.torso, Cloth);
+		PutBroad(Bit::Torso, B.torso, Cloth);
 		// Children have large heads for their size.
 		Joint Head = B.head;
-		const float Large = 1.f + 0.42f * (1.f - Grown);
+		const float Large = Kin.head * (1.f + 0.42f * (1.f - Grown));
 		Head.x = Head.x * Large;
 		Head.y = Head.y * Large;
 		Head.z = Head.z * Large;
 		Put(Bit::Head, Head, Skin);
-		if (Away < FaceReach) { Put(Bit::Eyes, Head, Skin); }
-		if (Age >= 1) { Put(P.female && Age > 3 ? Bit::LongHair : Bit::Hair, Head, Hair); }
-		if (!P.female && Age > 21 && Mixed(Now.Id, 8) % 5 < 2) { Put(Bit::Beard, Head, Hair); }
+		if (Kin.lizard)
+		{
+			Put(Bit::Snout, Head, Skin);
+			Put(Bit::Crest, Head, Skin * 0.55f);
+		}
+		else if (Away < FaceReach) { Put(Bit::Eyes, Head, Skin); }
+		auto Ears = [&](Bit Which, float Size)
+		{
+			if (Size <= 0.f) { return; }
+			// They grow out of the same spot, however long they are.
+			const hz::figure::V3 Spot{ 0, 0, Which == Bit::TuftEars ? 27.f : 17.f };
+			Joint J = Head * Joint::make(Spot * (1.f - Size));
+			J.x = J.x * Size;
+			J.z = J.z * Size;
+			Put(Which, J, Skin);
+		};
+		Ears(Bit::LongEars, Kin.longEars);
+		Ears(Bit::WideEars, Kin.wideEars);
+		Ears(Bit::TuftEars, Kin.tuftEars);
+		if (Kin.muzzle) { Put(Bit::Muzzle, Head, Skin); }
+		if (Kin.tusks && Age > 12) { Put(Bit::Tusks, Head, FLinearColor(0.6f, 0.55f, 0.4f)); }
+		if (Kin.tail && !bLies && !bDown) { Put(Bit::Tail, B.hips, Skin); }
+		if (Age >= 1 && !Kin.lizard) { Put(P.female && Age > 3 ? Bit::LongHair : Bit::Hair, Head, Hair); }
+		if (Kin.beards && !P.female && Age > 21) { Put(Bit::GreatBeard, Head, Hair); }
+		else if (!P.female && Age > 21 && Mixed(Now.Id, 8) % 5 < 2 && !hz::isElf(P.folk) && !Kin.lizard && !Kin.muzzle) { Put(Bit::Beard, Head, Hair); }
 		if (bLies) { Put(Bit::Blanket, Joint::make({ 0, 0, B.hips.at.z }), ClothDyes[Mixed(P.household, 9) % UE_ARRAY_COUNT(ClothDyes)]); }
-		else if (bSkirt) { Put(bDown ? Bit::Lap : Bit::Skirt, B.hips, Cloth); }
-		else if (const float Knees = (Soul.Pose.v[Pose::HipL] + Soul.Pose.v[Pose::HipR]) / 2; !bDown && Knees < 60.f) { Put(Bit::Hem, B.hips * Joint::make({}, Knees * 0.5f), Cloth); }  // the tunic is pushed forward by bent knees
+		else if (bSkirt) { PutBroad(bDown ? Bit::Lap : Bit::Skirt, B.hips, Cloth); }
+		else if (const float Knees = (Soul.Pose.v[Pose::HipL] + Soul.Pose.v[Pose::HipR]) / 2; !bDown && Knees < 60.f) { PutBroad(Bit::Hem, B.hips * Joint::make({}, Knees * 0.5f), Cloth); }  // the tunic is pushed forward by bent knees
 		for (int32 S = 0; S < 2; ++S)
 		{
-			Put(Bit::UpperArm, B.upperArm[S], Cloth);
-			Put(Bit::Forearm, B.forearm[S], Cloth);
-			Put(Bit::Hand, B.hand[S], Skin);
+			PutBroad(Bit::UpperArm, B.upperArm[S], Cloth);
+			PutBroad(Bit::Forearm, B.forearm[S], Cloth);
+			PutBroad(Bit::Hand, B.hand[S], Skin);
 			if (bLies) { continue; }
-			if (!bSkirt || bDown) { Put(Bit::Thigh, B.thigh[S], bSkirt ? Cloth : Legs); }
-			Put(Bit::Shin, B.shin[S], Legs);
-			Put(Bit::Shoe, B.shoe[S], Leather);
+			if (!bSkirt || bDown) { PutBroad(Bit::Thigh, B.thigh[S], bSkirt ? Cloth : Legs); }
+			PutBroad(Bit::Shin, B.shin[S], Legs);
+			PutBroad(Bit::Shoe, B.shoe[S], Leather);
 		}
 		if (P.business >= 0 && P.act.kind == hz::Act::Work && !Now.bWalking)
 		{
 			const hz::BizKind Trade = Here->businesses()[static_cast<size_t>(P.business)].kind;
 			using K = hz::PlaceKind;
-			if (Trade == K::Smithy) { Put(Bit::Apron, B.torso, Leather * 1.6f); }
-			else if (Trade == K::Bakery || Trade == K::Butcher || Trade == K::Tavern || Trade == K::Apothecary || Trade == K::Mill) { Put(Bit::Apron, B.torso, FLinearColor(0.5f, 0.46f, 0.38f)); }
+			if (Trade == K::Smithy) { PutBroad(Bit::Apron, B.torso, Leather * 1.6f); }
+			else if (Trade == K::Bakery || Trade == K::Butcher || Trade == K::Tavern || Trade == K::Apothecary || Trade == K::Mill) { PutBroad(Bit::Apron, B.torso, FLinearColor(0.5f, 0.46f, 0.38f)); }
 			else if (Trade == K::Farm || Trade == K::Pasture || Trade == K::Fishery) { Put(Bit::Hat, Head, FLinearColor(0.5f, 0.38f, 0.17f)); }
 		}
 		switch (Does)

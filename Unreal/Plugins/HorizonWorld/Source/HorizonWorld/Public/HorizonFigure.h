@@ -35,7 +35,8 @@ struct Mesh { std::vector<V3> at, out, colour; std::vector<int32_t> faces; };
 Mesh sculpt(const std::vector<Lump>& lumps, float cell, float blend);
 
 // ---------------------------------------------------------------- people, 170 cm tall
-enum class Bit : uint8_t { Torso, Hem, Skirt, Lap, UpperArm, Forearm, Hand, Thigh, Shin, Shoe, Head, Eyes, Hair, LongHair, Beard, Apron, Hat, Hammer, Mug, Broom, Bucket, Stool, Blanket, Far, Count };
+enum class Bit : uint8_t { Torso, Hem, Skirt, Lap, UpperArm, Forearm, Hand, Thigh, Shin, Shoe, Head, Eyes, Hair, LongHair, Beard, Apron, Hat, Hammer, Mug, Broom, Bucket, Stool, Blanket, Far,
+	LongEars, WideEars, TuftEars, Muzzle, Tusks, Snout, Crest, Tail, GreatBeard, Count };  // and what the other peoples have
 constexpr int Bits = static_cast<int>(Bit::Count);
 Mesh shape(Bit bit);
 
@@ -61,6 +62,18 @@ struct Body
 };
 /** Seat is the height of whatever they sit or lie on. */
 Body assemble(const Pose& pose, float seat);
+
+/** What sets a people apart, beside a human. Ears of size zero are ordinary ears. */
+struct Kin
+{
+	float wide = 1, head = 1;
+	float longEars = 0, wideEars = 0, tuftEars = 0;
+	bool muzzle = false, tusks = false, lizard = false, tail = false, beards = false;
+	bool hide = false;  // skin in colours of their own
+	std::array<V3, 3> hides{};
+};
+/** In the order of hz::Folk. */
+const Kin& kin(int folk);
 
 // ---------------------------------------------------------------- beasts, in the order of hz::Beast
 enum class Limb : uint8_t { Trunk, Head, Tail, Fore, ForeShin, Hind, HindShin, Wing, Count };

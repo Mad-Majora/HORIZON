@@ -4,6 +4,7 @@
 #include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "HAL/PlatformTime.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonCountry.h"
@@ -23,7 +24,7 @@ namespace
 // All in metres.
 constexpr double Biggest = 1600.0, Margin = 3200.0;       // the largest squares of land, and how far land is drawn beyond the map
 constexpr int32 Finest = 6, Steps = 32, SolidFrom = 5;    // squares of 50 m and less can be walked on
-constexpr double GroveSize = 96.0, GroveReach = 1200.0, GroveNear = 130.0, TreeEvery = 8.0;
+constexpr double GroveSize = 96.0, GroveReach = 1200.0, GroveNear = 110.0, TreeEvery = 8.0;
 constexpr double SwardSize = 12.0, SwardReach = 52.0;
 constexpr double SightReach = 1600.0, SightSolid = 450.0;
 constexpr double TownIn = 1100.0, TownOut = 1500.0, BeastReach = 700.0;
@@ -87,6 +88,9 @@ void AHorizonCountryside::BeginPlay()
 	{
 		Lit = UMaterialInstanceDynamic::Create(Glow, this);
 		Lit->SetScalarParameterValue(TEXT("Flat"), 1.f);
+		Shining = UMaterialInstanceDynamic::Create(Glow, this);
+		Shining->SetScalarParameterValue(TEXT("Flat"), 1.f);
+		for (int32 I = 0; I < hz::plants::Shapes; ++I) { GlowShapes.Add(HorizonShapes::Sculpted(this, [I] { hz::figure::Mesh M = hz::plants::glowgrass(I); for (hz::figure::V3& P : M.at) { P = P * 100.f; } return M; }())); }
 	}
 	Stone = Coat(Paint, FLinearColor(0.2f, 0.19f, 0.18f), 1.f);
 	Timber = Coat(Paint, FLinearColor(0.23f, 0.13f, 0.06f), 0.8f);
@@ -96,6 +100,7 @@ void AHorizonCountryside::BeginPlay()
 	}
 	for (int32 I = 0; I < hz::plants::Herbs * hz::plants::Shapes; ++I) { HerbShapes.Add(HorizonShapes::Planted(this, hz::plants::herb(static_cast<hz::plants::Herb>(I / hz::plants::Shapes), I % hz::plants::Shapes))); }
 	BoulderShape = HorizonShapes::Boulder(this);
+	Lay = Sim->GetLay();
 	BuildWater();
 	BuildBridges();
 	BuildBeasts();
@@ -112,18 +117,21 @@ void AHorizonCountryside::BuildWater()
 	Sea->SetMaterial(0, Water);
 	Sea->SetCastShadow(false);
 	Sea->RegisterComponent();
+	Laid.Add(Sea);
 	const double Middle = Land.size / 2.0;
 	UInstancedStaticMeshComponent* Pools = Part(Cylinder, false);
 	Pools->SetMaterial(0, Water);
 	Pools->SetCastShadow(false);
 	Pools->RegisterComponent();
+	Laid.Add(Pools);
 	for (const hz::Country::Landmark& L : Land.landmarks)
 	{
 		if (L.pool > 0.f) { Pools->AddInstance(FTransform(FQuat::Identity, FVector(L.x, L.y, hz::Country::poolLevel(L) - 0.05) * 100.0, FVector(L.pool * 2, L.pool * 2, 0.1))); }
 	}
 	Sea->AddInstance(FTransform(FQuat::Identity, FVector(Land.left + Middle, Land.top + Middle, Land.sea) * 100.0, FVector(Land.size + 30000.0, Land.size + 30000.0, 1.0)));
 
-	UProceduralMeshComponent* Rivers = NewObject<UProceduralMeshComponent>(this, TEXT("Rivers"));
+	UProceduralMeshComponent* Rivers = NewObject<UProceduralMeshComponent>(this);
+	Laid.Add(Rivers);
 	Rivers->SetupAttachment(RootComponent);
 	Rivers->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Rivers->SetCastShadow(false);
@@ -165,6 +173,7 @@ void AHorizonCountryside::BuildBridges()
 	UInstancedStaticMeshComponent* Planks = Part(Cube, true);
 	Planks->SetMaterial(0, Timber);
 	Planks->RegisterComponent();
+	Laid.Add(Planks);
 	for (const hz::Country::Bridge& B : Land.bridges)
 	{
 		const FTransform Whole(FRotator(0, FMath::RadiansToDegrees(B.turn), 0), FVector(B.x, B.y, B.z) * 100.0);
@@ -296,9 +305,11 @@ void AHorizonCountryside::Sow(FGrove& Out, UStaticMesh* Shape, UMaterialInterfac
 
 void AHorizonCountryside::PlantGrove(const FIntPoint& Where, bool bNear, FGrove& Out)
 {
-	const hz::Country& Land = *GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetCountry();
+	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
+	const hz::Country& Land = *Sim->GetCountry();
+	const float Autumn = Sim->GetAutumn();
 	constexpr int32 Sorts = hz::plants::Trees * hz::plants::Shapes;
-	TArray<FTransform> Trees[Sorts], Rocks;
+	TArray<FTransform> Trees[Sorts], Rocks, Tufts[hz::plants::Shapes];
 	TArray<FLinearColor> Dyes[Sorts];
 	Out.Trees = 0;
 	const int32 Across = FMath::RoundToInt32(GroveSize / TreeEvery);
@@ -315,7 +326,7 @@ void AHorizonCountryside::PlantGrove(const FIntPoint& Where, bool bNear, FGrove&
 			const float Z = Land.height(X, Y);
 			if (Z < Land.sea + 1.5f) { continue; }
 			const int32 Kind = Land.treeKind(X, Y, Z, Which), Sort = Kind * hz::plants::Shapes + I % hz::plants::Shapes;
-			const hz::Country::Colour Green = Land.leaves(Kind, X, Y, Rocky);
+			const hz::Country::Colour Green = Land.leaves(Kind, X, Y, Rocky, Autumn);
 			Trees[Sort].Add(FTransform(FRotator(0, Yaw, 0), FVector(X, Y, Z) * 100.0, FVector(Big, Big, Big * (0.9f + 0.2f * Rocky))));
 			Dyes[Sort].Add(FLinearColor(Green.r, Green.g, Green.b));
 			++Out.Trees;
@@ -325,8 +336,20 @@ void AHorizonCountryside::PlantGrove(const FIntPoint& Where, bool bNear, FGrove&
 			const float R = 0.6f + 5.f * FMath::Pow(Which, 5.f);
 			Rocks.Add(FTransform(FRotator(Big * 14, Yaw, 0), FVector(X, Y, Land.height(X, Y)) * 100.0, FVector(R, R, R * 0.9f)));
 		}
+		if (Shining && Soil == hz::Land::Meadow)
+		{
+			const float Glow = Land.glow(X, Y);
+			for (int32 K = 0; K < 5 && Glow > 0.f; ++K)
+			{
+				const float Gx = X + Dice.FRandRange(-4.f, 4.f), Gy = Y + Dice.FRandRange(-4.f, 4.f), Turn = Dice.FRandRange(0.f, 360.f), Large = Dice.FRandRange(0.7f, 1.3f);
+				if (Dice.FRand() > Glow) { continue; }
+				Tufts[K % hz::plants::Shapes].Add(FTransform(FRotator(0, Turn, 0), FVector(Gx, Gy, Land.height(Gx, Gy)) * 100.0, FVector(Large)));
+			}
+		}
 	}
 	Out.bNear = bNear;
+	Out.Autumn = Autumn;
+	for (int32 K = 0; K < hz::plants::Shapes; ++K) { if (Shining) { Sow(Out, GlowShapes[K], Shining, Tufts[K], {}, false, false); } }
 	for (int32 K = 0; K < Sorts; ++K) { Sow(Out, TreeShapes[K + (bNear ? 0 : Sorts)], Leaves, Trees[K], Dyes[K], bNear, true); }
 	if (!Rocks.IsEmpty())
 	{
@@ -473,7 +496,7 @@ void AHorizonCountryside::Look(const FVector& Eye, bool bAll)
 	};
 	Tend(Groves, GroveSize, GroveReach, 3,
 		[&](const FIntPoint& P, double Away, FGrove& Plot) { PlantGrove(P, Away < GroveNear, Plot); },
-		[](const FGrove& Plot, double Away) { return Plot.bNear ? Away > GroveNear + 40.0 : Away < GroveNear; });
+		[Autumn = GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetAutumn()](const FGrove& Plot, double Away) { return (Plot.bNear ? Away > GroveNear + 40.0 : Away < GroveNear) || FMath::Abs(Plot.Autumn - Autumn) > 0.12f; });
 	Tend(Swards, SwardSize, SwardReach, 4,
 		[&](const FIntPoint& P, double, FGrove& Plot) { SowSward(P, Plot); },
 		[](const FGrove&, double) { return false; });
@@ -492,29 +515,10 @@ void AHorizonCountryside::BuildSight(int32 Index, bool bSolid)
 	Mesh->SetRelativeScale3D(FVector(L.size));
 	Mesh->SetCollisionProfileName(bSolid ? TEXT("BlockAll") : TEXT("NoCollision"));
 	Mesh->RegisterComponent();
-	const hz::Country::Colour Green = Land.leaves(0, L.x, L.y, 0.5f);
-	int32 Section = 0;
-	for (const hz::figure::Mesh* Half : { &Shape->wood, &Shape->leaf, &Shape->glow })
-	{
-		if (Half->faces.empty()) { continue; }
-		const bool bLeaf = Half == &Shape->leaf, bGlow = Half == &Shape->glow;
-		TArray<FVector> At, Up;
-		TArray<FColor> Colours;
-		for (size_t I = 0; I < Half->at.size(); ++I)
-		{
-			const hz::figure::V3 &P = Half->at[I], &N = Half->out[I], &C = Half->colour[I];
-			At.Add(FVector(P.x, P.y, P.z) * 100.0);
-			Up.Add(FVector(N.x, N.y, N.z));
-			FLinearColor Dyed(C.x / 8.f, C.y / 8.f, C.z / 8.f);
-			if (bLeaf) { Dyed *= FLinearColor(Green.r, Green.g, Green.b); }
-			Dyed.A = 0.f;
-			Colours.Add(Dyed.ToFColor(true));
-		}
-		TArray<int32> Order(Half->faces.data(), static_cast<int32>(Half->faces.size()));
-		Mesh->CreateMeshSection(Section, At, Order, Up, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), bSolid && !bLeaf && !bGlow);
-		Mesh->SetMaterial(Section, bGlow && Lit ? Lit : Ancient);
-		++Section;
-	}
+	const hz::Country::Colour Green = Land.leaves(0, L.x, L.y, 0.5f, GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetAutumn());
+	if (!Shape->wood.faces.empty()) { HorizonShapes::Lay(Mesh, Shape->wood, Ancient, bSolid); }
+	if (!Shape->leaf.faces.empty()) { HorizonShapes::Lay(Mesh, Shape->leaf, Ancient, false, FLinearColor(Green.r, Green.g, Green.b)); }
+	if (!Shape->glow.faces.empty()) { HorizonShapes::Lay(Mesh, Shape->glow, Lit ? Lit : Ancient, false); }
 	UPointLightComponent* Lamp = nullptr;
 	if (bSolid && !Shape->glow.at.empty())
 	{
@@ -665,6 +669,7 @@ void AHorizonCountryside::UpdateWeather()
 	// It is lit at dusk and goes out at dawn, and nobody has ever been seen to do either.
 	const float Hour = Sim->GetHour(), Dark = FMath::Clamp(FMath::Max(Hour - 18.f, 6.5f - Hour) * 2.f, 0.f, 1.f);
 	if (Lit) { Lit->SetScalarParameterValue(TEXT("Strength"), 0.3f + 60.f * Dark); }
+	if (Shining) { Shining->SetScalarParameterValue(TEXT("Strength"), 0.25f + 5.f * Dark); }
 	for (const TPair<int32, FSight>& S : Sights)
 	{
 		if (UPointLightComponent* Lamp = S.Value.Lamp.Get()) { Lamp->SetVisibility(Dark > 0.f); Lamp->SetIntensity(90000.f * Dark); }
@@ -690,6 +695,32 @@ void AHorizonCountryside::Settle(const FVector& Eye)
 	UpdateTowns(Eye);
 }
 
+void AHorizonCountryside::Anew(const FVector& Eye)
+{
+	const double Began = FPlatformTime::Seconds();
+	for (const TPair<FPatchKey, TWeakObjectPtr<UProceduralMeshComponent>>& P : Patches) { if (UProceduralMeshComponent* Mesh = P.Value.Get()) { Mesh->DestroyComponent(); } }
+	Patches.Reset();
+	for (TMap<FIntPoint, FGrove>* Plots : { &Groves, &Swards })
+	{
+		for (TPair<FIntPoint, FGrove>& P : *Plots) { Fell(P.Value); }
+		Plots->Reset();
+	}
+	for (const TPair<int32, FSight>& S : Sights)
+	{
+		if (UPointLightComponent* Lamp = S.Value.Lamp.Get()) { Lamp->DestroyComponent(); }
+		if (UProceduralMeshComponent* Mesh = S.Value.Mesh.Get()) { Mesh->DestroyComponent(); }
+	}
+	Sights.Reset();
+	for (const TPair<int32, TObjectPtr<AHorizonTownPreview>>& T : Towns) { if (T.Value) { T.Value->Destroy(); } }
+	Towns.Reset();
+	for (UPrimitiveComponent* C : Laid) { if (C) { C->DestroyComponent(); } }
+	Laid.Reset();
+	BuildWater();
+	BuildBridges();
+	Settle(Eye);
+	UE_LOG(LogTemp, Display, TEXT("Drew the country again in %.0f ms"), (FPlatformTime::Seconds() - Began) * 1000.0);
+}
+
 void AHorizonCountryside::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -702,7 +733,12 @@ void AHorizonCountryside::Tick(float DeltaTime)
 		Player->GetPlayerViewPoint(Eye, Unused);
 	}
 	UntilLook -= DeltaTime;
-	if (FVector::DistSquared2D(Eye, LastEye) > FMath::Square(15000.0)) { Settle(Eye); }  // carried off somewhere else
+	if (Lay != Sim->GetLay())
+	{
+		Lay = Sim->GetLay();
+		Anew(Eye);
+	}
+	else if (FVector::DistSquared2D(Eye, LastEye) > FMath::Square(15000.0)) { Settle(Eye); }  // carried off somewhere else
 	else if (UntilLook <= 0.f)
 	{
 		UntilLook = 0.03f;

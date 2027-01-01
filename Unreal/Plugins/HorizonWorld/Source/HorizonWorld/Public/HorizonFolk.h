@@ -18,6 +18,8 @@ public:
 	/** People close enough to have moving limbs, and those far away who are drawn whole. */
 	int32 GetNearCount() const { return Near; }
 	int32 GetFarCount() const { return Far; }
+	/** How many of the people close by are not human. */
+	int32 GetOtherCount() const { return Others; }
 	/** How many are doing this right now, of those near. */
 	int32 GetDoingCount(hz::figure::Doing Doing) const { return Doings[static_cast<int32>(Doing)]; }
 
@@ -37,6 +39,6 @@ private:
 	};
 	FHorizonCrowd Parts[hz::figure::Bits];
 	TMap<int32, FSoul> Souls;
-	int32 Town = -1, Near = 0, Far = 0;
+	int32 Town = -1, Near = 0, Far = 0, Others = 0;
 	int32 Doings[static_cast<int32>(hz::figure::Doing::Count)] = {};
 };

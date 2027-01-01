@@ -39,9 +39,11 @@ public:
 	float toSettlement(float x, float y) const;
 	/** Chance, 0 to 1, that a spot of about 60 square metres has a tree. */
 	float trees(float x, float y) const;
-	/** Which kind of tree grows here, counting as hz::plants::Tree does, and the colour of its leaves. Luck runs from 0 to 1. */
+	/** Which kind of tree grows here, counting as hz::plants::Tree does, and the colour of its leaves. Luck and autumn run from 0 to 1. */
 	int treeKind(float x, float y, float z, float luck) const;
-	Colour leaves(int kind, float x, float y, float luck) const;
+	Colour leaves(int kind, float x, float y, float luck, float autumn) const;
+	/** Where the meadows shine at night, 0 to 1. */
+	float glow(float x, float y) const;
 	/** Height of the water's surface where there is a river, a lake or the sea, else -10000. */
 	float waterAt(float x, float y) const;
 	/** The surface of the pool about a landmark that has one. */

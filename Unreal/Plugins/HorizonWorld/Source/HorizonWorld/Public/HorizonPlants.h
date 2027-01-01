@@ -23,6 +23,9 @@ enum class Herb : uint8_t { Grass, Bush, Fern, Flower, Reed, Count };
 constexpr int Herbs = static_cast<int>(Herb::Count);
 Plant herb(Herb kind, int which);
 
+/** A wide tuft of glowgrass, with colours for a light of its own. */
+Mesh glowgrass(int which);
+
 /** Something seen from far away that people steer by. In the order of hz::LandmarkKind. */
 enum class Sight : uint8_t { Ruin, Spears, Bones, Rest, Watch, Horn, Needles, Arch, Falls, Elder, Table, Stack, SkyStone, StoneWood, Terraces, Ring, Stair, Giant, Colossus, Beacon, Bell, Span, Tomb, Harp, Lantern, Count };
 constexpr int Sights = static_cast<int>(Sight::Count);

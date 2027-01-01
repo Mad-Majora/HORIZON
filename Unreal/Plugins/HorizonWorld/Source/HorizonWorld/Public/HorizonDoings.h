@@ -25,6 +25,6 @@ struct Sheet
 
 /** With the person in front of the player. `other` is somebody else they may speak of, or None. */
 std::vector<Sheet> doingsWith(Region& region, Id person, Id other);
-/** With nobody in front of them. `landmark` is the one they stand at, or -1. */
-std::vector<Sheet> doingsHere(Region& region, int landmark);
+/** With nobody in front of them. `landmark` is the one they stand at, or -1, and `plot` the empty building plot, or None. */
+std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot = None);
 }

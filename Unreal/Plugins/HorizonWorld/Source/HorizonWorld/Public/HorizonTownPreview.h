@@ -10,6 +10,7 @@ class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UPointLightComponent;
+class UProceduralMeshComponent;
 class UStaticMesh;
 
 /**
@@ -37,7 +38,12 @@ public:
 
 	/** Loose objects the player can pick up. */
 	int32 GetPropCount() const { return Props.Num(); }
+	/** How many buildings have their painted roofs on. */
+	int32 GetDressedCount() const { return RoofCrowns.Num(); }
 	int32 GetLitCount() const;
+	/** Buildings that are going up, or pegged out, and tents. */
+	int32 GetSiteCount() const { return SitesShown; }
+	int32 GetTentCount() const { return TentsShown; }
 	const TArray<TObjectPtr<UHorizonCloth>>& GetCloths() const { return Cloths; }
 
 protected:
@@ -62,16 +68,39 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Swaying;
 	UPROPERTY() TObjectPtr<UMaterialInterface> ClothPaint;
 	UPROPERTY() TObjectPtr<UMaterialInterface> LeafPaint;
+	UPROPERTY() TObjectPtr<UMaterialInterface> Masonry;  // whatever carries its own colours
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> LampLight;
+	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Crowns;  // one section for each roof
 	float ShownWet = -1.f, ShownSnow = -1.f;
 	TArray<FFlame> Flames;
 	struct FRoof { int32 Place; int32 Instance; FTransform Whole; bool bFallen = false; };
+	struct FCrown { int32 Place; int32 Section; bool bFallen = false; };
+	struct FGrown { int32 Kind, Instance; float X, Y, Luck; };
 	TArray<FRoof> RoofHalves;
+	TArray<FCrown> RoofCrowns;
+	TArray<FGrown> Grown;
+	float ShownAutumn = -1.f;
 	TArray<int32> LitFlames;
+	/** What stood here when it was last drawn, and how far the unfinished things were. */
+	uint32 Stands = 0, Rises = 0;
+	TMap<int32, uint32> Stocked;  // loose things are put out once for each place, and again only if its rooms change
+	TMultiMap<int32, TWeakObjectPtr<AActor>> Loose;
+	int32 Stocking = -1, SitesShown = 0, TentsShown = 0, SteadyFlames = 0;
+	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Works;
 	float UntilRelight = 0.f, LitHour = 0.f;
 
 	const hz::Town* GetTown() const;
+	/** A camp, a hamlet or a village that the player started, in the order of hz::Colony::stage, or -1 for anywhere else. */
+	int32 GetStage() const;
+	uint32 WhatStands() const;
+	uint32 WhatRises() const;
+	void Build();
+	void Raze();
+	void BuildWorks();
 	void BuildTown();
 	void BuildGround();
+	void Adorn();
+	void DyeTrees();
 	void HangCloth(const FVector& Metres, double Yaw, float Width, float Height, const FLinearColor& Color, bool bLaundry);
 	void UpdateWeather(float DeltaTime, const TArray<FVector>& People);
 	void UpdateRoofs();

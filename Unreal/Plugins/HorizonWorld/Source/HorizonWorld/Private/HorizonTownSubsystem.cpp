@@ -31,6 +31,7 @@ void UHorizonTownSubsystem::CreateTown(int64 Seed, bool bPeopleAge)
 	Config.walkMetresPerMinute = WalkPace();
 	Offered.Reset();
 	Region = MakeUnique<hz::Region>(Config);
+	Roads = -1;
 	LayOut();
 	Here = Home;
 	Region->addPlayer(Home, "Traveller", "");
@@ -53,7 +54,32 @@ void UHorizonTownSubsystem::LayOut()
 		if (Region->sites()[static_cast<size_t>(I)].kind == hz::SiteKind::Town) { Home = I; break; }
 	}
 	Lives = static_cast<int32>(Region->life().line.size());
+	Survey();
+}
+
+// Draws the map again when there is something new on it.
+void UHorizonTownSubsystem::Survey()
+{
+	const hz::Site& Last = Region->sites().back();
+	const int32 Now = static_cast<int32>(Region->roads().size()) * 1000003 + Last.x * 1009 + Last.y;
+	if (Country && static_cast<int32>(Country->settlements.size()) == Region->size() && Roads == Now) { return; }
+	if (Country) { ++Lay; }
+	Roads = Now;
 	Country = MakeUnique<hz::Country>(*Region, Home, FMath::Clamp(MetresPerCell, 60.f, 300.f));
+}
+
+int32 UHorizonTownSubsystem::GetPlot(const FVector& At) const
+{
+	const hz::Town* Town = GetTown();
+	if (!Town) { return -1; }
+	const FVector Spot = ToLocal(At) / 100.0;
+	for (const hz::Place& Pl : Town->places())
+	{
+		if (Pl.built || Pl.outdoor || Pl.kind != hz::PlaceKind::House) { continue; }
+		const double Left = Pl.tx * hz::kTile, Top = Pl.ty * hz::kTile;
+		if (Spot.X > Left - 1.5 && Spot.Y > Top - 1.5 && Spot.X < Left + Pl.tw * hz::kTile + 1.5 && Spot.Y < Top + Pl.th * hz::kTile + 1.5) { return Pl.id; }
+	}
+	return -1;
 }
 
 hz::Town* UHorizonTownSubsystem::Local() const { return Region ? &Region->at(Here) : nullptr; }
@@ -91,6 +117,15 @@ int32 UHorizonTownSubsystem::GetLandmark(const FVector& At) const
 }
 
 float UHorizonTownSubsystem::GetDistanceToTown(const FVector& At) const { return Country ? Country->toSettlement(static_cast<float>(At.X / 100.0), static_cast<float>(At.Y / 100.0)) * 100.f : 0.f; }
+float UHorizonTownSubsystem::GetAutumn() const
+{
+	if (ForcedAutumn >= 0.f) { return ForcedAutumn; }
+	if (!Region) { return 0.f; }
+	const hz::Date Day = hz::dateOf(Region->now());
+	const float Since = static_cast<float>(Day.dayOfYear - 2 * hz::kDaysPerSeason);  // days since autumn began
+	return FMath::SmoothStep(-8.f, 24.f, Since) * (1.f - 0.5f * FMath::SmoothStep(70.f, 100.f, Since));
+}
+float UHorizonTownSubsystem::GetMeadowGlow(const FVector& Where) const { return Country ? Country->glow(static_cast<float>(Where.X / 100.0), static_cast<float>(Where.Y / 100.0)) : 0.f; }
 float UHorizonTownSubsystem::GetTreeChance(const FVector& Where) const { return Country ? Country->trees(static_cast<float>(Where.X / 100.0), static_cast<float>(Where.Y / 100.0)) : 0.f; }
 
 float UHorizonTownSubsystem::GetLandHeight(const FVector& At) const { return Country ? Country->height(static_cast<float>(At.X / 100.0), static_cast<float>(At.Y / 100.0)) * 100.f : 0.f; }
@@ -280,13 +315,14 @@ void UHorizonTownSubsystem::Ignite(const FVector& Near)
 	if (Best != hz::None) { Town->igniteBuilding(Best); ++Changes; }
 }
 
-void UHorizonTownSubsystem::SkipDays(int32 Days) { if (Region && Days > 0) { Region->advance(Days * hz::kDay); SettleGround(); } }
+void UHorizonTownSubsystem::SkipDays(int32 Days) { if (Region && Days > 0) { Region->advance(Days * hz::kDay); Survey(); SettleGround(); } }
 void UHorizonTownSubsystem::SkipToHour(float Hour)
 {
 	if (!Region) { return; }
 	Region->sync();
 	const int32 Minutes = hz::minutesUntil(static_cast<int>(Region->now() % hz::kDay), FMath::RoundToInt32(Hour * 60.f) % hz::kDay);
 	Region->advance(Minutes);
+	Survey();
 	WeatherGround(static_cast<float>(Minutes) / 60.f);
 }
 
@@ -399,7 +435,7 @@ TArray<FHorizonSheet> UHorizonTownSubsystem::GetDoings(int32 Id, int32 Other, co
 	Offered.Reset();
 	if (!Region || Region->playerTown() < 0) { return Out; }
 	Offered = MakeUnique<FOffered>();
-	if (Id < 0) { Offered->Sheets = hz::doingsHere(*Region, GetLandmark(At)); }
+	if (Id < 0) { Offered->Sheets = hz::doingsHere(*Region, GetLandmark(At), Region->playerTown() == Here ? GetPlot(At) : -1); }
 	else if (Region->playerTown() == Here && !Region->playerOutside()) { Offered->Sheets = hz::doingsWith(*Region, Id, Other); }
 	for (const hz::Sheet& Sheet : Offered->Sheets)
 	{
@@ -421,6 +457,7 @@ FString UHorizonTownSubsystem::DoThis(int32 Sheet, int32 Which)
 	++Changes;
 	const FString Told = ToF(Act().text);
 	Region->sync();
+	Survey();
 	PlayerPlace = -1;
 	return Told;
 }
@@ -483,6 +520,7 @@ void UHorizonTownSubsystem::Tick(float DeltaTime)
 	if (Whole > 0)
 	{
 		Region->advance(Whole);
+		Survey();
 		Fraction = FMath::Frac(Fraction);
 		WeatherGround(static_cast<float>(Whole) / 60.f);
 	}
