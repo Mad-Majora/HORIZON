@@ -68,7 +68,7 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 			Report(TEXT("After walking"));
 			AddInfo(FString::Printf(TEXT("The town thinks the player is at %s"), *Sim->GetPlayerPlace()));
 			const double Went = (Me->GetActorLocation() - Feet) | Ahead;
-			TestTrue(FString::Printf(TEXT("The player walks in through the tavern door (3.0 m away, went %.1f m)"), Went / 100.0), Went > 345.0);  // well past the doorway; a table or a customer may be standing just inside
+			TestTrue(FString::Printf(TEXT("The player walks in through the tavern door (3.0 m away, went %.1f m)"), Went / 100.0), Went > 380.0);
 			TestTrue(TEXT("The tavern floor holds"), FMath::Abs(Me->GetActorLocation().Z - Half) < 8.f);
 
 			Mind->SetAsLocalPlayerController();  // there is no real player behind it
