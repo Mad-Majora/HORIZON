@@ -411,19 +411,19 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 			TActorIterator<AHorizonHosts> Hosts(World);
 			if (TestTrue(TEXT("Something draws the war"), static_cast<bool>(Hosts)))
 			{
-				const int32 Town = Sim->GetTownIndex();
+				const int32 Here = Sim->GetTownIndex();
 				float Turn = 0.f;
-				const FVector Field = Hosts->GetField(Town, Turn);
+				const FVector Field = Hosts->GetField(Here, Turn);
 				hz::Campaign War;
 				War.holds.resize(static_cast<size_t>(Sim->GetTownCount()));
-				for (int32 Side = 0; Side < 2; ++Side) { hz::Host Host; Host.side = static_cast<int8_t>(Side); Host.men = 120.f; Host.guns = 2; Host.at = static_cast<int16_t>(Town); War.hosts.push_back(Host); }
+				for (int32 Side = 0; Side < 2; ++Side) { hz::Host Host; Host.side = static_cast<int8_t>(Side); Host.men = 120.f; Host.guns = 2; Host.at = static_cast<int16_t>(Here); War.hosts.push_back(Host); }
 				Me->TeleportTo(Field + FVector(0, 0, Half + 10.f), Facing, false, true);
 				Hosts->Pretend(War);
 				Wait(0.3f);
 				AddInfo(FString::Printf(TEXT("Two camps: %d soldiers and %d tents, carts and fires"), Hosts->GetCount(), Hosts->GetGearCount()));
 				TestTrue(TEXT("Both armies are in camp"), Hosts->GetCount() > 50 && Hosts->GetGearCount() > 40);
 				hz::Clash Clash;
-				Clash.town = static_cast<int16_t>(Town);
+				Clash.town = static_cast<int16_t>(Here);
 				Clash.at = static_cast<hz::Minute>(Sim->GetMinutes());
 				War.clashes.push_back(Clash);
 				Hosts->StopPretending();
@@ -442,7 +442,7 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 
 				War.clashes.clear();
 				War.hosts.clear();
-				War.holds[static_cast<size_t>(Town)].shut = true;
+				War.holds[static_cast<size_t>(Here)].shut = true;
 				Hosts->StopPretending();
 				Hosts->Pretend(War);
 				Wait(0.1f);
