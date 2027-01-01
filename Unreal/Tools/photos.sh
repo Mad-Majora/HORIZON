@@ -23,7 +23,7 @@ chown -R "$user:$group" "$cache" "$repo/Unreal"
 
 setpriv --reuid "$user" --regid "$group" --clear-groups env -i HOME=/home/ue4 USER=ue4 PATH=/usr/bin:/bin LANG=C.UTF-8 \
   VK_ICD_FILENAMES="$icd" "UE-LocalDataCachePath=$cache" \
-  timeout 105m /home/ue4/UnrealEngine/Engine/Binaries/Linux/UnrealEditor /horizon/Unreal/HORIZON.uproject \
+  timeout 140m /home/ue4/UnrealEngine/Engine/Binaries/Linux/UnrealEditor /horizon/Unreal/HORIZON.uproject \
   -game -RenderOffscreen -vulkan -AllowCPUDevices -ResX=1280 -ResY=720 -ForceRes -UseFixedTimeStep -FPS=30 \
   -unattended -nosound -nosplash -nothreadtimeout -stdout -FullStdOutLogOutput \
   -HorizonPhotos=/horizon/Unreal/Saved/Photos ${3:+"-HorizonShots=$3"} || echo "Unreal ended with code $?"

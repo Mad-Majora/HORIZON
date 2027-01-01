@@ -801,7 +801,7 @@ void AHorizonTownPreview::Furnish(const hz::Place& Place, hz::masonry::Work& Lam
 		const int32 Long = FMath::RoundToInt32(Stand.along * 10), Deep = FMath::RoundToInt32(Stand.deep * 10);
 		const uint32 Sort = (static_cast<uint32>(Place.id) * 7 + static_cast<uint32>(I)) % Sorts;
 		const FString Called = FString::Printf(TEXT("Piece%d_%d_%d_%u"), static_cast<int32>(F.kind), Long, Deep, Sort);
-		const FTransform Where(FRotator(0, FMath::RadiansToDegrees(Stand.turn), 0), FVector(Stand.at.x, Stand.at.y, Stand.at.z) * 100.0);
+		const FTransform Where(FRotator(0, FMath::RadiansToDegrees(Stand.turn), 0), FVector(Stand.at.x, Stand.at.y, Stand.at.z) * 100.0, FVector(100.0));  // the shapes are in metres
 		FHorizonPiece& Piece = Pieces.FindOrAdd(FName(*Called));
 		if (!Piece.Body)
 		{

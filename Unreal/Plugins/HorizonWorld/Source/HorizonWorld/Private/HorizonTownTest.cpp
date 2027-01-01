@@ -5,6 +5,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HorizonCloth.h"
@@ -127,6 +128,26 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 		}
 		TestEqual(FString::Printf(TEXT("No doorway of %d is walled up"), Doors), Walled, 0);
 		TestEqual(FString::Printf(TEXT("No doorway of %d is blocked by furniture"), Doors), Cluttered, 0);
+
+		// Beds are long enough to lie in, and there are as many as the plans say.
+		int32 Beds = 0, Planned = 0, Odd = 0;
+		for (const hz::Place& Pl : Sim->GetTown()->places()) { if (!Pl.outdoor && Pl.built) { for (const hz::Furn& F : Pl.furniture) { Planned += F.kind == hz::FurnKind::Bed; } } }
+		for (TActorIterator<AHorizonTownPreview> It(World); It; ++It)
+		{
+			if (It->TownIndex != Sim->GetTownIndex()) { continue; }
+			TInlineComponentArray<UInstancedStaticMeshComponent*> Drawn(*It);
+			for (const UInstancedStaticMeshComponent* C : Drawn)
+			{
+				if (!C->GetName().StartsWith(FString::Printf(TEXT("Piece%d_"), static_cast<int32>(hz::FurnKind::Bed))) || !C->GetName().EndsWith(TEXT("Body"))) { continue; }
+				FTransform One;
+				if (!C->GetInstanceTransform(0, One)) { continue; }
+				const double Long = C->GetStaticMesh()->GetBoundingBox().TransformBy(FTransform(FQuat::Identity, FVector::ZeroVector, One.GetScale3D())).GetSize().GetMax();
+				Beds += C->GetInstanceCount();
+				Odd += Long < 150.0 || Long > 260.0 ? 1 : 0;
+			}
+		}
+		TestTrue(FString::Printf(TEXT("All %d beds are drawn (%d)"), Planned, Beds), Beds == Planned && Beds > 0);
+		TestEqual(TEXT("Every bed is the length of a bed"), Odd, 0);
 
 		// Weather. Stand in the middle of the tavern, where a leak would show.
 		for (const TCHAR* Path : { TEXT("/Game/Horizon/M_Paint.M_Paint"), TEXT("/Game/Horizon/M_Cloth.M_Cloth"), TEXT("/Game/Horizon/M_Drop.M_Drop"), TEXT("/Game/Horizon/M_Flame.M_Flame"), TEXT("/Game/Horizon/M_Smoke.M_Smoke") })

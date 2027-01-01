@@ -76,7 +76,7 @@ const FView Views[] = {
 	// A broken lamp, a burning crate and a spilt jug.
 	{ TEXT("m-spilt-oil"), 20.6f, FVector(-560, -40, 165), -14.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Blaze },
 	// A war: an army in camp, two in a field, one at the wall and one on the road, and a gate shut against them. Turn is where the camera stands.
-	{ TEXT("n-army-camp"), 18.6f, FVector(-4600, 1500, 900), -11.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Army },
+	{ TEXT("n-army-camp"), 17.7f, FVector(-4600, 1500, 900), -11.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Army },
 	{ TEXT("o-battle"), 10.2f, FVector(-900, 3300, 520), -9.f, 0.f, Sky(0.45f, 0.3f), false, false, 0.f, EFind::Line },
 	{ TEXT("p-over-the-wall"), 10.2f, FVector(3600, 1300, 420), -3.f, 0.f, Sky(0.5f, 0.3f), false, false, 0.f, EFind::Ladders },
 	{ TEXT("q-army-on-the-road"), 9.f, FVector(1100, 420, 260), -6.f, 0.f, Sky(0.3f, 0.3f), false, false, 0.f, EFind::Road },
@@ -138,6 +138,18 @@ bool AHorizonPhotographer::SetUpShot()
 		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
 	}
 	FRotator Aim(View.Pitch, View.bCountry ? View.Yaw : Facing.Yaw + View.Turn, 0);
+	if (View.Find == EFind::Pets || View.Find == EFind::Blaze)
+	{
+		// To one side or the other, until no wall is in the way.
+		const FVector Ahead = FRotator(0, Aim.Yaw, 0).Vector(), Aside(-Ahead.Y, Ahead.X, 0), Middle = Where;
+		for (int32 K = 0; K < 17; ++K)
+		{
+			const FVector Stand = Middle + Aside * ((K % 2 ? 60.0 : -60.0) * ((K + 1) / 2));
+			bool bClear = true;
+			for (int32 Side = -2; Side <= 2; ++Side) { FHitResult Hit; bClear = bClear && !GetWorld()->LineTraceSingleByChannel(Hit, Stand + Aside * (Side * 90.0) - Ahead * 50.0, Stand + Aside * (Side * 90.0) + Ahead * 600.0, ECC_Visibility); }
+			if (bClear) { Where = Stand; break; }
+		}
+	}
 	if (View.Find == EFind::Street || View.Find == EFind::Indoors || View.Find == EFind::Peoples)
 	{
 		// Whoever has the most company, seen from wherever nothing is in the way.
@@ -362,7 +374,14 @@ bool AHorizonPhotographer::SetUpShot()
 	else if (View.Find == EFind::Deer || View.Find == EFind::Aurochs || View.Find == EFind::Serpent ? Sim->FindBeasts(View.Find == EFind::Deer ? 1 : View.Find == EFind::Serpent ? 11 : 4, Feet, Where) : false)
 	{
 		const FVector Beast = Where;
-		Where += FVector(-0.8, 0.6, 0) * View.Offset.X;
+		// From a side where no house is in the way, nor over the camera.
+		for (int32 Turn = 0; Turn < 360; Turn += 30)
+		{
+			Where = Beast + FRotator(0, 143 + Turn, 0).Vector() * View.Offset.X;
+			const FVector Eye(Where.X, Where.Y, FMath::Max(Sim->GetLandHeight(Where), Sim->GetWaterHeight(Where)) + View.Offset.Z);
+			FHitResult Hit;
+			if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Beast + FVector(0, 0, 150), ECC_Visibility) && !GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + FVector(0, 0, 2000), ECC_Visibility)) { break; }
+		}
 		Where.Z = FMath::Max(Sim->GetLandHeight(Where), Sim->GetWaterHeight(Where)) + View.Offset.Z;
 		Aim = (Beast + FVector(0, 0, 80) - Where).Rotation();
 		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
