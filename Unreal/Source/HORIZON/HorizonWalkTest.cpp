@@ -23,6 +23,7 @@
 #include "HorizonCountryside.h"
 #include "HorizonKept.h"
 #include "HorizonReactor.h"
+#include "HorizonHosts.h"
 #include "HorizonSound.h"
 #include "HorizonWork.h"
 #include "horizon/region.h"
@@ -405,6 +406,62 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				}
 			}
 			Sim->StopForcingWeather();
+
+			// A war that is not happening: an army in camp, a battle, and a gate that is shut.
+			TActorIterator<AHorizonHosts> Hosts(World);
+			if (TestTrue(TEXT("Something draws the war"), static_cast<bool>(Hosts)))
+			{
+				const int32 Town = Sim->GetTownIndex();
+				float Turn = 0.f;
+				const FVector Field = Hosts->GetField(Town, Turn);
+				hz::Campaign War;
+				War.holds.resize(static_cast<size_t>(Sim->GetTownCount()));
+				for (int32 Side = 0; Side < 2; ++Side) { hz::Host Host; Host.side = static_cast<int8_t>(Side); Host.men = 120.f; Host.guns = 2; Host.at = static_cast<int16_t>(Town); War.hosts.push_back(Host); }
+				Me->TeleportTo(Field + FVector(0, 0, Half + 10.f), Facing, false, true);
+				Hosts->Pretend(War);
+				Wait(0.3f);
+				AddInfo(FString::Printf(TEXT("Two camps: %d soldiers and %d tents, carts and fires"), Hosts->GetCount(), Hosts->GetGearCount()));
+				TestTrue(TEXT("Both armies are in camp"), Hosts->GetCount() > 50 && Hosts->GetGearCount() > 40);
+				hz::Clash Clash;
+				Clash.town = static_cast<int16_t>(Town);
+				Clash.at = static_cast<hz::Minute>(Sim->GetMinutes());
+				War.clashes.push_back(Clash);
+				Hosts->StopPretending();
+				Hosts->Pretend(War, 14.f);
+				Wait(0.3f);
+				AddInfo(FString::Printf(TEXT("A battle: %d soldiers, %d fighting, %d down"), Hosts->GetCount(), Hosts->GetFightingCount(), Hosts->GetFallenCount()));
+				TestTrue(TEXT("They fight"), Hosts->GetFightingCount() > 40);
+				TestTrue(TEXT("Some fall"), Hosts->GetFallenCount() > 3 && Hosts->GetFallenCount() < 90);
+				TestTrue(TEXT("The battle is heard"), static_cast<bool>(Ears) && Ears->GetHeard(hz::noise::Hit::Clash) > 0);
+				War.clashes[0].storm = true;
+				Hosts->StopPretending();
+				Hosts->Pretend(War, 14.f);
+				Wait(0.3f);
+				FVector Ladder, Out;
+				TestTrue(TEXT("Ladders go up against the wall"), Hosts->GetLadder(Ladder, Out));
+
+				War.clashes.clear();
+				War.hosts.clear();
+				War.holds[static_cast<size_t>(Town)].shut = true;
+				Hosts->StopPretending();
+				Hosts->Pretend(War);
+				Wait(0.1f);
+				if (TestTrue(TEXT("The town has gates"), Hosts->GetGateCount() > 0))
+				{
+					FVector Gate;
+					Hosts->GetGate(0, Gate, Out);
+					const FVector Aside = FVector(-Out.Y, Out.X, 0);
+					auto Blocked = [&](double Off) { FHitResult In; return World->LineTraceSingleByObjectType(In, Gate + Out * 300.0 + Aside * Off + FVector(0, 0, 120), Gate - Out * 300.0 + Aside * Off + FVector(0, 0, 120), FCollisionObjectQueryParams(ECC_WorldStatic)); };
+					TestTrue(TEXT("The gate is shut"), Hosts->AreGatesShut() && Blocked(-60.0));
+					TestFalse(TEXT("The little door in it is open"), Blocked(55.0));
+					Hosts->StopPretending();
+					Wait(0.1f);
+					TestFalse(TEXT("The gate opens again"), Hosts->AreGatesShut() || Blocked(-60.0));
+				}
+				Hosts->StopPretending();
+				Me->TeleportTo(Feet + FVector(0, 0, Half + 5.f), Facing, false, true);
+				Wait(0.3f);
+			}
 		}
 
 		TActorIterator<AHorizonSky> Sky(World);

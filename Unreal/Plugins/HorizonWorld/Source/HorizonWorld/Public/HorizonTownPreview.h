@@ -5,7 +5,9 @@
 #include "GameFramework/Actor.h"
 #include "HorizonTownPreview.generated.h"
 
-namespace hz { class Town; }
+namespace hz::masonry { struct Work; }
+
+namespace hz { class Town; struct Place; }
 class UBoxComponent;
 class UHorizonCloth;
 class UInstancedStaticMeshComponent;
@@ -14,6 +16,15 @@ class UMaterialInterface;
 class UPointLightComponent;
 class UProceduralMeshComponent;
 class UStaticMesh;
+
+/** One sort and size of furniture, and whatever glows in it. */
+USTRUCT()
+struct FHorizonPiece
+{
+	GENERATED_BODY()
+	UPROPERTY() TObjectPtr<UStaticMesh> Body;
+	UPROPERTY() TObjectPtr<UStaticMesh> Glow;
+};
 
 /**
  * Draws one settlement with plain shapes: ground, river, trees, and every
@@ -58,9 +69,10 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	void Furnish(const hz::Place& Place, hz::masonry::Work& Lamps);
 	/** Open to the sky, sheltered from it, or standing where the wind sways it. */
 	enum class EFinish : uint8 { Open, Sheltered, Swaying, Water, Smooth };
-	struct FFlame { FVector Where; bool bLantern; float Strong = 1.f; };
+	struct FFlame { FVector Where; bool bLantern; float Strong = 1.f; bool bHung = false; };
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Cube;
 	UPROPERTY() TObjectPtr<UStaticMesh> Cylinder;
@@ -68,6 +80,7 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> Paint;
 	UPROPERTY() TMap<FName, TObjectPtr<UInstancedStaticMeshComponent>> Parts;
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> WareShapes;
+	UPROPERTY() TMap<FName, FHorizonPiece> Pieces;  // furniture, by sort and size
 	UPROPERTY() TObjectPtr<UMaterialInterface> WareSkin;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lights;
 	UPROPERTY() TArray<TObjectPtr<AActor>> Props;
@@ -97,6 +110,7 @@ private:
 	int32 Stocking = -1, SitesShown = 0, TentsShown = 0, SteadyFlames = 0;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Works;
 	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> Laid;
+	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> Fences;
 	float UntilRelight = 0.f, LitHour = 0.f;
 
 	const hz::Town* GetTown() const;

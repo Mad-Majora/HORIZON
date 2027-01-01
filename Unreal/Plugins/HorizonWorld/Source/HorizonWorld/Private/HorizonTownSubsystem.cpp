@@ -1029,6 +1029,10 @@ void UHorizonTownSubsystem::Tick(float DeltaTime)
 		Fraction = FMath::Frac(Fraction);
 		WeatherGround(static_cast<float>(Whole) / 60.f);
 	}
+	if (!Region->campaign().hosts.empty() && !Region->strife().words.empty())
+	{
+		if (const hz::Word& Last = Region->strife().words.back(); Last.town == Here && Notice.IsEmpty() && ToF(Last.text) != WarWord) { WarWord = Notice = ToF(Last.text); }
+	}
 	if (const std::vector<hz::Forebear>& Line = Region->life().line; static_cast<int32>(Line.size()) > Lives)
 	{
 		Lives = static_cast<int32>(Line.size());

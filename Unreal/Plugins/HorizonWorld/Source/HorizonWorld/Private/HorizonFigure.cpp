@@ -494,10 +494,10 @@ const Frame Frames[] = {
 	{122, 104, 102, 17, 50, 54, 50, 52, {24, 0, 26}, {-22, 0, 8}, 0.4f, false, true, {0.34f, 0.22f, 0.1f}},         // gryphon
 	{8, 142, 88, 14, 30, 34, 43, 45, {2, 0, 14}, {0, 0, 0}, 0, true, false, {0.2f, 0.23f, 0.24f}},                  // wight
 	{330, 175, 170, 50, 85, 90, 82, 88, {70, 0, 50}, {-60, 0, 10}, 0.2f, false, true, {0.16f, 0.045f, 0.03f}},      // wyrm
-	{420, 26, 26, 1, 12, 12, 12, 12, {20, 0, 10}, {-20, 0, 0}, 0, false, false, {0.05f, 0.1f, 0.085f}},            // serpent, mostly under water
+	{420, 46, 46, 1, 12, 12, 12, 12, {20, 0, 10}, {-20, 0, 0}, 0, false, false, {0.05f, 0.1f, 0.085f}},            // serpent, mostly under water
 	{44, 40, 41, 6.5f, 18, 22, 19, 22, {11, 0, 7}, {-10, 0, 6}, 0.3f, false, false, {0.26f, 0.17f, 0.09f}},        // dog
 	{23, 19, 20.5f, 3.6f, 8.5f, 10.5f, 9.5f, 11, {6, 0, 4}, {-5.5f, 0, 3}, 0.3f, false, false, {0.2f, 0.15f, 0.1f}},  // cat
-	{112, 108, 112, 15, 51, 57, 55, 57, {26, 0, 22}, {-24, 0, 14}, 1, false, false, {0.15f, 0.08f, 0.04f}},        // horse
+	{112, 108, 112, 15, 51, 57, 55, 57, {26, 0, 16}, {-24, 0, 14}, 1, false, false, {0.15f, 0.08f, 0.04f}},        // horse
 	{7, 13, 13, 2.6f, 6, 7, 6, 7, {4, 0, 6}, {-7, 0, -2}, 0, false, true, {0.16f, 0.115f, 0.08f}},                 // falcon
 };
 constexpr int Kinds = static_cast<int>(sizeof(Frames) / sizeof(Frames[0]));
@@ -506,7 +506,7 @@ struct Looks { float girth, belly, head, snout, headLong, neckLong, neckWide, ea
 const Looks Look[] = {
 	{6.5f, 7, 4, 2.2f, 5, 4, 3.4f, 11, 1.0f}, {15, 15.5f, 7.4f, 3.8f, 20, 40, 7, 13, 2.2f}, {22, 19, 12, 5.5f, 30, 8, 16, 9, 2.6f}, {15.5f, 17, 7, 4.2f, 17, 24, 7.5f, 11, 2.2f}, {34, 34, 15, 9.5f, 40, 34, 21, 15, 4},
 	{14, 12, 8.4f, 3.6f, 19, 15, 9.5f, 8, 2}, {31, 32, 15, 7.5f, 25, 18, 21, 8, 3.6f}, {}, {27, 24, 12, 5, 22, 36, 13, 10, 3.4f}, {}, {62, 62, 26, 13, 75, 150, 26, 24, 8},
-	{24, 22, 17, 10, 46, 120, 19, 0, 4.5f}, {12, 9.8f, 7.4f, 3.3f, 15, 13, 8, 9, 1.7f}, {5.4f, 5.4f, 4.5f, 1.9f, 5.2f, 5.5f, 4, 5, 0.9f}, {25, 24.5f, 10, 6.2f, 42, 62, 12.5f, 12, 3}, {4.8f, 4.3f, 3.3f, 1.1f, 2.6f, 2.5f, 3, 0, 0.6f},
+	{24, 22, 17, 10, 46, 120, 19, 0, 4.5f}, {12, 9.8f, 7.4f, 3.3f, 15, 13, 8, 9, 1.7f}, {5.4f, 5.4f, 4.5f, 1.9f, 5.2f, 5.5f, 4, 5, 0.9f}, {26, 24.5f, 11.5f, 6.8f, 38, 48, 17, 12, 3}, {4.8f, 4.3f, 3.3f, 1.1f, 2.6f, 2.5f, 3, 0, 0.6f},
 };
 }  // namespace
 
@@ -566,7 +566,7 @@ Mesh shape(int kind, Limb limb)
 	case Limb::Head:  // neck and head together. The joint is at the base of the neck.
 	{
 		// The neck runs forward and up, and the head hangs from its end.
-		const float up = kind == Bear || kind == Boar || kind == Aurochs ? 0.35f : kind == Wolf || kind == Dog || kind == Cat ? 0.75f : kind == Wyrm ? 0.8f : kind == Serpent ? 2.4f : 1.25f, n = k.neckLong / std::sqrt(1 + up * up);
+		const float up = kind == Bear || kind == Boar || kind == Aurochs ? 0.35f : kind == Wolf || kind == Dog || kind == Cat ? 0.75f : kind == Wyrm ? 0.8f : kind == Serpent ? 2.4f : kind == Horse ? 0.85f : 1.25f, n = k.neckLong / std::sqrt(1 + up * up);
 		const V3 poll{n, 0, n * up}, way = unit({1, 0, kind == Boar ? -0.75f : -0.5f}), nose = poll + way * k.headLong;
 		const V3 over = unit({-way.z * -1, 0, way.x});  // upwards from the line of the face
 		L b{{{-k.neckWide * 0.3f, 0, 0}, poll, k.neckWide * 1.15f, k.neckWide * 0.8f, 0.72f, 1}, {poll + way * (k.head * 0.2f), poll + way * (k.headLong * 0.45f), k.head, k.head * 0.8f, 0.86f, 1}, {poll + way * (k.headLong * 0.45f) - over * (k.head * 0.12f), nose, k.head * 0.72f, k.snout, 0.85f, 1}, {nose + over * (k.snout * 0.35f), nose + way * (k.snout * 0.5f) + over * (k.snout * 0.3f), k.snout * 0.72f, k.snout * 0.6f, 0.95f, 1, kind == Boar ? V3{2, 1.7f, 1.6f} : dark}};

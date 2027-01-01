@@ -79,6 +79,7 @@ private:
 	void Prepare();
 	void Gather(const FVector& Eye);
 	void Step(const FVector& Eye);
+	void Keep();
 	void Endanger(float Seconds);
 	void Show(float DeltaTime);
 	void Ring(hz::noise::Hit Hit, const FVector& At, float Volume);

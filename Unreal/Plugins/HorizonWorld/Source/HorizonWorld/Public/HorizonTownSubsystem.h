@@ -264,6 +264,7 @@ private:
 	int32 Lives = 0;  // how many people the player has been
 	int32 PlayerPlace = -1;
 	FString Notice;
+	FString WarWord;  // the last news of the war that came to where the player is
 	TMap<int32, int32> Heard;  // how much of each trial the player has been told: 1 the charge, 2 the verdict
 	struct FGlance;
 	mutable TMap<int32, TUniquePtr<FGlance>> Glances;

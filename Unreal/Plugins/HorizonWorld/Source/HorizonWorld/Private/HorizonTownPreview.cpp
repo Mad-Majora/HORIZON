@@ -13,6 +13,8 @@
 #include "GameFramework/PlayerController.h"
 #include "HorizonCountry.h"
 #include "HorizonFeast.h"
+#include "HorizonFurnish.h"
+#include "HorizonHost.h"
 #include "HorizonMasonry.h"
 #include "HorizonShapes.h"
 #include "HorizonTownSubsystem.h"
@@ -32,7 +34,7 @@ namespace
 constexpr double Storey = UHorizonTownSubsystem::FloorHeight / 100.0;
 constexpr double Street = -UHorizonTownSubsystem::StreetDrop / 100.0;
 constexpr double Thick = 0.15, DoorWidth = 1.1, DoorHeight = 2.2;
-constexpr int32 LightCount = 12;
+constexpr int32 LightCount = 16;
 }
 
 AHorizonTownPreview::AHorizonTownPreview()
@@ -305,7 +307,7 @@ void AHorizonTownPreview::AddBox(UInstancedStaticMeshComponent* To, double X, do
 
 void AHorizonTownPreview::GetFires(TArray<FVector>& Out) const
 {
-	for (const FFlame& Each : Flames) { if (!Each.bLantern) { Out.Add(Each.Where); } }
+	for (const FFlame& Each : Flames) { if (!Each.bLantern && !Each.bHung) { Out.Add(Each.Where); } }
 }
 
 void AHorizonTownPreview::AddWare(hz::react::Ware Ware, const FVector& Metres, bool bOutside)
@@ -718,6 +720,7 @@ void AHorizonTownPreview::Adorn()
 		hz::masonry::Work& Here = In(Pl.tx, Pl.ty);
 		join(Here.walls, Whole.walls);
 		join(Here.glow, Whole.glow);
+		Furnish(Pl, Here);
 		if (!bDrawRoofs || Whole.crown.faces.empty()) { continue; }
 		RoofCrowns.Add({ Pl.id, Crowns->GetNumSections() });
 		HorizonShapes::Lay(Crowns, Whole.crown, Masonry, false);
@@ -752,6 +755,29 @@ void AHorizonTownPreview::Adorn()
 	join(First.walls, Wall.walls);
 	join(First.walls, Wall.crown);
 	join(First.glow, Wall.glow);
+	// A town too small for a stone wall has a fence of logs, and both have gates where the roads go through.
+	for (UBoxComponent* Each : Fences) { if (Each) { Each->DestroyComponent(); } }
+	Fences.Reset();
+	const hz::Region* Region = GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetRegion();
+	const hz::SiteKind Kind = Region && Stage < 0 ? Region->sites()[static_cast<size_t>(TownIndex)].kind : hz::SiteKind::Village;
+	if (Kind != hz::SiteKind::Village)
+	{
+		for (const hz::host::Gate& G : hz::host::gates(Map, Kind == hz::SiteKind::City)) { join(In(static_cast<int32>(G.x / hz::kTile), static_cast<int32>(G.y / hz::kTile)).walls, hz::host::gatehouse(G)); }
+	}
+	if (Kind == hz::SiteKind::Town)
+	{
+		for (int32 Y = 0; Y < Map.h; Y += Quarter) { for (int32 X = 0; X < Map.w; X += Quarter) { if (X == 0 || Y == 0 || X + Quarter >= Map.w || Y + Quarter >= Map.h) { join(In(X, Y).walls, hz::host::fence(Map, X, Y, Quarter, Quarter)); } } }
+		for (const hz::host::Block& Each : hz::host::fenceBlocks(Map))
+		{
+			UBoxComponent* Box = NewObject<UBoxComponent>(this);
+			Box->SetupAttachment(RootComponent);
+			Box->SetBoxExtent(FVector(Each.half.x, Each.half.y, Each.half.z) * 100.0);
+			Box->SetCollisionProfileName(TEXT("BlockAll"));
+			Box->RegisterComponent();
+			Box->SetWorldLocation(GetActorLocation() + FVector(Each.middle.x, Each.middle.y, Each.middle.z) * 100.0);
+			Fences.Add(Box);
+		}
+	}
 	for (const TPair<FIntPoint, hz::masonry::Work>& Q : Quarters)
 	{
 		UProceduralMeshComponent* C = Make(false);
@@ -759,6 +785,46 @@ void AHorizonTownPreview::Adorn()
 		if (LampLight && !Q.Value.glow.faces.empty()) { HorizonShapes::Lay(C, Q.Value.glow, LampLight, false); }
 	}
 	UE_LOG(LogTemp, Display, TEXT("Dressed %d roofs in %d quarters of town %d"), RoofCrowns.Num(), Quarters.Num(), TownIndex);
+}
+
+// The same shape of table stands in many houses, so each shape is made once and drawn wherever it is needed.
+void AHorizonTownPreview::Furnish(const hz::Place& Place, hz::masonry::Work& Lamps)
+{
+	constexpr uint32 Sorts = 3;  // of each size
+	for (const TCHAR* Plain : { TEXT("Furniture"), TEXT("Hearths") }) { if (UInstancedStaticMeshComponent* Boxes = Parts.FindRef(Plain)) { Boxes->SetVisibility(false); } }
+	if (!WareSkin) { WareSkin = Mix(this, LeafPaint, FLinearColor::White, EFinish::Smooth); }
+	for (size_t I = 0; I < Place.furniture.size(); ++I)
+	{
+		const hz::Furn& F = Place.furniture[I];
+		if (F.kind == hz::FurnKind::Barrel) { continue; }
+		const hz::masonry::Standing Stand = hz::masonry::stand(F, Place.rooms[static_cast<size_t>(F.room)]);
+		const int32 Long = FMath::RoundToInt32(Stand.along * 10), Deep = FMath::RoundToInt32(Stand.deep * 10);
+		const uint32 Sort = (static_cast<uint32>(Place.id) * 7 + static_cast<uint32>(I)) % Sorts;
+		const FString Called = FString::Printf(TEXT("Piece%d_%d_%d_%u"), static_cast<int32>(F.kind), Long, Deep, Sort);
+		const FTransform Where(FRotator(0, FMath::RadiansToDegrees(Stand.turn), 0), FVector(Stand.at.x, Stand.at.y, Stand.at.z) * 100.0);
+		FHorizonPiece& Piece = Pieces.FindOrAdd(FName(*Called));
+		if (!Piece.Body)
+		{
+			const hz::masonry::Work Made = hz::masonry::furnish(F.kind, Long / 10.f, Deep / 10.f, static_cast<uint32>(F.kind) * 31 + Sort * 7 + 5);
+			if (Made.walls.faces.empty()) { continue; }
+			Piece.Body = HorizonShapes::Sculpted(this, Made.walls);
+			if (!Made.glow.faces.empty()) { Piece.Glow = HorizonShapes::Sculpted(this, Made.glow); }
+		}
+		auto Put = [&](UStaticMesh* Shape, const TCHAR* End, UMaterialInterface* Skin)
+		{
+			if (!Shape || !Skin) { return; }
+			UInstancedStaticMeshComponent* C = Part(FName(*(Called + End)), Shape, FLinearColor::White, false);
+			if (C->GetInstanceCount() == 0) { C->SetMaterial(0, Skin); C->SetCullDistances(6000, 7000); }
+			C->AddInstance(Where);
+		};
+		Put(Piece.Body, TEXT("Body"), WareSkin);
+		Put(Piece.Glow, TEXT("Glow"), LampLight);
+	}
+	for (const hz::figure::V3& At : hz::masonry::lampsOf(Place))
+	{
+		hz::masonry::hangLamp(Lamps, At);
+		Flames.Add({ GetActorLocation() + FVector(At.x, At.y, At.z - 0.2) * 100.0, false, 0.6f, true });
+	}
 }
 
 void AHorizonTownPreview::DyeTrees()
@@ -890,7 +956,9 @@ void AHorizonTownPreview::UpdateLights(float DeltaTime, float Hour)
 		{
 			if (bDark || !Flames[I].bLantern) { LitFlames.Add(I); }
 		}
-		LitFlames.Sort([this, &Eye](int32 A, int32 B) { return FVector::DistSquared(Flames[A].Where, Eye) < FVector::DistSquared(Flames[B].Where, Eye); });
+		// Lamps in the rooms of other houses matter less than those in the street.
+		auto Far = [this, &Eye](int32 Which) { const double D = FVector::DistSquared(Flames[Which].Where, Eye); return Flames[Which].bHung && (D > 800.0 * 800.0 || FMath::Abs(Flames[Which].Where.Z - Eye.Z) > 220.0) ? D * 9 : D; };
+		LitFlames.Sort([&Far](int32 A, int32 B) { return Far(A) < Far(B); });
 		LitFlames.SetNum(FMath::Min(LitFlames.Num(), Lights.Num()));
 	}
 	const float Time = static_cast<float>(GetWorld()->GetTimeSeconds());

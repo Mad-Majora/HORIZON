@@ -207,10 +207,14 @@ void AHorizonReact::Spill(const FVector& At, hz::react::Fill What, float Litres,
 {
 	const FVector On = Under(At);
 	Scene.spill(Metres(On), What, Litres, IsRoofed(On), bAlight);
+	Keep();
 	if (What == hz::react::Fill::Water) { Ring(Hit::StepWater, On, 0.7f); }
 }
 
-void AHorizonReact::Scorch(const FVector& At, float Reach, float Heat) { Scene.scorch(Metres(At), Reach / 100.f, Heat); }
+void AHorizonReact::Scorch(const FVector& At, float Reach, float Heat) { Scene.scorch(Metres(At), Reach / 100.f, Heat); Keep(); }
+
+// What befell each thing, before the scene is set out afresh.
+void AHorizonReact::Keep() { for (const hz::react::Body& B : Scene.bodies) { if (FThing* T = Things.Find(B.id)) { T->Body = B; } } }
 
 bool AHorizonReact::Smash(AActor* Thing)
 {
@@ -283,7 +287,7 @@ void AHorizonReact::Step(const FVector& Eye)
 		Scene.bodies.push_back(T.Body);
 	}
 	Scene.step(StepTime, Air);
-	for (const hz::react::Body& B : Scene.bodies) { if (FThing* T = Things.Find(B.id)) { T->Body = B; } }
+	Keep();
 
 	const double Now = GetWorld()->GetTimeSeconds();
 	for (const hz::react::Event& E : Scene.events)

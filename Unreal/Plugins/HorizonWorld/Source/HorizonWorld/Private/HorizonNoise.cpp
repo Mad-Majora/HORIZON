@@ -389,6 +389,33 @@ std::vector<float> hit(Hit kind, int take)
 		level(w, 0.5f);
 		break;
 	}
+	case Hit::Boom:  // a cannon, and the hills answering
+	{
+		make(4);
+		Sieve s;
+		for (size_t i = 0; i < w.size(); ++i) { const float t = secs(i); s.run(d.hiss(), 60 + 900 * std::exp(-t * 22), 0.6f); w[i] = s.band * (1.6f * pluck(t, 0.002f, 0.16f) + 0.35f * pluck(t - 0.7f, 0.1f, 0.5f) + 0.2f * pluck(t - 1.6f, 0.2f, 0.7f)); }
+		ring(w, 0, 62, 0.8f, 0.2f, 0.004f, -70);
+		level(w, 0.95f);
+		break;
+	}
+	case Hit::Horn:
+		make(3);
+		for (int i = 0; i < 2; ++i) { const float at = i ? 0.62f : 0.04f, to = i ? 2.5f : 0.55f, p = i ? 262.0f : 196.0f; voice(w, at, to, p, p * 1.01f, 620, 1250, 1, 0.05f, d); voice(w, at, to, p * 1.006f, p, 500, 1100, 0.6f, 0.05f, d); }
+		soften(w, 2400);
+		level(w, 0.8f);
+		break;
+	case Hit::Clash:  // iron on iron, or on a shield
+		make(0.7f);
+		if (take % 2) { const float p = d(1250, 1900), of[] = {1, 1.52f, 2.31f, 3.07f}; for (int i = 0; i < 4; ++i) { ring(w, 0, p * of[i], d(0.3f, 0.8f), d(0.05f, 0.16f), 0.0005f); } puff(w, d, 0, 3600, 0.8f, 0.7f, 0.006f); puff(w, d, 0.02f, 4200, 0.3f, 0.25f, 0.09f, 0.03f); }
+		else { ring(w, 0, d(150, 210), 1, 0.05f, 0.002f, -90); puff(w, d, 0, d(700, 1100), 0.6f, 0.9f, 0.02f); ring(w, 0.004f, d(900, 1300), 0.3f, 0.05f); }
+		level(w, 0.8f);
+		break;
+	case Hit::Shout:  // many people at once, too far off for words
+		make(1.8f);
+		for (int i = 0; i < 9; ++i) { const float at = d(0, 0.35f), p = d(120, 260); voice(w, at, at + d(0.5f, 1.2f), p * 1.25f, p * 0.9f, d(600, 850), d(1100, 1500), d(0.4f, 1), 0.2f, d); }
+		soften(w, 2000);
+		level(w, 0.6f);
+		break;
 	default:
 	{
 		make(6);
