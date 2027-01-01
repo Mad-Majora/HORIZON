@@ -602,7 +602,7 @@ void AHorizonCountryside::UpdateBeasts(const FVector& Eye, float DeltaTime)
 		const int32 K = static_cast<int32>(B.kind);
 		const hz::figure::Frame& Build = hz::figure::frame(K);
 		const FLinearColor Coat(Build.colour.x, Build.colour.y, Build.colour.z);
-		const double Room = 5.0 + 3.0 * FMath::Sqrt(double(B.count)) + (K == 0 ? 8.0 : 0.0);
+		const double Room = K == hz::figure::kSerpent ? 2.5 : 5.0 + 3.0 * FMath::Sqrt(double(B.count)) + (K == 0 ? 8.0 : 0.0);
 		const bool bStill = B.act == hz::Roam::Rest || B.act == hz::Roam::Den;
 		for (int32 I = 0; I < FMath::Min(B.count, 14); ++I)
 		{
@@ -619,9 +619,11 @@ void AHorizonCountryside::UpdateBeasts(const FVector& Eye, float DeltaTime)
 			};
 			const FVector2D P = Spot(Time);
 			const float X = F(P.X), Y = F(P.Y);
-			if (Land.toSettlement(X, Y) < 4.f || Land.toWater(X, Y) < 0.5f) { continue; }
-			const float Z = Land.height(X, Y);
-			if (Z < Land.sea + 0.3f) { continue; }
+			const bool bSwims = K == hz::figure::kSerpent;
+			if (Land.toSettlement(X, Y) < 4.f || (Land.toWater(X, Y) < 0.5f) != bSwims) { continue; }
+			// A serpent lies low in the water, and rises and sinks.
+			const float Bed = Land.height(X, Y), Z = bSwims ? Land.waterAt(X, Y) - 0.45f + 0.3f * FMath::PerlinNoise1D(F(Time) * 0.12f + Seed) : Bed;
+			if (bSwims ? Z < Bed + 0.1f : Z < Land.sea + 0.3f) { continue; }
 			FBeast& Self = Beasts.FindOrAdd((static_cast<int64>(B.id) << 8) | I);
 			Self.Seen = GFrameCounter;
 			const FVector2D Went = Self.bNew ? FVector2D::ZeroVector : P - Self.At;

@@ -5,6 +5,7 @@
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.generated.h"
 
+class AHorizonKept;
 class AHorizonWork;
 class UCameraComponent;
 class UPhysicsHandleComponent;
@@ -24,6 +25,9 @@ public:
 	/** Climb stairs in reach, else pick up or put down, else greet whoever is in view. */
 	void Use();
 	void StopUsing();
+	/** Jumps, or rises for as long as the key is held on something with wings. */
+	void Leap();
+	void EndLeap();
 	void Throw();
 	void Ask(EHorizonTopic Topic);
 	/** What the number keys do: choose how to meet a beast, else do that thing on the open page, or on the first page. */
@@ -35,6 +39,8 @@ public:
 	bool LoadGame();
 	bool IsHolding() const;
 	bool IsAfloat() const;
+	/** In the air, on something with wings. */
+	bool IsAloft() const { return bAloft; }
 
 	/** Who the player is looking at, or -1. */
 	int32 GetFacing() const { return Facing; }
@@ -44,6 +50,8 @@ public:
 	const FString& GetAtHand() const { return AtHand; }
 	/** Their trade, or nothing where it is not to be had. */
 	const AHorizonWork* GetWork() const;
+	/** The animal the player is looking at, or -1. */
+	int32 GetPet() const { return Pet; }
 	/** The open page, or -1. */
 	int32 GetPage() const { return Page; }
 	const TArray<FHorizonSheet>& GetPages() const { return Pages; }
@@ -52,17 +60,20 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UCameraComponent> Eyes;
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UPhysicsHandleComponent> Hands;
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UPointLightComponent> Lantern;
-	int32 Facing = -1, Page = -1;
+	int32 Facing = -1, Page = -1, Pet = -1;
 	/** The person last spoken to, and the one before, who can be spoken about. */
 	int32 Last = -1, Before = -1;
 	TArray<FHorizonSheet> Pages;
 	float PagesOld = 0.f;
 	FVector Placed = FVector(UE_BIG_NUMBER);
 	TWeakObjectPtr<AHorizonWork> Work;
+	TWeakObjectPtr<AHorizonKept> Animals;
 	FString Heard, Threat, AtHand;
 	float HeardFor = 0.f;
 	float NormalClock = 0.2f;
-	bool bWelcomed = false, bDelving = false;
+	bool bWelcomed = false, bDelving = false, bRuns = false, bRising = false, bAloft = false;
+	int32 Mount = -1;
+	float Saddle = 0.f;
 
 	UHorizonTownSubsystem* Sim() const;
 	void Forward(float Value);
@@ -71,7 +82,10 @@ private:
 	void Look(float Value);
 	void Run();
 	void Walk();
+	/** Sits in the saddle, goes as fast as what is under it, and takes to the air on a gryphon. */
+	void Ride(float DeltaTime);
 	void ToggleLantern();
+	void Hush();
 	void HurryTime();
 	void PressSave();
 	void PressLoad();

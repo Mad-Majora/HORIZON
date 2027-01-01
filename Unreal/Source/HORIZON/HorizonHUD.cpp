@@ -39,6 +39,12 @@ void AHorizonHUD::DrawHUD()
 		Line(Walker->GetPage() < 0 ? TEXT("E greet   Tab talk, help, court or quarrel") : TEXT("Tab next page"), H * 0.6f + 58.f * Unit, Dim, 1.f * Unit);
 	}
 
+	else if (FString Name, Deed; Walker->GetPet() >= 0 && Sim->GetPet(Walker->GetPet(), Name, Deed))
+	{
+		Line(Name, H * 0.6f, Pale, 1.5f * Unit);
+		Line(TEXT("E ") + Deed, H * 0.6f + 30.f * Unit, Dim, 1.f * Unit);
+	}
+
 	// Breaks text into lines of about 80 letters.
 	auto Tell = [&](const FString& Text, float Y, const FLinearColor& Color, int32 Wide = 80, float Left = -1.f, float Size = 1.5f)
 	{
@@ -105,5 +111,5 @@ void AHorizonHUD::DrawHUD()
 		Tell(Ways, H * 0.2f + 100.f * Unit, Pale, 110, -1.f, 1.2f);
 	}
 
-	Line(TEXT("WASD walk   Shift run   Space jump   E use, lift or climb   Click throw   F lantern   Tab things to do   T hurry time   F5 save   F9 load"), H - 40.f * Unit, Dim, 1.f * Unit);
+	Line(TEXT("WASD walk   Shift run   Space jump   E use, lift or climb   Click throw   F lantern   Tab things to do   T hurry time   M sound   F5 save   F9 load"), H - 40.f * Unit, Dim, 1.f * Unit);
 }

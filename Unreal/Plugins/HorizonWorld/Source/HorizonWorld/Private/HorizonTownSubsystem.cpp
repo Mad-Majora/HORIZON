@@ -589,9 +589,9 @@ bool UHorizonTownSubsystem::FindBeasts(int32 Kind, const FVector& Near, FVector&
 		const hz::Vec2 At = Country->place(Region->where(B, GetMinutes()));
 		const FVector Spot(At.x * 100.0, At.y * 100.0, 0);
 		const double Away = FVector::DistSquared2D(Spot, Near);
-		if (Away < Least && GetDistanceToTown(Spot) > 6000.f && GetWaterHeight(Spot) < GetLandHeight(Spot)) { Least = Away; Out = Spot; }
+		if (Away < Least && GetDistanceToTown(Spot) > 6000.f && (GetWaterHeight(Spot) < GetLandHeight(Spot)) != (B.kind == hz::Beast::Serpent)) { Least = Away; Out = Spot; }
 	}
-	Out.Z = GetLandHeight(Out);
+	Out.Z = FMath::Max(GetLandHeight(Out), GetWaterHeight(Out));
 	return Least < TNumericLimits<double>::Max();
 }
 
@@ -906,6 +906,34 @@ FString UHorizonTownSubsystem::DoThis(int32 Sheet, int32 Which)
 	if (const int32 Now = Whereabouts(); !Move && Now >= 0 && (Now != Place || Region->playerTown() != Town)) { Here = Region->playerTown(); Move = GetFoothold(Now); }
 	PlayerPlace = -1;
 	return Told;
+}
+
+bool UHorizonTownSubsystem::GetMount(int32& OutId, int32* OutKind) const
+{
+	const hz::Animal* Under = Region ? Region->mount() : nullptr;
+	OutId = Under ? Under->id : -1;
+	if (Under && OutKind) { *OutKind = static_cast<int32>(Under->kind); }
+	return Under != nullptr;
+}
+
+float UHorizonTownSubsystem::GetRidePace() const { return Region ? Region->ridePace() : 1.f; }
+FString UHorizonTownSubsystem::Ride(int32 Id) { return Region ? ToF(Region->ride(Id).text) : FString(); }
+
+bool UHorizonTownSubsystem::GetPet(int32 Id, FString& OutName, FString& OutDeed) const
+{
+	const hz::Animal* A = Region ? Region->kept().find(Id) : nullptr;
+	if (!A) { return false; }
+	OutName = ToF(A->name) + TEXT(", ") + ToF(hz::kinGroup(static_cast<int>(A->kind)));
+	OutDeed = Region->rideRefusal(Id).empty() ? TEXT("ride") : Region->careRefusal(Id, hz::Care::Sit).empty() ? TEXT("sit with it") : TEXT("look at it");
+	return true;
+}
+
+FString UHorizonTownSubsystem::Touch(int32 Id)
+{
+	if (!Region || !Region->kept().find(Id)) { return FString(); }
+	if (Region->rideRefusal(Id).empty()) { return Ride(Id); }
+	if (Region->careRefusal(Id, hz::Care::Sit).empty()) { ++Changes; return ToF(Region->careFor(Id, hz::Care::Sit).text); }
+	return ToF(Region->animalText(Id));
 }
 
 TArray<FString> UHorizonTownSubsystem::GetChronicle(int32 Max) const
