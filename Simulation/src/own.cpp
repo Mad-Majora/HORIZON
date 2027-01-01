@@ -158,7 +158,7 @@ void Town::playerWeds(const Gathering& g) {
   const Id who = g.a == player_ ? g.b : g.a; Person& me = P(player_);
   if (!me.inTown || me.away) { const int32_t e = happen(Ev::Jilted, player_, who, g.place, 0, 3); witness(e, g.place); noteLife(player_, e); noteLife(who, e); for (Id i : houseOf(P(who)).members) if (i != who) learn(P(i), e, player_, None, 0, 1); endBond(P(who), false); Rel& r = rel(who, player_); r.affection = clampf(r.affection - 70, -100, 100); r.trust = clampf(r.trust - 80, -100, 100); return; }
   if (me.act.place != g.place) { std::vector<Id>& o = L(me.act.place).occupants; o.erase(std::remove(o.begin(), o.end(), player_), o.end()); me.act.place = g.place; L(g.place).occupants.push_back(player_); me.from = None; me.departT = me.arriveT = now_; }
-  const std::string family = me.family; const int16_t house = me.house; wed(P(g.a), P(g.b)); Person& s = P(who); P(player_).family = family; P(player_).house = house; if (!family.empty()) { s.family = family; s.house = house; }
+  const std::string family = me.family; const int16_t house = me.house; wed(P(g.a), P(g.b)); Person& s = P(who); P(player_).family = family; P(player_).house = house; if (!family.empty() && bretonnian(s.folk)) { s.family = family; s.house = house; }
   hearth_.bought = playerHome() >= 0; hearth_.missed = 0; Rel& r = rel(who, player_); r.affection = clampf(r.affection + 15, -100, 100);
 }
 void Town::expect(Person& p) {
@@ -175,7 +175,7 @@ DeedResult Town::adopt() {
   if (houseOf(P(player_)).members.size() >= 8) return {false, "There isn't a bed left."};
   if (houseOf(P(player_)).coin < 20) return {false, "A child needs shoes. Come back with 20 coins."};
   if (placed_) { if (!placePlayer(temple)) return {false, "You are not in " + name_ + "."}; } else if (const DeedResult go = goTo(temple); !go.ok) return go; const int m = static_cast<int>(now_ % kDay); if (m < hm(7) || m > hm(20)) return {false, "Come back in daylight."};
-  hearth_.adoptDay = day; houseOf(P(player_)).coin -= 20; B(L(temple).business).coin += 20; const bool girl = rng_.chance(0.5f); const int years = rng_.between(1, 8), days = rng_.below(kDaysPerYear); Person& c = newPerson(girl, day - years * kDaysPerYear - days, P(player_).family); const Id id = c.id, mate = P(player_).bond == Bond::Married ? P(player_).partner : None;
+  hearth_.adoptDay = day; houseOf(P(player_)).coin -= 20; B(L(temple).business).coin += 20; const bool girl = rng_.chance(0.5f); const int years = rng_.between(1, 8), days = rng_.below(kDaysPerYear); const Folk kind = pickFolk(rng_); Person& c = newPerson(girl, day - years * kDaysPerYear - days, P(player_).family, kind); const Id id = c.id, mate = P(player_).bond == Bond::Married ? P(player_).partner : None;
   for (float& t : c.trait) t = clampf(rng_.bell() * 0.45f, -1, 1);
   chooseDream(c); if (P(player_).female) c.mother = player_; else c.father = player_; if (mate >= 0) { if (c.mother < 0) c.mother = mate; else c.father = mate; P(mate).children.push_back(id); } P(player_).children.push_back(id); joinHousehold(id, P(player_).household);
   c.act = {}; c.act.place = temple; L(temple).occupants.push_back(id); c.settledT = c.departT = c.arriveT = now_; scheduleWake(c, now_ + 5); const int32_t e = happen(Ev::Adopted, player_, id, temple, 0, 2); noteLife(player_, e); noteLife(id, e); if (mate >= 0) noteLife(mate, e); witness(e, temple);
@@ -252,7 +252,7 @@ std::string Region::passOn(int32_t soul, bool dies) {
   Life& w = *life_; const int T = player_; Town& c = at(T); const Id old = c.player_; const int32_t today = c.today(); const std::string was = c.fullName(old), given = c.P(old).given; const bool stranger = soul < 0;
   Forebear f; f.name = was; f.born = c.P(old).birthDay; f.ended = today; f.town = static_cast<int16_t>(T); f.died = dies; f.soul = (T << 20) | old;
   if (stranger) {  // there is always somebody with the name
-    const bool girl = c.rng_.chance(0.5f); const int years = c.rng_.between(20, 26), days = c.rng_.below(kDaysPerYear); Person& n = c.newPerson(girl, today - years * kDaysPerYear - days, c.P(old).family); for (float& t : n.trait) t = clampf(c.rng_.bell() * 0.4f, -1, 1); soul = n.soul; const Id at_ = c.P(old).act.place; n.act = {}; n.act.place = at_; c.L(at_).occupants.push_back(n.id); n.settledT = n.arriveT = n.departT = now_; c.joinHousehold(n.id, c.P(old).household);
+    const bool girl = c.rng_.chance(0.5f); const int years = c.rng_.between(20, 26), days = c.rng_.below(kDaysPerYear); Person& n = c.newPerson(girl, today - daysLivedAt(c.P(old).folk, years) - days, c.P(old).family, c.P(old).folk); for (float& t : n.trait) t = clampf(c.rng_.bell() * 0.4f, -1, 1); soul = n.soul; const Id at_ = c.P(old).act.place; n.act = {}; n.act.place = at_; c.L(at_).occupants.push_back(n.id); n.settledT = n.arriveT = n.departT = now_; c.joinHousehold(n.id, c.P(old).household);
   }
   const int H = homeOf(soul); Town& d = at(H); const Id heir = d.localOf(soul); const bool child = [&] { for (Id k : c.P(old).children) if (c.P(k).soul == soul) return true; return false; }(); const int8_t gift = [&]() -> int8_t { const Gifted* g = magic_->find(soul); return g ? static_cast<int8_t>(g->gift) : static_cast<int8_t>(-1); }(); const float power = gift >= 0 ? magic_->find(soul)->power : 0;
   // What is left to them.

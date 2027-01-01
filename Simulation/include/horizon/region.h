@@ -92,6 +92,7 @@ class Region {
   bool playerOutside() const { return outside_; }       // then playerTown() is the town they last left
   Vec2 playerCell() const;                              // where they are on the map, in town or out
   void renamePlayer(const std::string& given, const std::string& family);
+  void setPlayerFolk(Folk f);                  // which people the player belongs to
 
   // Joining a power, working for it, rising in it, leading it, or selling it out. power.cpp
   DeedResult askToJoin(Id member);

@@ -30,7 +30,7 @@ struct Say {  // picks stable but varied lines without touching the simulation's
 };
 }  // namespace
 
-std::string Town::fullName(Id p) const { return p < 0 ? "someone" : P(p).given + " " + P(p).family; }
+std::string Town::fullName(Id p) const { return p < 0 ? "someone" : P(p).given + (P(p).folk == Folk::DarkElf ? "-" : " ") + P(p).family; }
 
 std::string Town::birthName(Id p) const { return p < 0 ? "someone" : P(p).given + " " + P(p).born; }
 
@@ -228,8 +228,8 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
   std::string t;
   switch (e.kind) {
     case Ev::Birth: { const Person& c = P(e.a); Id dad = c.father; if (reader >= 0 && reader == dad && e.b >= 0) t = "my daughter " + c.given + " was born", t = c.female ? t : "my son " + c.given + " was born"; else if (reader == e.b && reader >= 0) t = std::string("I had a baby ") + (c.female ? "girl" : "boy") + ", " + c.given; else t = Bs + (dad >= 0 && reader < 0 ? " and " + fullName(dad) : "") + " had a baby " + (c.female ? "girl" : "boy") + ", " + c.given; break; }
-    case Ev::Death: t = nm(e.a, true) + " died" + (reader < 0 ? ", aged " + std::to_string(static_cast<int>(e.amount)) : ""); break;
-    case Ev::Wedding: t = pair() + " were married at the temple"; break;
+    case Ev::Death: t = nm(e.a, true) + " died" + (reader < 0 ? ", aged " + std::to_string(e.a >= 0 ? trueAge(P(e.a)) : static_cast<int>(e.amount)) : ""); break;
+    case Ev::Wedding: t = pair() + " were married at the temple"; if (reader < 0 && e.a >= 0 && e.b >= 0) { const Folk x = P(e.a).folk, y = P(e.b).folk; if (x != y && !(bretonnian(x) && bretonnian(y))) t += ", " + anFolk(x) + " and " + anFolk(y); } break;
     case Ev::Betrothal: t = pair() + " are to be married"; break;
     case Ev::Courting: t = pair() + " started courting"; break;
     case Ev::Breakup: t = pair() + " went their separate ways"; break;
@@ -355,6 +355,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     case Topic::Sights: return sightTalk(p);
     case Topic::Tastes: return tasteTalk(p);
     case Topic::Crown: return strifeTalk(p);
+    case Topic::Peoples: return folkTalk(p);
     case Topic::Faith: return faithTalk(p, r.trust > 55);
     case Topic::Power: return powerTalk(p, r.trust > 32 || (powers_ && p.faction >= 0 && powers_->mine == p.faction));
     case Topic::Greeting: {
@@ -363,6 +364,10 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
         const std::string n = P(before).given; const bool gone = !P(before).alive; std::string t = old->affection > 0 ? (gone ? s.pick({"You're %'s, aren't you? You stand the same way.", "I miss %. Come in, if you need anything.", "% did right by me once. I don't forget."}) : s.pick({"You're %'s, aren't you? You stand the same way.", "Tell % I was asking.", "% did right by me once. I don't forget."})) : s.pick({"You're %'s. I'd hoped I was done with your lot.", "I'll say to you what I said to %. Keep walking.", "% owed this town an apology. I suppose that's yours now."});
         return t.replace(t.find('%'), 1, n); }
       if (p.act.kind == Act::Jail) return s.pick({"Come to stare? Go on, then.", "Unless you've a key, there's not much you can do for me."});
+      if (player_ >= 0 && a >= 14 && r.familiarity < 10 && !p.visitor && s.pick({"y", "", ""})[0]) { const Folk f = P(player_).folk; const float v = folkView(p.folk, f); auto with = [](std::string t, const std::string& w) { const size_t k = t.find('%'); return k == std::string::npos ? t : t.replace(k, 1, w); };
+        if (f == p.folk && !bretonnian(f)) return with(s.pick({"Another one of us! I thought I was the only % for miles.", "Oh, thank goodness. Somebody who'll understand when I complain."}), folkInfo(f).one);
+        if (v < -0.1f && p.trait[Openness] + p.trait[Kindness] < 0.1f) return with(s.pick({"We don't get many % here. I'm only saying.", "I've nothing against %. I'm just going to stand here while you look round.", "So that's what % look like. Well. I suppose you have to be somewhere."}), folkInfo(f).many);
+        if (v > 0.2f) return f == Folk::Gnome ? "A gnome! Lovely. You can look at anything but the powder." : "Oh, " + anFolk(f) + ". Come in, come in. I never worry about " + std::string(folkInfo(f).many) + "."; }
       if (cold) return s.pick({"You. What do you want?", "Hm. Say it and go.", "I was hoping you'd walk past."});
       if (p.visitor) return hiAt() + (r.familiarity > 18 ? ", " + you + ". " : ". ") + s.pick({"I'm not from here either.", "Don't ask me the way, I'm only visiting.", "Long road, but a fine day for it."});
       if (a < 14) return s.pick({"Hello! Are you an adventurer?", "I'm not supposed to talk to strangers. What's your name?", "Want to see a beetle?", "Did you come on the caravan?"});
@@ -374,7 +379,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
       return gruff ? s.pick({"New here, are you? Mind the mud.", "Yes? I'm busy."}) : hi + s.pick({", stranger. Welcome to ", "! First time in ", ". You'll be new to "}) + name_ + "." + (warm ? " Ask if you need anything." : "");
     }
     case Topic::Self: {
-      std::string t = "I'm " + p.given + " " + p.family + (r.familiarity < 18 ? ". " : ", as you know. ");
+      std::string t = "I'm " + fullName(speaker) + (r.familiarity < 18 ? ". " : ", as you know. ");
       if (a < 14) return t + "I'm " + std::to_string(a) + ". " + (p.trait[Openness] > 0 ? "I'm going to see the whole world when I'm big." : "I like it here.") + " I like " + hobbyName(p.hobby) + " best.";
       if (p.visitor) return t + "I live in " + siteName(p.livesIn) + ". " + (p.errand == Errand::Trade ? "I drive the cart between here and there, so if there's news, I've usually heard it." : p.errand == Errand::Kin && p.host >= 0 ? "I'm staying with " + P(p.host).given + " for a few days." : "I came in for the market.");
       std::string job = jobTitle(p);

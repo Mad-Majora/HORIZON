@@ -64,7 +64,8 @@ void Town::dailyPerson(Person& p) {
   if (day - p.birthDay == 18 * kDaysPerYear) { int32_t e = happen(Ev::CameOfAge, p.id, None, p.act.place, 0, 1); noteLife(p.id, e); chooseDream(p); }
   if (a >= 66 && p.business >= 0 && rng_.chance(0.02f)) leaveJob(p.id, Ev::Quit);
   // Sickness
-  float risk = 0.0011f * (d.season == Season::Winter ? 2.0f : 1.0f) * (a > 60 ? 1.8f : a < 4 ? 1.5f : 1.0f) * (p.food < 25 ? 3.0f : 1.0f);
+  const float slow = std::max(1.0f, folkInfo(p.folk).pace);  // those who live long are ill as often in a life, not in a year
+  float risk = 0.0011f / slow * (d.season == Season::Winter ? 2.0f : 1.0f) * (a > 60 ? 1.8f : a < 4 ? 1.5f : 1.0f) * (p.food < 25 ? 3.0f : 1.0f);
   if (feverUntil_ > day) { int sickNear = 0; for (Id q : houseOf(p).members) if (P(q).illness > 0.2f) ++sickNear; risk += 0.022f + 0.05f * static_cast<float>(sickNear); }
   if (p.illness <= 0 && rng_.chance(risk)) { p.illness = rng_.range(0.3f, 0.6f); happen(Ev::FellIll, p.id, None, p.act.place, 0, 0); for (Id q : houseOf(p).members) if (q != p.id) learn(P(q), nextEvent_ - 1, None, None, 0, 0.8f); }
   else if (p.illness > 0) {
@@ -77,7 +78,7 @@ void Town::dailyPerson(Person& p) {
   // Old age
   float hazard = 0.0013f; for (int y = 25; y < a; ++y) hazard *= 1.09f;
   if (a < 25 || !aging_) hazard = 0.0006f;
-  if (rng_.chance(hazard * (1.6f - p.health / 170) / kDaysPerYear)) { die(p); return; }
+  if (rng_.chance(hazard * (1.6f - p.health / 170) / kDaysPerYear / folkInfo(p.folk).pace)) { die(p); return; }
   // Children
   if (p.partner >= 0 && P(p.partner).player) { expect(p); return; }  // that is for the two of them to decide
   if (p.pregnantUntil > 0 && day >= p.pregnantUntil) giveBirth(p);
@@ -87,6 +88,7 @@ void Town::dailyPerson(Person& p) {
     if (p.dream == Dream::RaiseFamily) yearly *= 1.4f;
     if (a > 36) yearly *= 0.5f;
     if (houseOf(p).coin < 30) yearly *= 0.5f;
+    yearly /= slow;  // and have as many children, over longer
     if (!aging_) yearly *= 0.12f;  // nobody grows old, so few are needed
     if (rng_.chance(yearly / kDaysPerYear)) { p.pregnantUntil = day + 252; p.unbornFather = p.partner; }
   }
@@ -95,7 +97,8 @@ void Town::dailyPerson(Person& p) {
 void Town::giveBirth(Person& mum) {
   Id father = mum.unbornFather, mother = mum.id;
   mum.pregnantUntil = 0; mum.unbornFather = None;
-  Person& c = newPerson(rng_.chance(0.5f), today(), mum.family);
+  const bool girl = rng_.chance(0.5f); const Person* dad = father >= 0 ? &P(father) : nullptr; const Folk kind = dad ? childFolk(mum.folk, dad->folk, rng_) : mum.folk; const std::string name = childFamily(kind, girl, mum, dad);
+  Person& c = newPerson(girl, today(), name, kind);
   c.mother = mother; c.father = father; inheritTraits(c, &mum, father >= 0 ? &P(father) : nullptr);
   mum.children.push_back(c.id); if (father >= 0) P(father).children.push_back(c.id);
   joinHousehold(c.id, mum.household);
@@ -154,7 +157,7 @@ void Town::wed(Person& a, Person& b) {
   a.bond = b.bond = Bond::Married; a.bondDay = b.bondDay = today(); ++weddings_;
   int32_t e = happen(Ev::Wedding, a.id, b.id, a.act.place, 0, 2); noteLife(a.id, e); noteLife(b.id, e);
   witness(e, meetingPlace(PlaceKind::Temple));
-  if (a.female) a.family = b.family; else if (b.female) b.family = a.family;  a.house = static_cast<int16_t>(familyIndex(a.family)); b.house = static_cast<int16_t>(familyIndex(b.family));  // custom here; born keeps the old name
+  if (bretonnian(a.folk) && bretonnian(b.folk)) { if (a.female) a.family = b.family; else if (b.female) b.family = a.family; }  a.house = static_cast<int16_t>(familyIndex(a.family)); b.house = static_cast<int16_t>(familyIndex(b.family));  // custom here; born keeps the old name
   if (a.household == b.household) return;
   // Live wherever there is room: a home of their own if one stands empty.
   auto dependants = [&](Person& p) { std::vector<Id> v{p.id}; for (Id c : p.children) if (P(c).alive && P(c).household == p.household && ageOn(P(c), today()) < 18) v.push_back(c); return v; };
@@ -247,12 +250,12 @@ void Town::immigrate(int count) {
     static const char* const fams[] = {"Vale", "Ostrander", "Teague", "Morrow", "Lindqvist", "Haddon", "Corvane", "Bellamy", "Strand", "Yarrow", "Kessel", "Drummond", "Oakes", "Pellan", "Sorrow", "Whitlock"};
     std::string fam = fams[rng_.below(16)];
     const int day = today(); std::vector<Id> g;
-    auto grown = [&](bool f) { int born = day - rng_.between(20, 36) * kDaysPerYear; born -= rng_.below(kDaysPerYear); Person& p = newPerson(f, born, fam); int k = rng_.below(kBizKinds); p.skill[k] = rng_.range(15, 60); g.push_back(p.id); return p.id; };
+    Folk first = pickFolk(rng_); auto grown = [&](bool f) { const Folk k_ = g.empty() ? first : matchFolk(first, rng_); int born = day - daysLivedAt(k_, rng_.between(20, 36)); born -= rng_.below(kDaysPerYear); const std::string name = bretonnian(k_) ? fam : !g.empty() && k_ == first && folkInfo(k_).shares ? P(g[0]).family : orcName(folkFamily(k_, rng_), f); Person& p = newPerson(f, born, name, k_); int k = rng_.below(kBizKinds); p.skill[k] = rng_.range(15, 60); g.push_back(p.id); return p.id; };
     Id a = grown(rng_.chance(0.5f));
     if (rng_.chance(0.45f)) {
       Id b = grown(!P(a).female); P(a).partner = b; P(b).partner = a; P(a).bond = P(b).bond = Bond::Married; P(a).bondDay = P(b).bondDay = day - 700;
       for (Id q : {a, b}) (P(q).female ? P(q).likesMen : P(q).likesWomen) = true;
-      if (rng_.chance(0.6f)) { const bool girl = rng_.chance(0.5f); Person& k = newPerson(girl, day - rng_.between(1, 6) * kDaysPerYear, fam); Id m = P(a).female ? a : b, f = m == a ? b : a; k.mother = m; k.father = f; inheritTraits(k, &P(m), &P(f)); P(m).children.push_back(k.id); P(f).children.push_back(k.id); g.push_back(k.id); }
+      if (rng_.chance(0.6f)) { const bool girl = rng_.chance(0.5f); Id m = P(a).female ? a : b, f = m == a ? b : a; const Folk kind = childFolk(P(m).folk, P(f).folk, rng_); const std::string name = childFamily(kind, girl, P(m), &P(f)); const int born = day - rng_.between(1, 6) * kDaysPerYear; Person& k = newPerson(girl, born, name, kind); k.mother = m; k.father = f; inheritTraits(k, &P(m), &P(f)); P(m).children.push_back(k.id); P(f).children.push_back(k.id); g.push_back(k.id); }
     }
     Id hh = newHousehold(findHome(static_cast<int>(g.size())), rng_.range(60, 260));
     int32_t e = 0;

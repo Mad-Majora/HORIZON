@@ -298,6 +298,27 @@ static void believing() {
   Region r = region(3); r.advance(40 * kDay); int lamps = 0; for (int i = 0; i < r.size(); ++i) for (const Event& e : r.town(i).events()) if (e.kind == Ev::LampCarried) { ++lamps; CHECK(e.amount >= 0 && e.amount < lore::kPairs && r.town(i).describe(e).find("lamp") != std::string::npos); } CHECK(lamps > 3, "%d", lamps);
 }
 
+// Every people ages at its own pace, marries whom it likes, and has the children the lore says it has.
+static void peoples() {
+  for (int f = 0; f < (int)Folk::Count; ++f) { int last = -1; for (int y = 0; y < 95; ++y) { const int days = daysLivedAt((Folk)f, y); CHECK(bodyAge((Folk)f, days) == y && days > last, "%s at %d is %d", folkInfo((Folk)f).one, y, bodyAge((Folk)f, days)); last = days; } }
+  Rng g(4); std::set<Folk> both; for (int i = 0; i < 60; ++i) { CHECK(childFolk(Folk::WoodElf, Folk::Human, g) == Folk::HalfElf && childFolk(Folk::Human, Folk::Orc, g) == Folk::HalfOrc && childFolk(Folk::Gnome, Folk::Gnome, g) == Folk::Gnome); both.insert(childFolk(Folk::Dwarf, Folk::Halfling, g)); } CHECK(both.size() == 2);
+  CHECK(orcName("Mogsdaughter", false) == "Mogson" && orcName("Mogson", true) == "Mogsdaughter" && orcName("Mogson", false) == "Mogson");
+  auto fits = [](const Town& t, const char* when) {
+    int mixed = 0; for (const Person& p : t.people()) { if (p.player) continue; CHECK(p.folk < Folk::Count && !p.given.empty() && !p.family.empty());
+      if (p.folk == Folk::Orc) CHECK(orcName(p.family, p.female) == p.family, "%s", p.family.c_str()); if (p.mother < 0 || p.father < 0) continue;
+      const Folk m = t.people()[(size_t)p.mother].folk, d = t.people()[(size_t)p.father].folk; bool could = false; Rng r(9); for (int i = 0; i < 20; ++i) could = could || childFolk(m, d, r) == p.folk; CHECK(could, "%s %s: %s from %s and %s", when, t.fullName(p.id).c_str(), folkInfo(p.folk).one, folkInfo(m).one, folkInfo(d).one); mixed += m != d && !(bretonnian(m) && bretonnian(d)); }
+    return mixed; };
+  for (uint64_t seed = 1; seed <= 4; ++seed) {
+    Region r = region(seed); int n = 0, of[(size_t)Folk::Count] = {}, mixed = 0, elders = 0;
+    for (int i = 0; i < r.size(); ++i) { const Town& t = r.town(i); mixed += fits(t, "at first"); for (const Person& p : t.people()) if (p.alive && p.inTown && !p.visitor) { ++n; ++of[(size_t)p.folk]; elders += t.trueAge(p) > lore::kYear; CHECK(t.age(p) < 90 && t.trueAge(p) < 1100); const std::string s = t.folkTalk(p); CHECK(s.size() > 15 && s.find("  ") == std::string::npos && s.find('%') == std::string::npos, "%s", s.c_str()); } }
+    for (int f = 0; f < (int)Folk::Count; ++f) CHECK(of[f] > 0, "seed %d has no %s", (int)seed, folkInfo((Folk)f).many); CHECK(of[0] + of[1] > n * 6 / 10 && of[0] + of[1] < n * 9 / 10 && of[1] > n / 5 && mixed > 5 && elders > 10, "%d humans, %d half-elves of %d, %d of mixed parents, %d elders", of[0], of[1], n, mixed, elders);
+  }
+  Region r = region(3); r.addPlayer(0, "Ryn", "Quill"); r.setPlayerFolk(Folk::HighElf); const Town& c = r.town(0); CHECK(c.age(c.people()[(size_t)c.player()]) == 25 && c.trueAge(c.people()[(size_t)c.player()]) > 90); r.setPlayerFolk(Folk::Orc); CHECK(c.age(c.people()[(size_t)c.player()]) == 25);
+  int born = 0; r.advance(300 * kDay); r.travel(1); const Town& there = r.town(1); CHECK(there.people()[(size_t)there.player()].folk == Folk::Orc);
+  for (int i = 0; i < r.size(); ++i) { fits(r.town(i), "later"); for (const Person& p : r.town(i).people()) born += p.birthDay > r.town(i).today() - 300; } CHECK(born > 3, "%d born", born);
+  Region q; CHECK(q.load(r.save()) && q.hash() == r.hash()); for (size_t i = 0; i < c.people().size(); ++i) CHECK(q.town(0).people()[i].folk == c.people()[i].folk);
+}
+
 // Powers act only through living members, money does not appear from nowhere, and the player
 // can join, serve, rise, lead, betray and leave.
 static void power() {
@@ -447,25 +468,25 @@ static int peopleIn(const Town& c);
 static void everywhere() {
   Region r = region(5); r.addPlayer(2, "Ryn", "Ashford"); r.advance(20 * kDay); r.travel(0); r.advance(5 * kDay);
   TownConfig k; k.seed = 7; Town t(k); t.advance(kDaysPerYear * kDay);
-  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 17155605432426432420ULL && b == 13655698614017173264ULL, "region %lluULL town %lluULL", a, b);
+  const unsigned long long a = r.hash(), b = t.hash(); CHECK(a == 1807736359660822330ULL && b == 10060242707802841191ULL, "region %lluULL town %lluULL", a, b);
   Rng g(5); for (int m = 0; m < (int)r.depths().delves.size(); ++m) {  // and the same for everything a player can do in the old places
     r.enter(m, 0, 4); const Depths& w = r.depths(); for (int q = 0; q < 50 && w.inside >= 0; ++q) { if (w.haunt >= 0 || w.band >= 0) { r.stand((Stance)(q % 4)); continue; } r.search(); const int n = (int)w.delves[(size_t)w.inside].halls.size(), at = g.below(n); for (int i = 0; i < 12; ++i) r.take(relicId(m, i)); r.force(at); r.step(g.below(n), q % 3 != 0); }
     for (int q = 0; q < 40 && w.inside >= 0; ++q) { r.stand(Stance::Fight); r.leaveDeep(); } r.advance(6 * kDay);
   }
-  const unsigned long long c = r.hash(); CHECK(r.depths().inside < 0 && c == 16188777751929539688ULL, "old places %lluULL", c);
+  const unsigned long long c = r.hash(); CHECK(r.depths().inside < 0 && c == 15926251762579246514ULL, "old places %lluULL", c);
   Magic& m = const_cast<Magic&>(r.magic()); for (float& v : m.known) v = 45;  // and for everything they can do that nobody else can
   for (int q = 0; q < 90; ++q) { const int town = r.playerTown(), people = (int)r.town(town).people().size(); const Gift what = (Gift)(q % kGifts); m.strain = 0; r.cast(what, what == Gift::Dead ? m.haunts.empty() ? 0 : m.haunts[0].id : g.below(people)); r.learnFrom(g.below(people)); r.answerCharge((Plea)(q % 3)); if (q % 9 == 0) r.askBlessing(); if (q % 20 == 0) r.visitHermit(0, true); if (q % 30 == 29) r.travel((town + 1) % r.size()); r.advance(700); }
-  const unsigned long long d = r.hash(); CHECK(d == 10559815747939784949ULL, "magic %lluULL", d);
+  const unsigned long long d = r.hash(); CHECK(d == 7294697372332442583ULL, "magic %lluULL", d);
   Lived l{r}; r.advance(9 * 60); l.coin() = 3000; const bool roof = r.takeHome(l.house(true), true).ok; l.job(); l.until(hm(9)); l.c().workShift(); l.c().adopt(); r.sync(); int asked = 0; for (const Person& p : l.c().people()) if (asked < 25 && p.alive && p.inTown && !p.player) { ++asked; l.until(hm(18)); l.c().deed(Deed::Flirt, p.id); r.suit(Suit::AskOut, p.id); }  // and for an ordinary life, and the one after it
   for (const Business& x : l.c().businesses()) if (l.c().buyShop(x.id).ok) break;
-  r.sync(); const_cast<Life&>(r.life()).dying = 1; r.advance(12 * kDay); const unsigned long long e = r.hash(); CHECK(roof && r.life().line.size() == 1 && e == 12416026120364350022ULL, "a life %lluULL", e);
+  r.sync(); const_cast<Life&>(r.life()).dying = 1; r.advance(12 * kDay); const unsigned long long e = r.hash(); CHECK(roof && r.life().line.size() == 1 && e == 6712977852922532733ULL, "a life %lluULL", e);
   // and for whatever they do with their hands
   { Region k = hamlet(9); k.addPlayer(0, "Ash", "Vale"); k.advance(9 * 60); Rng z(3); for (int i = 0; i < 260; ++i) { if (i % 12 == 0) { k.gather((Ground)z.below(4)); continue; } if (i % 9 == 0) { const Town& c = k.town(0); k.at(0).goTo((Id)z.below((int)c.places().size())); k.sync(); const std::vector<Offer> o = k.offers(); if (!o.empty()) k.buyStuff(o[(size_t)z.below((int)o.size())].stuff, 3); continue; }
       const std::vector<Thing>& l = k.craft().things; std::vector<int32_t> on; const int n = 1 + z.below(3); for (int q = 0; q < n; ++q) { const int at = z.below((int)l.size() + 1); on.push_back(at == (int)l.size() ? 0 : l[(size_t)at].id); } const Verb v = (Verb)z.below(kVerbs); const std::vector<Form>& f = shapesFor(v); const Form form = f.empty() ? Form::Raw : f[(size_t)z.below((int)f.size())]; const Heat heat = (Heat)z.below(3); k.make(v, on, form, heat); if (i % 7 == 0 && !l.empty()) { const int32_t id = l[(size_t)z.below((int)l.size())].id; const Id who = (Id)z.below(60); if (!k.giveThing(id, who).ok) k.useThing(id); } }
-    k.advance(2 * kDay); const unsigned long long h = k.hash(); CHECK(k.craft().book.size() > 10 && h == 10535208826554011639ULL, "hands %lluULL, %zu worked out", h, k.craft().book.size()); }
+    k.advance(2 * kDay); const unsigned long long h = k.hash(); CHECK(k.craft().book.size() > 10 && h == 5746202406850221640ULL, "hands %lluULL, %zu worked out", h, k.craft().book.size()); }
   { Region k = hamlet(6); k.addPlayer(0, "Ryn", "Ashford"); k.advance(8 * 60); Town& c = k.at(0); const_cast<Household&>(c.households()[(size_t)c.people()[(size_t)c.player()].household]).coin = 2000; Id plot = None; for (const Place& p : c.places()) if (plot < 0 && p.kind == PlaceKind::House && !p.built && k.roomsAcross(p.id) >= 2) plot = p.id; Plan a; a.upper = {Chamber::Study}; a.walls = Stuff::Pine; k.buyPlot(plot); k.planHouse(plot, a); for (int i = 0; i < 3; ++i) k.haulStuff(plot, (Need)i); k.hireHands(plot, 6);
-    for (int i = 0; i < 8; ++i) { k.buildShift(plot); k.buildShift(plot); k.advance(16 * 60); } const unsigned long long h = k.hash(); CHECK(k.homestead().houses.size() == 1 && k.homestead().houses[0].done && h == 5219854489711370717ULL, "a house %lluULL", h); }
-  { Region k = hamlet(6); k.addPlayer(0, "Ryn", "Ashford"); k.advance(8 * 60); Town& c = k.at(0); const_cast<Household&>(c.households()[(size_t)c.people()[(size_t)c.player()].household]).coin = 900; const Vec2 at = wildSpot(k); const bool ok = k.found(at, "Newstead", k.livingsAt(at).back()).ok; for (int i = 0; i < 50; ++i) { k.lendHand(); if (i % 9 == 0) k.chest(20); if (i == 20) k.setLaw(0, 0, true, false); k.advance(20 * 60); } const unsigned long long h = k.hash(); CHECK(ok && peopleIn(k.town(k.size() - 1)) > 2 && h == 13736151162318580047ULL, "a settlement %lluULL", h); }
+    for (int i = 0; i < 8; ++i) { k.buildShift(plot); k.buildShift(plot); k.advance(16 * 60); } const unsigned long long h = k.hash(); CHECK(k.homestead().houses.size() == 1 && k.homestead().houses[0].done && h == 15384494882607653999ULL, "a house %lluULL", h); }
+  { Region k = hamlet(6); k.addPlayer(0, "Ryn", "Ashford"); k.advance(8 * 60); Town& c = k.at(0); const_cast<Household&>(c.households()[(size_t)c.people()[(size_t)c.player()].household]).coin = 900; const Vec2 at = wildSpot(k); const bool ok = k.found(at, "Newstead", k.livingsAt(at).back()).ok; for (int i = 0; i < 50; ++i) { k.lendHand(); if (i % 9 == 0) k.chest(20); if (i == 20) k.setLaw(0, 0, true, false); k.advance(20 * 60); } const unsigned long long h = k.hash(); CHECK(ok && peopleIn(k.town(k.size() - 1)) > 2 && h == 16083379911146354514ULL, "a settlement %lluULL", h); }
 }
 static void year_a() { yearOf(6); }
 static void year_b() { yearOf(11); }
@@ -835,7 +856,7 @@ static void founding() {
 }
 
 int main(int c, char** v) {
-  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"depths", depths}, {"delver", delver}, {"strolling", strolling}, {"placing", placing}, {"roaming", roaming}, {"magic", magic}, {"gifted", gifted}, {"skyline", skyline}, {"matter", matter}, {"hands", hands}, {"raising", raising}, {"founding", founding}, {"settling", settling}, {"rooted", rooted}, {"heirs", heirs}, {"lineage", lineage}, {"year_a", year_a}, {"believing", believing}, {"crown_a", crown_a}, {"crown_b", crown_b}, {"year_b", year_b}};
+  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"depths", depths}, {"delver", delver}, {"strolling", strolling}, {"placing", placing}, {"roaming", roaming}, {"magic", magic}, {"gifted", gifted}, {"skyline", skyline}, {"matter", matter}, {"hands", hands}, {"raising", raising}, {"founding", founding}, {"settling", settling}, {"rooted", rooted}, {"heirs", heirs}, {"lineage", lineage}, {"year_a", year_a}, {"believing", believing}, {"crown_a", crown_a}, {"crown_b", crown_b}, {"peoples", peoples}, {"year_b", year_b}};
   for (auto& t : all) if (c < 2 || !strcmp(v[1], t.n)) t.f();
   printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }

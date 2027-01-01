@@ -33,7 +33,7 @@ template <class A> void fields(A& ar, Household& h) { all(ar, h.id, h.home, h.gu
 template <class A> void fields(A& ar, Business& b) { all(ar, b.id, b.kind, b.place, b.workplace, b.name, b.owner, b.staff, b.slots, b.coin, b.wage, b.stock, b.soldToday, b.incomeAvg, b.hoursToday, b.open, b.civic, b.closedDay, b.troubledWeeks); }
 template <class A> void fields(A& ar, Person& p) {
   all(ar, p.id, p.given, p.family, p.born, p.female, p.alive, p.inTown, p.player, p.soul, p.visitor, p.away, p.livesIn, p.errand, p.host, p.lodging, p.house, p.forebear, p.faction, p.rank, p.birthDay, p.deathDay, p.mother, p.father, p.partner, p.bond, p.bondDay, p.children, p.household, p.trait, p.likesWomen, p.likesMen, p.hair, p.build, p.hobby, p.dream, p.dreamDay, p.skill);
-  all(ar, p.food, p.rest, p.social, p.joy, p.faith, p.god, p.crown, p.elven, p.concord, p.mood, p.health, p.illness, p.injury, p.pregnantUntil, p.unbornFather, p.business, p.shiftStart, p.shiftEnd, p.jobDay, p.joblessDays, p.unhappyDays, p.homelessDays, p.earnedToday, p.jailUntilDay, p.wantedFor);
+  all(ar, p.food, p.rest, p.social, p.joy, p.faith, p.god, p.folk, p.crown, p.elven, p.concord, p.mood, p.health, p.illness, p.injury, p.pregnantUntil, p.unbornFather, p.business, p.shiftStart, p.shiftEnd, p.jobDay, p.joblessDays, p.unhappyDays, p.homelessDays, p.earnedToday, p.jailUntilDay, p.wantedFor);
   all(ar, p.act, p.from, p.departT, p.arriveT, p.endT, p.settledT, p.lastWorshipDay, p.lastShopDay, p.lastTavernDay, p.rels, p.memories, p.diary, p.life);
 }
 template <class A> void fields(A& ar, TownMap& m) { all(ar, m.w, m.h, m.tiles); }

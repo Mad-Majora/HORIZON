@@ -30,7 +30,7 @@ float Town::compat(const Person& a, const Person& b) const {
   float warm = (a.trait[Kindness] + b.trait[Kindness]) * 0.32f; if (past_) warm -= past_->grudge(a.house, b.house) * 0.008f;  // whose grandchildren they are
   if (powers_ && a.faction >= 0 && b.faction >= 0) warm += a.faction == b.faction ? 0.12f : powers_->stance(a.faction, b.faction) * 0.0022f;
   float spark = static_cast<float>(mix64(static_cast<uint64_t>(std::min(a.id, b.id)) * 100003u + static_cast<uint64_t>(std::max(a.id, b.id)) + seed_) >> 40) / 16777216.0f - 0.5f;
-  return clampf(0.62f - d * 0.24f + warm + spark * 0.9f + (a.hobby == b.hobby ? 0.2f : 0.0f) + (shownGod(a) == shownGod(b) ? 0.05f : 0.0f), -1, 1);
+  return clampf(0.62f - d * 0.24f + warm + spark * 0.9f + (a.hobby == b.hobby ? 0.2f : 0.0f) + (shownGod(a) == shownGod(b) ? 0.05f : 0.0f) + folkWarmth(a, b), -1, 1);
 }
 
 bool Town::related(const Person& a, const Person& b) const {

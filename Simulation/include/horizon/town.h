@@ -2,6 +2,7 @@
 // sequence of player commands. Towns share nothing; a Region carries people,
 // goods and news between them.
 #pragma once
+#include "horizon/folk.h"
 #include "horizon/strife.h"
 #include "horizon/world.h"
 #include "horizon/deep.h"
@@ -29,7 +30,7 @@ struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = lor
 
 struct PersonView { Vec2 pos; int8_t floor; bool walking, indoors; };  // metres
 
-enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths, Magic, Sights, Tastes, Faith, Crown };  // for Past, `about` counts how many old stories they have already told
+enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths, Magic, Sights, Tastes, Faith, Crown, Peoples };  // for Past, `about` counts how many old stories they have already told
 enum class Deed : uint8_t { Chat, Compliment, Joke, Insult, Gift, Flirt, HelpWork, Threaten, Fight, Rumour, Steal, AskWork, Apologise };
 
 struct DeedResult { bool ok = false; std::string text; };
@@ -85,6 +86,9 @@ class Town {
 
   // --- words, all derived from state
   std::string fullName(Id p) const;
+  int trueAge(const Person& p) const;          // years since they were born; age() is how old that makes them
+  std::string folkTalk(const Person& p) const;
+  void setPlayerFolk(Folk f);
   std::string birthName(Id p) const;
   std::string jobTitle(const Person& p) const;
   std::string activityText(const Person& p) const;     // "Kneading the morning dough"
@@ -165,7 +169,10 @@ class Town {
   // population.cpp
   void populate(int population);
   Id openBusiness(Id place);                           // in a building that has just gone up; returns whoever takes it on
-  Person& newPerson(bool female, int birthDay, const std::string& family);
+  Person& newPerson(bool female, int birthDay, const std::string& family, Folk folk = Folk::Human);
+  Folk pickFolk(Rng& r) const; Folk matchFolk(Folk f, Rng& r) const;
+  std::string childFamily(Folk f, bool female, const Person& mum, const Person* dad);
+  float folkWarmth(const Person& a, const Person& b) const;
   void inheritTraits(Person& child, const Person* m, const Person* f);
   Id newHousehold(Id home, float coin);
   void joinHousehold(Id person, Id household);
@@ -294,7 +301,7 @@ class Town {
   const std::string& placeCalled(PlaceKind k) const { return L(byKind_[static_cast<size_t>(k)][0]).name; }
   const std::string& siteName(int i) const { return i >= 0 && i < static_cast<int>(siteNames_.size()) ? siteNames_[static_cast<size_t>(i)] : name_; }
 
-  int ageOn(const Person& p, int day) const { return ((p.alive ? day : p.deathDay) - p.birthDay) / kDaysPerYear; }
+  int ageOn(const Person& p, int day) const { return bodyAge(p.folk, (p.alive ? day : p.deathDay) - p.birthDay); }  // how old their body is, in a human's years
   Household& houseOf(const Person& p) { return households_[static_cast<size_t>(p.household)]; }
   const Household& houseOf(const Person& p) const { return households_[static_cast<size_t>(p.household)]; }
   Person& P(Id i) { return people_[static_cast<size_t>(i)]; }

@@ -114,6 +114,9 @@ struct Activity {
 struct DiaryEntry { Minute t; Activity act; };
 struct LifeNote { int32_t event; };
 
+// Every people in the world. Folk is stored in saves, so new ones go last.
+enum class Folk : uint8_t { Human, HalfElf, HighElf, WoodElf, DarkElf, Dwarf, Halfling, Gnome, Orc, HalfOrc, Goblin, Beastfolk, Lizardfolk, Count };
+
 struct Person {
   Id id = None;
   std::string given, family, born;       // born: family name at birth
@@ -131,7 +134,7 @@ struct Person {
   Id household = None;
   float trait[TraitCount] = {};          // -1..1
   bool likesWomen = false, likesMen = false;
-  uint8_t hair = 0, build = 0;
+  uint8_t hair = 0, build = 0; Folk folk = Folk::Human;
   int8_t crown = 0, elven = 0, concord = 0;  // -100..100: Valcourt or Ysmere, against the Union or for it, out of the Concord or in it
   uint8_t god = 0;                       // lore::God: who they pray to when nobody is listening
   Hobby hobby = Hobby::Reading; Dream dream = Dream::QuietLife; int32_t dreamDay = 0;
