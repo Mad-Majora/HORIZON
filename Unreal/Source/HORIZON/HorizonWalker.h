@@ -24,8 +24,12 @@ public:
 	void Use();
 	void Throw();
 	void Ask(EHorizonTopic Topic);
-	/** What the number keys do: choose how to meet a beast, else ask a question. */
+	/** What the number keys do: choose how to meet a beast, else do that thing on the open page, or on the first page. */
 	void Choose(int32 Number);
+	/** Opens the list of things to do, turns its page, and closes it after the last. */
+	void TurnPage();
+	bool SaveGame();
+	bool LoadGame();
 	bool IsHolding() const;
 	bool IsAfloat() const;
 
@@ -33,16 +37,24 @@ public:
 	int32 GetFacing() const { return Facing; }
 	const FString& GetHeard() const { return Heard; }
 	const FString& GetThreat() const { return Threat; }
+	/** The open page, or -1. */
+	int32 GetPage() const { return Page; }
+	const TArray<FHorizonSheet>& GetPages() const { return Pages; }
 
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UCameraComponent> Eyes;
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UPhysicsHandleComponent> Hands;
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UPointLightComponent> Lantern;
-	int32 Facing = -1;
+	int32 Facing = -1, Page = -1;
+	/** The person last spoken to, and the one before, who can be spoken about. */
+	int32 Last = -1, Before = -1;
+	TArray<FHorizonSheet> Pages;
+	float PagesOld = 0.f;
 	FVector Placed = FVector(UE_BIG_NUMBER);
 	FString Heard, Threat;
 	float HeardFor = 0.f;
 	float NormalClock = 0.2f;
+	bool bWelcomed = false;
 
 	UHorizonTownSubsystem* Sim() const;
 	void Forward(float Value);
@@ -53,6 +65,12 @@ private:
 	void Walk();
 	void ToggleLantern();
 	void HurryTime();
+	void PressSave();
+	void PressLoad();
+	void Say(const FString& Text);
+	void ReadPages();
+	void Meet(int32 Id);
+	static FString SavePath();
 	void NormalTime();
 	/** Swims in deep water, and stays within the country and above its ground. */
 	void Wade();

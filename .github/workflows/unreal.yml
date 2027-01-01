@@ -2,7 +2,8 @@ name: Unreal
 # Compiles the project with the real engine and runs its tests without a window.
 # Needs a repository secret named UNREAL_TOKEN: a GitHub "classic" token with
 # only read:packages, from an account that has joined the EpicGames organization.
-# Runs on pull requests only, because each build uses about 16 free minutes.
+# The free plan has 2,000 minutes a month and a build uses about 17 of them, so this runs
+# only on pull requests that are not drafts. Keep a pull request a draft while pushing to it.
 on:
   workflow_dispatch:
     inputs:
@@ -11,6 +12,7 @@ on:
         type: boolean
         default: false
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ["Unreal/**", "Simulation/include/**", "Simulation/src/**", ".github/workflows/unreal.yml"]
 permissions:
   contents: read
@@ -22,8 +24,9 @@ env:
   ROOT: /ue
 jobs:
   build:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.photos && 150 || 90 }}
+    timeout-minutes: ${{ inputs.photos && 100 || 45 }}
     steps:
       - name: Check for the engine token
         id: token
@@ -70,7 +73,7 @@ jobs:
           restore-keys: shaders-
       - name: Take pictures
         if: steps.token.outputs.ready && inputs.photos
-        timeout-minutes: 110
+        timeout-minutes: 70
         run: sudo Unreal/Tools/photos.sh "$ROOT" /tmp/shaders
       - name: Keep compiled shaders
         if: always() && steps.token.outputs.ready && inputs.photos

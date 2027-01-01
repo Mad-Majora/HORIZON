@@ -5,17 +5,27 @@
 #include "Components/SceneComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "HorizonShapes.h"
 #include "HorizonTownSubsystem.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+namespace
+{
+constexpr double MoonAway = 2.0e7;  // beyond the clouds
+}
 
 AHorizonSky::AHorizonSky()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
 FVector AHorizonSky::SunDirection(float Hour)
@@ -23,6 +33,12 @@ FVector AHorizonSky::SunDirection(float Hour)
 	const double Angle = (Hour - 6.0) / 12.0 * UE_DOUBLE_PI;
 	// Leaning to one side keeps noon shadows from vanishing.
 	return FVector(FMath::Cos(Angle), 0.6 * FMath::Sin(Angle), 0.8 * FMath::Sin(Angle));
+}
+
+FVector AHorizonSky::SmallMoonDirection(float Hour)
+{
+	const double Angle = (Hour - 18.6) / 12.0 * UE_DOUBLE_PI;
+	return FVector(FMath::Cos(Angle), -0.35 * FMath::Sin(Angle), 0.937 * FMath::Sin(Angle)).GetSafeNormal();
 }
 
 void AHorizonSky::BeginPlay()
@@ -42,11 +58,33 @@ void AHorizonSky::BeginPlay()
 	Sun = MakeLight(0, FLinearColor::White);
 	Moon = MakeLight(1, FLinearColor(0.55f, 0.68f, 1.f));
 
-	World->SpawnActor<ASkyAtmosphere>();
+	if (UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_Moon.M_Moon"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		for (const int32 Which : { 0, 2, 1 })
+		{
+			UStaticMeshComponent* Body = NewObject<UStaticMeshComponent>(this);
+			Body->SetupAttachment(RootComponent);
+			Body->SetStaticMesh(HorizonShapes::Moon(this, Which));
+			Body->SetCollisionProfileName(TEXT("NoCollision"));
+			Body->SetCastShadow(false);
+			Body->SetAffectDistanceFieldLighting(false);
+			Body->RegisterComponent();
+			UMaterialInstanceDynamic* Paint = UMaterialInstanceDynamic::Create(Glow, this);
+			Paint->SetScalarParameterValue(TEXT("Flat"), Which == 2 ? 1.f : 0.f);
+			Body->SetMaterial(0, Paint);
+			Body->SetWorldScale3D(FVector(Which == 1 ? 260.0 : 1250.0));
+			Moons.Add(Body);
+			MoonPaint.Add(Paint);
+		}
+	}
+
+	// Distance turns things blue sooner than it really would, so that hills stand in layers behind each other.
+	World->SpawnActor<ASkyAtmosphere>()->FindComponentByClass<USkyAtmosphereComponent>()->SetAerialPespectiveViewDistanceScale(2.6f);
 	World->SpawnActor<AVolumetricCloud>();
 	ASkyLight* Ambient = World->SpawnActor<ASkyLight>();
 	Ambient->GetLightComponent()->SetMobility(EComponentMobility::Movable);
 	Ambient->GetLightComponent()->SetRealTimeCaptureEnabled(true);
+	Ambient->GetLightComponent()->SetIntensity(1.7f);  // soft shadows full of sky
 	Haze = World->SpawnActor<AExponentialHeightFog>();
 	Haze->GetComponent()->SetVolumetricFog(true);  // shafts of light through windows and between trees
 
@@ -58,6 +96,14 @@ void AHorizonSky::BeginPlay()
 	Look.AutoExposureBias = 0.f;
 	Look.bOverride_AutoExposureMinBrightness = true;
 	Look.AutoExposureMinBrightness = 1.f;
+	// A painter's light: richer colours, gentler contrast, and a glow about whatever is bright.
+	Look.bOverride_ColorSaturation = Look.bOverride_ColorContrast = Look.bOverride_ColorGainHighlights = Look.bOverride_ColorGainShadows = true;
+	Look.ColorSaturation = FVector4(1.0, 1.0, 1.0, 1.1);
+	Look.ColorContrast = FVector4(1.0, 1.0, 1.0, 0.93);
+	Look.ColorGainHighlights = FVector4(1.05, 1.0, 0.94, 1.0);
+	Look.ColorGainShadows = FVector4(0.95, 1.0, 1.08, 1.0);
+	Look.bOverride_BloomIntensity = true;
+	Look.BloomIntensity = 0.9f;
 	Tick(0.f);
 }
 
@@ -90,5 +136,36 @@ void AHorizonSky::Tick(float DeltaTime)
 	UExponentialHeightFogComponent* Fog = Haze->GetComponent();
 	Fog->SetFogDensity(0.003f + 0.025f * Overcast);
 	Fog->SetFogHeightFalloff(FMath::Lerp(0.2f, 0.012f, FMath::SmoothStep(0.3f, 0.8f, Overcast)));
+	if (const APlayerController* Watcher = GetWorld()->GetFirstPlayerController())
+	{
+		FVector Eyes;
+		FRotator Unused;
+		Watcher->GetPlayerViewPoint(Eyes, Unused);
+		for (int32 I = 0; I < Moons.Num(); ++I)
+		{
+			const FVector Towards = I == 2 ? SmallMoonDirection(Hour) : -ToSun;
+			Moons[I]->SetWorldLocationAndRotation(Eyes + Towards * MoonAway, (-Towards).Rotation());
+			Moons[I]->SetVisibility(Towards.Z > -0.2);
+			// The great moon stands across from the sun, so it is always nearly full.
+			MoonPaint[I]->SetVectorParameterValue(TEXT("Sun"), FLinearColor(FVector3f(ToSun + Towards * (I == 2 ? 0.0 : -0.35)).GetSafeNormal()));
+			MoonPaint[I]->SetScalarParameterValue(TEXT("Strength"), FMath::Lerp(3.5f, 26.f, Day));
+		}
+	}
+	// Mist lies in the low ground at dawn and dusk, wherever the player is.
+	if (const APlayerController* Player = GetWorld()->GetFirstPlayerController())
+	{
+		FVector Eyes;
+		FRotator Unused;
+		Player->GetPlayerViewPoint(Eyes, Unused);
+		float Low = Sim->GetLandHeight(Eyes);
+		for (int32 I = 0; I < 16; ++I) { Low = FMath::Min(Low, Sim->GetLandHeight(Eyes + FRotator(0, I * 22.5, 0).Vector() * (I % 2 ? 25000.0 : 60000.0))); }
+		// Below its floor the mist would thicken without end, so the floor never stays far above the player.
+		Valley = bSteady && FMath::Abs(Valley - Low) < 6000.f ? FMath::Min(FMath::FInterpTo(Valley, Low, DeltaTime, 0.15f), Low + 300.f) : Low;
+	}
+	const float Early = FMath::Max(0.f, 1.f - FMath::Abs(Hour - 6.7f) / 2.6f), Late = FMath::Max(0.f, 1.f - FMath::Abs(Hour - 19.f) / 2.f) * 0.45f;
+	Haze->SetActorLocation(FVector(0, 0, Valley));
+	Fog->SetSecondFogDensity(FMath::Max(Early, Late) * 0.06f * (1.f - 0.6f * Weather.Wind));
+	Fog->SetSecondFogHeightFalloff(0.9f);
+	Fog->SetSecondFogHeightOffset(0.f);
 	Fog->SetFogInscatteringColor(FLinearColor(0.86f, 0.93f, 1.f) * (Noon * (0.008f + 0.12f * High) * Day * Overcast));
 }

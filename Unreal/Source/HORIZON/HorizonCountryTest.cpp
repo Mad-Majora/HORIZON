@@ -10,6 +10,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "HorizonCountry.h"
 #include "HorizonCountryside.h"
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
@@ -98,6 +99,22 @@ bool FHorizonCountryTest::RunTest(const FString& Parameters)
 			}
 			TestEqual(TEXT("Every settlement has solid ground"), Reached, Sim->GetTownCount() - 1);
 			TestTrue(FString::Printf(TEXT("Settlements left behind are taken down (%d standing)"), Land->GetTowns().Num()), Land->GetTowns().Num() < Sim->GetTownCount() - 1);
+
+			// Landmarks stand all about, and near ones can be touched.
+			int32 Near = 0;
+			for (const hz::Country::Landmark& L : Sim->GetCountry()->landmarks) { if (FVector::Dist2D(FVector(L.x, L.y, 0) * 100.0, Feet()) < 150000.0) { ++Near; } }
+			TestTrue(FString::Printf(TEXT("Every landmark nearby is standing (%d of at least %d)"), Land->GetSightCount(), Near), Land->GetSightCount() >= FMath::Max(1, Near));
+			for (const hz::Country::Landmark& L : Sim->GetCountry()->landmarks)
+			{
+				if (L.kind != static_cast<int>(hz::LandmarkKind::Tomb) && L.kind != static_cast<int>(hz::LandmarkKind::Beacon)) { continue; }  // solid in the middle
+				const FVector Spot = FVector(L.x, L.y, 0) * 100.0;
+				Goto(Spot + FVector(2600, 0, 0), TEXT("At a landmark"));
+				FHitResult Hit;
+				const double Ground = Sim->GetLandHeight(Spot);
+				const bool bHit = World->LineTraceSingleByChannel(Hit, FVector(Spot.X, Spot.Y, Ground + 9000.0), FVector(Spot.X, Spot.Y, Ground - 500.0), ECC_Visibility);
+				TestTrue(FString::Printf(TEXT("A landmark is solid (%.0f m tall)"), (Hit.Location.Z - Ground) / 100.0), bHit && Hit.Location.Z > Ground + 800.0);
+				break;
+			}
 
 			// Look for wild animals and deep water across the country.
 			int32 Beasts = 0;

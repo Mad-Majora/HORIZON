@@ -18,6 +18,8 @@ public:
 	using Line = std::vector<Point>;
 	struct Settlement { float x = 0, y = 0, w = 0, h = 0, level = 0, inner = 0, outer = 0; };  // corner, size, floor height, flat ground and where it ends
 	struct Bridge { float x = 0, y = 0, z = 0, turn = 0, length = 0, width = 0; };
+	/** Where one of the region's landmarks stands, with the same number, and how large. Look and ruined decide its shape. */
+	struct Landmark { int kind = 0, look = 0; bool ruined = false; float x = 0, y = 0, z = 0, turn = 0, size = 1, flat = 0, pool = 0, reach = 0; };  // flat: level ground about it. pool: water about it, just below that. reach: how far off it is seen
 	struct Colour { float r = 0, g = 0, b = 0, white = 0; };  // white: snow that never melts
 
 	/** The country is drawn at this many metres to a map cell. The simulation thinks of a cell as 300 m, which would make every walk three times as long. */
@@ -37,8 +39,13 @@ public:
 	float toSettlement(float x, float y) const;
 	/** Chance, 0 to 1, that a spot of about 60 square metres has a tree. */
 	float trees(float x, float y) const;
+	/** Which kind of tree grows here, counting as hz::plants::Tree does, and the colour of its leaves. Luck runs from 0 to 1. */
+	int treeKind(float x, float y, float z, float luck) const;
+	Colour leaves(int kind, float x, float y, float luck) const;
 	/** Height of the water's surface where there is a river, a lake or the sea, else -10000. */
 	float waterAt(float x, float y) const;
+	/** The surface of the pool about a landmark that has one. */
+	static float poolLevel(const Landmark& l) { return l.z + 2.4f; }
 	/** From the simulation's map cells to metres, and back. */
 	Vec2 place(Vec2 cell) const { return {(cell.x - centreX_) * scale_ + offsetX_, (cell.y - centreY_) * scale_ + offsetY_}; }
 	Vec2 cell(Vec2 metres) const { return {(metres.x - offsetX_) / scale_ + centreX_, (metres.y - offsetY_) / scale_ + centreY_}; }
@@ -48,6 +55,7 @@ public:
 	std::vector<Settlement> settlements;
 	std::vector<Line> rivers, roads;
 	std::vector<Bridge> bridges;
+	std::vector<Landmark> landmarks;
 
 private:
 	struct Near { float d = 1e9f, z = 0, half = 0; };
@@ -58,6 +66,7 @@ private:
 	uint64_t seed_ = 0;
 	float scale_ = 0, centreX_ = 0, centreY_ = 0, offsetX_ = 0, offsetY_ = 0, rise_ = 0, base_ = 0;
 	Index riverIndex_, roadIndex_;
+	std::vector<std::vector<int>> sights_;  // the landmarks near each map cell
 
 	float natural(float x, float y) const;
 	float settled(float x, float y) const;
@@ -67,6 +76,8 @@ private:
 	void around(Line& line, int skipFirst, int skipLast) const;
 	void traceRivers();
 	void traceRoads(const Region& region);
+	void placeLandmarks(const Region& region);
+	float graded(float x, float y) const;
 	void townStreams(const Region& region);
 };
 }  // namespace hz

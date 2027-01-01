@@ -1,6 +1,7 @@
 #include "HorizonWalker.h"
 
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/PointLightComponent.h"
@@ -9,6 +10,12 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
 #include "InputCoreTypes.h"
 #include "PhysicsEngine/PhysicsHandleComponent.h"
 
@@ -65,7 +72,11 @@ void AHorizonWalker::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::T, IE_Pressed, this, &AHorizonWalker::HurryTime);
 	Input->BindKey(EKeys::T, IE_Released, this, &AHorizonWalker::NormalTime);
 
-	const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight };
+	Input->BindKey(EKeys::Tab, IE_Pressed, this, &AHorizonWalker::TurnPage);
+	Input->BindKey(EKeys::F5, IE_Pressed, this, &AHorizonWalker::PressSave);
+	Input->BindKey(EKeys::F9, IE_Pressed, this, &AHorizonWalker::PressLoad);
+
+	const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
 	for (int32 I = 0; I < UE_ARRAY_COUNT(Numbers); ++I)
 	{
 		FInputKeyBinding Binding(FInputChord(Numbers[I]), IE_Pressed);
@@ -169,28 +180,115 @@ void AHorizonWalker::Throw()
 	Held->AddImpulse(GetViewRotation().Vector() * 20000.f);  // heavier things fly less far
 }
 
+void AHorizonWalker::Say(const FString& Text)
+{
+	Heard = Text;
+	HeardFor = 4.f + Heard.Len() * 0.06f;
+}
+
+void AHorizonWalker::Meet(int32 Id)
+{
+	if (Id >= 0 && Id != Last) { Before = Last; Last = Id; }
+}
+
 void AHorizonWalker::Ask(EHorizonTopic Topic)
 {
 	UHorizonTownSubsystem* Town = Sim();
 	if (!Town || Facing < 0) { return; }
-	Heard = Town->Talk(Facing, Topic);
-	HeardFor = 4.f + Heard.Len() * 0.06f;
+	Meet(Facing);
+	Say(Town->Talk(Facing, Topic));
+}
+
+void AHorizonWalker::ReadPages()
+{
+	Pages.Reset();
+	PagesOld = 0.f;
+	if (UHorizonTownSubsystem* Town = Sim()) { Pages = Town->GetDoings(Facing, Facing == Last ? Before : Last, GetActorLocation()); }
+	Page = FMath::Min(Page, Pages.Num() - 1);
+}
+
+void AHorizonWalker::TurnPage()
+{
+	if (!Threat.IsEmpty()) { return; }
+	if (Page < 0) { ReadPages(); }
+	if (++Page >= Pages.Num()) { Page = -1; }
 }
 
 void AHorizonWalker::Choose(int32 Number)
 {
 	UHorizonTownSubsystem* Town = Sim();
-	if (Town && !Threat.IsEmpty())
+	if (!Town) { return; }
+	if (!Threat.IsEmpty())
 	{
 		if (Number > 3) { return; }
-		Heard = Town->FaceThreat(static_cast<EHorizonStance>(Number));
-		HeardFor = 4.f + Heard.Len() * 0.06f;
+		Say(Town->FaceThreat(static_cast<EHorizonStance>(Number)));
 		Threat = Town->GetThreat();
 		return;
 	}
-	static const EHorizonTopic Topics[] = { EHorizonTopic::Self, EHorizonTopic::Work, EHorizonTopic::Family, EHorizonTopic::Feelings, EHorizonTopic::News, EHorizonTopic::Dream, EHorizonTopic::Town, EHorizonTopic::Farewell };
-	if (Number >= 0 && Number < UE_ARRAY_COUNT(Topics)) { Ask(Topics[Number]); }
+	if (Page < 0 && Facing < 0) { return; }
+	const FString Title = Pages.IsValidIndex(Page) ? Pages[Page].Title : FString(), Label = Pages.IsValidIndex(Page) && Pages[Page].Labels.IsValidIndex(Number) ? Pages[Page].Labels[Number] : FString();
+	ReadPages();
+	const int32 On = FMath::Max(0, Page);
+	// The list may have changed since it was last drawn. Never do something other than what was read.
+	if (!Pages.IsValidIndex(On) || !Pages[On].Labels.IsValidIndex(Number) || (Page >= 0 && (Pages[On].Title != Title || Pages[On].Labels[Number] != Label))) { return; }
+	const double Began = Town->GetMinutes();
+	const int32 With = Facing;
+	Say(Town->DoThis(On, Number));
+	Meet(With);
+	Placed = FVector(UE_BIG_NUMBER);
+	if (Town->GetMinutes() - Began > 45.0)
+	{
+		// Hours went by.
+		APlayerController* Player = Cast<APlayerController>(Controller);
+		if (Player && Player->PlayerCameraManager) { Player->PlayerCameraManager->StartCameraFade(1.f, 0.f, 2.5f, FLinearColor::Black); }
+	}
+	if (Page >= 0) { ReadPages(); }
 }
+
+FString AHorizonWalker::SavePath() { return FPaths::ProjectSavedDir() / TEXT("SaveGames") / (GIsAutomationTesting ? TEXT("Test.sav") : TEXT("Horizon.sav")); }
+
+bool AHorizonWalker::SaveGame()
+{
+	const UHorizonTownSubsystem* Town = Sim();
+	if (!Town || !Town->HasTown()) { return false; }
+	TArray<uint8> World, File;
+	Town->SaveTown(World);
+	int32 Version = 1;
+	FVector At = GetActorLocation();
+	double Yaw = GetViewRotation().Yaw;
+	FMemoryWriter Out(File);
+	Out << Version << At << Yaw << World;
+	// Write beside the old one first, so that a crash never costs both.
+	const FString Path = SavePath(), Fresh = Path + TEXT(".new");
+	return FFileHelper::SaveArrayToFile(File, *Fresh) && IFileManager::Get().Move(*Path, *Fresh, true);
+}
+
+bool AHorizonWalker::LoadGame()
+{
+	UHorizonTownSubsystem* Town = Sim();
+	TArray<uint8> World, File;
+	if (!Town || !FPaths::FileExists(SavePath()) || !FFileHelper::LoadFileToArray(File, *SavePath())) { return false; }
+	int32 Version = 0;
+	FVector At = FVector::ZeroVector;
+	double Yaw = 0.0;
+	FMemoryReader In(File);
+	In << Version;
+	if (Version != 1) { return false; }
+	In << At << Yaw << World;
+	if (In.IsError() || At.ContainsNaN() || !Town->LoadTown(World)) { return false; }
+	Hands->ReleaseComponent();
+	Page = Facing = Last = Before = -1;
+	Pages.Reset();
+	Threat.Reset();
+	Placed = FVector(UE_BIG_NUMBER);
+	TeleportTo(At, FRotator(0, Yaw, 0), false, true);
+	GetCharacterMovement()->StopMovementImmediately();
+	if (Controller) { Controller->SetControlRotation(FRotator(0, Yaw, 0)); }
+	return true;
+}
+
+void AHorizonWalker::PressSave() { Say(SaveGame() ? TEXT("Saved. Press F9 to come back to this moment.") : TEXT("The game could not be saved.")); }
+void AHorizonWalker::PressLoad() { Say(LoadGame() ? TEXT("You are back where you saved.") : TEXT("There is no saved game that can be opened.")); }
 
 void AHorizonWalker::Tick(float DeltaTime)
 {
@@ -203,6 +301,13 @@ void AHorizonWalker::Tick(float DeltaTime)
 	HeardFor -= DeltaTime;
 	if (HeardFor <= 0.f) { Heard.Reset(); }
 
+	if (!bWelcomed)
+	{
+		bWelcomed = true;
+		if (IsPlayerControlled() && FPaths::FileExists(SavePath())) { Say(TEXT("Press F9 to go on from where you saved.")); }
+	}
+
+	const int32 With = Facing;
 	Facing = -1;
 	if (UHorizonTownSubsystem* Town = Sim())
 	{
@@ -210,7 +315,7 @@ void AHorizonWalker::Tick(float DeltaTime)
 		if (FVector::DistSquared(Feet, Placed) > FMath::Square(50.0)) { Placed = Feet; Town->PlacePlayer(Feet); }
 		Threat = Town->GetThreat();
 		const FString Notice = Town->TakeNotice();
-		if (!Notice.IsEmpty()) { Heard = Notice; HeardFor = 5.f + Heard.Len() * 0.06f; }
+		if (!Notice.IsEmpty()) { Say(Notice); }
 		const FVector From = Eyes->GetComponentLocation();
 		const int32 Id = Town->FindResident(From, GetViewRotation().Vector(), 350.f);
 		if (Id >= 0)
@@ -221,6 +326,15 @@ void AHorizonWalker::Tick(float DeltaTime)
 			Query.AddIgnoredActor(this);
 			const FVector Head = Town->GetResident(Id).Location + FVector(0, 0, 150);
 			if (!GetWorld()->LineTraceSingleByChannel(Hit, From, Head, ECC_Visibility, Query)) { Facing = Id; }
+		}
+		if (Page >= 0)
+		{
+			// While the list is open, stay with whoever it is about until they are out of reach.
+			if (With < 0) { Facing = -1; }
+			else if (FVector::DistSquared(Town->GetResident(With).Location, Feet) < FMath::Square(500.0)) { Facing = With; }
+			PagesOld += DeltaTime;
+			if (Facing != With || !Threat.IsEmpty()) { Page = -1; }
+			else if (PagesOld > 1.f) { ReadPages(); }
 		}
 	}
 }
