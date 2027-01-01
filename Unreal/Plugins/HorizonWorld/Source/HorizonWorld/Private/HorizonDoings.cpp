@@ -266,6 +266,173 @@ void colonySheets(Region& region, std::vector<Sheet>& all)
 	}
 	keep(all, std::move(next));
 }
+
+const char* const Bag = "What you carry";
+const char* const Table = "Your workbench";
+const char* const Shape = "What should it be?";
+const char* const Fire = "How hot a fire?";
+const char* const Shelf = "Books about magic";
+
+std::string capital(std::string s)
+{
+	if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') { s[0] = static_cast<char>(s[0] - 32); }
+	return s;
+}
+
+/** When it fails nothing is used up, so everything stays out for another try. */
+DeedResult work(Region& region, Bench& bench, Verb v, const std::vector<int32_t>& with, Form shape = Form::Raw, Heat heat = Heat::Steady)
+{
+	const DeedResult went = region.make(v, with, shape, heat);
+	if (went.ok) { bench.things.clear(); }
+	bench.next = went.ok ? Bag : Table;
+	return went;
+}
+
+/** Finding, buying, carrying and making. */
+void craftSheets(Region& region, Bench& bench, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	Bench* b = &bench;
+	const Craft& craft = region.craft();
+	const int32_t today = static_cast<int32_t>(region.now() / kDay);
+	std::vector<int32_t>& out = bench.things;
+	out.erase(std::remove_if(out.begin(), out.end(), [&](int32_t id) { return id != 0 && !craft.find(id); }), out.end());
+	if (out.empty()) { bench.verb = -1; }
+
+	if (!out.empty())
+	{
+		Sheet table{Table, "You have taken out ", {}};
+		for (size_t i = 0; i < out.size(); ++i) { table.note += (i == 0 ? "" : i + 1 == out.size() ? " and " : ", ") + (out[i] == 0 ? std::string("water") : thingName(*craft.find(out[i]), today)); }
+		table.note += ".";
+		if (out.size() == 1 && out[0] != 0) { table.note += " " + thingText(*craft.find(out[0]), today); }
+		std::vector<Verb> ways;
+		for (int v = 0; v < kVerbs; ++v) { if (region.whyNotMake(static_cast<Verb>(v), out).empty()) { ways.push_back(static_cast<Verb>(v)); } }
+		constexpr int Each = 7;
+		const int pages = (static_cast<int>(ways.size()) + Each - 1) / Each;
+		if (pages > 0) { bench.ways %= pages; }
+		const std::vector<int32_t> with = out;
+		for (size_t i = static_cast<size_t>(bench.ways * Each); i < ways.size() && i < static_cast<size_t>((bench.ways + 1) * Each); ++i)
+		{
+			const Verb v = ways[i];
+			const float fee = region.toll(v);
+			table.list.push_back({capital(verbName(v)) + (fee > 0 ? ", for " + coins(fee) : ""), [r, b, v, with] {
+				const bool hot = v == Verb::Boil || v == Verb::Bake || v == Verb::Smelt;
+				if (!shapesFor(v).empty() || hot) { b->verb = static_cast<int>(v); b->next = hot ? Fire : Shape; return said(""); }
+				return work(*r, *b, v, with); }});
+		}
+		if (pages > 1) { table.list.push_back({"Other ways to work", [b] { ++b->ways; b->next = Table; return said(""); }}); }
+		table.list.push_back({"Clear the bench", [b] { b->things.clear(); b->next = Bag; return said(""); }});
+		keep(all, std::move(table));
+
+		if (bench.verb >= 0)
+		{
+			const Verb v = static_cast<Verb>(bench.verb);
+			auto make = [r, b, v, with](Form f, Heat h) { return [r, b, v, with, f, h] { b->verb = -1; return work(*r, *b, v, with, f, h); }; };
+			Sheet shape{Shape, "", {}}, fire{Fire, "", {{"Gentle", make(Form::Raw, Heat::Gentle)}, {"Steady", make(Form::Raw, Heat::Steady)}, {"Fierce", make(Form::Raw, Heat::Fierce)}}};
+			for (const Form f : shapesFor(v)) { shape.list.push_back({capital(formName(f)), make(f, Heat::Steady)}); }
+			keep(all, shape.list.empty() ? std::move(fire) : std::move(shape));
+		}
+		if (out.size() == 1 && out[0] != 0)
+		{
+			const int32_t id = out[0];
+			const Thing& thing = *craft.find(id);
+			Sheet one{capital(thingName(thing, today)), "", {}};
+			one.list.push_back({edible(thing) ? "Eat or drink it" : wielded(thing.form) ? (craft.wield == id ? "Put it away" : "Take it in hand") : worn(thing.form) ? (craft.wear == id ? "Take it off" : "Put it on") : "Use it", [r, id] { return r->useThing(id); }});
+			if (const float offer = region.offerFor(id); offer > 0) { one.list.push_back({"Sell it, for " + coins(offer), [r, id] { return r->sellThing(id); }}); }
+			if (finished(thing.form) && thing.charm < 0 && region.magic().known[static_cast<int>(School::Enchant)] > 0)
+			{
+				for (int g = 0; g < kSchools && one.list.size() < 8; ++g)
+				{
+					const School bound = static_cast<School>(g);
+					if (bound != School::Enchant && region.magic().known[g] > 0) { one.list.push_back({std::string("Put ") + schoolName(bound) + " into it", [r, id, bound] { return r->enchant(id, bound); }}); }
+				}
+			}
+			one.list.push_back({"Leave it behind", [r, id] { return r->dropThing(id); }, true});
+			keep(all, std::move(one));
+		}
+	}
+	if (!craft.things.empty() || !out.empty())
+	{
+		constexpr int Each = 7;
+		const int pages = (static_cast<int>(craft.things.size()) + Each - 1) / Each;
+		if (pages > 0) { bench.carried %= pages; }
+		Sheet bag{Bag, "Take out whatever you want to work on together, or one thing to use or sell.", {}};
+		for (size_t i = static_cast<size_t>(bench.carried * Each); i < craft.things.size() && i < static_cast<size_t>((bench.carried + 1) * Each); ++i)
+		{
+			const Thing& t = craft.things[i];
+			const int32_t id = t.id;
+			const bool taken = std::find(out.begin(), out.end(), id) != out.end();
+			bag.list.push_back({(taken ? "Put back: " : "Take out: ") + thingName(t, today) + (t.count > 1 ? " (" + std::to_string(t.count) + ")" : ""), [b, id, taken] {
+				if (taken) { b->things.erase(std::remove(b->things.begin(), b->things.end(), id), b->things.end()); }
+				else if (b->things.size() < 8) { b->things.push_back(id); }
+				b->next = Bag;
+				return said(""); }});
+		}
+		const bool wet = std::find(out.begin(), out.end(), 0) != out.end();
+		if (!wet) { bag.list.push_back({"Fetch some water", [b] { if (b->things.size() < 8) { b->things.push_back(0); } b->next = Bag; return said(""); }}); }
+		if (pages > 1) { bag.list.push_back({"Show the rest", [b] { ++b->carried; b->next = Bag; return said(""); }}); }
+		keep(all, std::move(bag));
+	}
+
+	if (region.shopRefusal().empty())
+	{
+		Sheet sale{"For sale here", "", {}};
+		for (const Offer& o : region.offers()) { const Stuff s = o.stuff; sale.list.push_back({"Buy " + std::string(stuffName(s)) + ", for " + coins(o.price), [r, s] { return r->buyStuff(s, 1); }}); }
+		keep(all, std::move(sale));
+	}
+	Sheet look{"Look for materials", "Each of these takes two and a half hours.", {}};
+	static const char* const where[] = {"along the fields", "in the woods", "by the water", "in the hills"};
+	for (int g = 0; g < static_cast<int>(Ground::Count); ++g)
+	{
+		const Ground ground = static_cast<Ground>(g);
+		const std::vector<Growing> grows = region.growing(ground);
+		if (grows.empty()) { continue; }
+		look.list.push_back({std::string("See what there is ") + where[g], [r, ground] { return r->gather(ground); }});
+		const Stuff best = grows[0].stuff;
+		look.list.push_back({"Look for " + std::string(stuffName(best)) + " " + where[g], [r, ground, best] { return r->gather(ground, best); }});
+	}
+	keep(all, std::move(look));
+}
+
+/** A name for a spell made of two schools. The player made it, so it sounds like a thing and not like a lesson. */
+std::string spellName(School a, School b)
+{
+	static const char* const first[kSchools] = {"Mercy", "Glass", "Rain", "Ash", "Thorn", "Ember", "Silver", "Threshold", "Green", "Mask"};
+	static const char* const second[kSchools] = {"hand", "eye", "fall", "voice", "word", "light", "bell", "door", "root", "face"};
+	return std::string(first[static_cast<int>(a)]) + second[static_cast<int>(b)];
+}
+
+/** An evening with a book, and what can be made of what is in it. */
+void bookSheets(Region& region, Bench& bench, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	Bench* b = &bench;
+	const Magic& magic = region.magic();
+	constexpr int Each = 8;
+	bench.books %= (kSchools + Each - 1) / Each;
+	Sheet shelf{Shelf, "An evening each, and 18 coins for a book you have not opened before.", {}};
+	for (int g = bench.books * Each; g < kSchools && g < (bench.books + 1) * Each; ++g)
+	{
+		const School school = static_cast<School>(g);
+		const float k = magic.known[g];
+		shelf.list.push_back({std::string("Read about ") + schoolName(school) + (k <= 0 ? "" : k < 15 ? ", which you have begun" : k < 45 ? ", which you know something of" : ", though the books have no more to tell you"), [r, school] { return r->study(school); }});
+	}
+	shelf.list.push_back({"Look at the other books", [b] { ++b->books; b->next = Shelf; return said(""); }});
+	keep(all, std::move(shelf));
+
+	Sheet made{"Make up a spell", "It takes until dawn, and it may not hold.", {}};
+	for (int x = 0; x < kSchools; ++x)
+	{
+		for (int y = x; y < kSchools && made.list.size() < 9; ++y)
+		{
+			const School p = static_cast<School>(x), q = static_cast<School>(y);
+			if (!region.inventRefusal(p, q).empty()) { continue; }
+			const std::string name = spellName(p, q);
+			made.list.push_back({name + ", out of " + schoolName(p) + (p == q ? " alone" : std::string(" and ") + schoolName(q)), [r, p, q, name] { return r->invent(p, q, name); }});
+		}
+	}
+	keep(all, std::move(made));
+}
 }
 
 std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
@@ -343,11 +510,31 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 		const School g = gift;
 		close.list.push_back({label, [r, who, g] { return r->cast(g, who); }, g == School::Curse});
 	}
+	for (size_t i = 0; i < magic.spells.size(); ++i)
+	{
+		const Spell& s = magic.spells[i];
+		const int spell = static_cast<int>(i);
+		auto onPeople = [](School g) { return g == School::Mend || g == School::Sight || g == School::Curse; };
+		if (onPeople(s.a) || onPeople(s.b)) { close.list.push_back({"Cast " + s.name + " on them", [r, spell, who] { return r->castSpell(spell, who); }, s.a == School::Curse || s.b == School::Curse}); }
+	}
 	keep(all, std::move(close));
+
+	Sheet present{"Give them something", "", {}};
+	const int32_t today = static_cast<int32_t>(region.now() / kDay);
+	for (const bool made : {true, false})  // what was made by hand comes first
+	{
+		for (const Thing& t : region.craft().things)
+		{
+			if (finished(t.form) != made || present.list.size() > 8) { continue; }
+			const int32_t id = t.id;
+			present.list.push_back({capital(thingName(t, today)), [r, id, who] { return r->giveThing(id, who); }});
+		}
+	}
+	keep(all, std::move(present));
 	return all;
 }
 
-std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot)
+std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* bench)
 {
 	std::vector<Sheet> all;
 	Region* r = &region;
@@ -456,8 +643,17 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot)
 		if (magic.known[static_cast<int>(School::Grow)] > 0) { arts.list.push_back({"Make things grow here", cast(School::Grow, None)}); }
 		if (magic.known[static_cast<int>(School::Glamour)] > 0) { arts.list.push_back({"Put on a glamour", cast(School::Glamour, None)}); }
 		if (magic.known[static_cast<int>(School::Dead)] > 0) { for (const Haunting& h : magic.haunts) { if (h.known && h.town == here) { arts.list.push_back({"Speak with " + town.fullName(h.who) + ", who is dead", cast(School::Dead, h.id)}); break; } } }
+		for (size_t i = 0; i < magic.spells.size(); ++i) { const int spell = static_cast<int>(i); arts.list.push_back({"Cast " + magic.spells[i].name, [r, spell] { return r->castSpell(spell, None); }}); }
 	}
+	if (!arts.list.empty()) { arts.note = "The Mana today: " + std::string(manaName(magic.mana)) + "." + (magic.strain > 60 ? " You are worn thin, and should rest." : magic.strain > 25 ? " You feel the last one in your teeth." : ""); }
 	keep(all, std::move(arts));
+	if (!bench) { return all; }
+	craftSheets(region, *bench, all);
+	if (!outside && me.act.place >= 0)
+	{
+		const Place& at = town.places()[static_cast<size_t>(me.act.place)];
+		if (at.kind == PlaceKind::School || at.kind == PlaceKind::Temple || at.kind == PlaceKind::Hall || town.playerHome() == at.id) { bookSheets(region, *bench, all); }
+	}
 	return all;
 }
 }

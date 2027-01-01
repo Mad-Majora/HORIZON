@@ -73,6 +73,7 @@ void AHorizonWalker::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::T, IE_Released, this, &AHorizonWalker::NormalTime);
 
 	Input->BindKey(EKeys::Tab, IE_Pressed, this, &AHorizonWalker::TurnPage);
+	Input->BindKey(EKeys::Q, IE_Pressed, this, &AHorizonWalker::TurnBack);
 	Input->BindKey(EKeys::F5, IE_Pressed, this, &AHorizonWalker::PressSave);
 	Input->BindKey(EKeys::F9, IE_Pressed, this, &AHorizonWalker::PressLoad);
 
@@ -214,6 +215,11 @@ void AHorizonWalker::TurnPage()
 	if (++Page >= Pages.Num()) { Page = -1; }
 }
 
+void AHorizonWalker::TurnBack()
+{
+	if (Page >= 0 && Threat.IsEmpty()) { --Page; }
+}
+
 void AHorizonWalker::Choose(int32 Number)
 {
 	UHorizonTownSubsystem* Town = Sim();
@@ -233,7 +239,7 @@ void AHorizonWalker::Choose(int32 Number)
 	if (!Pages.IsValidIndex(On) || !Pages[On].Labels.IsValidIndex(Number) || (Page >= 0 && (Pages[On].Title != Title || Pages[On].Labels[Number] != Label))) { return; }
 	const double Began = Town->GetMinutes();
 	const int32 With = Facing, Lay = Town->GetLay();
-	Say(Town->DoThis(On, Number));
+	if (const FString Told = Town->DoThis(On, Number); !Told.IsEmpty()) { Say(Told); }
 	Meet(With);
 	Placed = FVector(UE_BIG_NUMBER);
 	if (Town->GetLay() != Lay)
@@ -249,7 +255,9 @@ void AHorizonWalker::Choose(int32 Number)
 		APlayerController* Player = Cast<APlayerController>(Controller);
 		if (Player && Player->PlayerCameraManager) { Player->PlayerCameraManager->StartCameraFade(1.f, 0.f, 2.5f, FLinearColor::Black); }
 	}
-	if (Page >= 0) { ReadPages(); }
+	if (Page < 0) { return; }
+	ReadPages();
+	if (const int32 Next = Pages.IndexOfByPredicate([](const FHorizonSheet& S) { return S.bNext; }); Next != INDEX_NONE) { Page = Next; }
 }
 
 FString AHorizonWalker::SavePath() { return FPaths::ProjectSavedDir() / TEXT("SaveGames") / (GIsAutomationTesting ? TEXT("Test.sav") : TEXT("Horizon.sav")); }

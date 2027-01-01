@@ -8,7 +8,7 @@
 #include "Stats/Stats.h"
 #include "horizon/region.h"
 
-struct UHorizonTownSubsystem::FOffered { std::vector<hz::Sheet> Sheets; };
+struct UHorizonTownSubsystem::FOffered { std::vector<hz::Sheet> Sheets; hz::Bench Bench; };
 
 // The generated code destroys the TUniquePtr members, so it has to be compiled here, where their types are complete.
 #include UE_INLINE_GENERATED_CPP_BY_NAME(HorizonTownSubsystem)
@@ -432,18 +432,20 @@ FString UHorizonTownSubsystem::DoDeed(EHorizonDeed Deed, int32 Target, int32 Abo
 TArray<FHorizonSheet> UHorizonTownSubsystem::GetDoings(int32 Id, int32 Other, const FVector& At)
 {
 	TArray<FHorizonSheet> Out;
-	Offered.Reset();
+	if (Offered) { Offered->Sheets.clear(); }
 	if (!Region || Region->playerTown() < 0) { return Out; }
-	Offered = MakeUnique<FOffered>();
-	if (Id < 0) { Offered->Sheets = hz::doingsHere(*Region, GetLandmark(At), Region->playerTown() == Here ? GetPlot(At) : -1); }
+	if (!Offered) { Offered = MakeUnique<FOffered>(); }
+	if (Id < 0) { Offered->Sheets = hz::doingsHere(*Region, GetLandmark(At), Region->playerTown() == Here ? GetPlot(At) : -1, &Offered->Bench); }
 	else if (Region->playerTown() == Here && !Region->playerOutside()) { Offered->Sheets = hz::doingsWith(*Region, Id, Other); }
 	for (const hz::Sheet& Sheet : Offered->Sheets)
 	{
 		FHorizonSheet& Shown = Out.AddDefaulted_GetRef();
 		Shown.Title = ToF(Sheet.title);
 		Shown.Note = ToF(Sheet.note);
+		Shown.bNext = !Offered->Bench.next.empty() && Sheet.title == Offered->Bench.next;
 		for (const hz::Doing& Each : Sheet.list) { Shown.Labels.Add(ToF(Each.label)); Shown.Dark.Add(Each.dark); }
 	}
+	Offered->Bench.next.clear();
 	return Out;
 }
 
@@ -453,7 +455,7 @@ FString UHorizonTownSubsystem::DoThis(int32 Sheet, int32 Which)
 	const std::vector<hz::Doing>& List = Offered->Sheets[static_cast<size_t>(Sheet)].list;
 	if (Which >= static_cast<int32>(List.size())) { return FString(); }
 	const std::function<hz::DeedResult()> Act = List[static_cast<size_t>(Which)].act;
-	Offered.Reset();  // what is possible may be different afterwards
+	Offered->Sheets.clear();  // what is possible may be different afterwards
 	++Changes;
 	const FString Told = ToF(Act().text);
 	Region->sync();

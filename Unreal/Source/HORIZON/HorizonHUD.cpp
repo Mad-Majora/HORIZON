@@ -67,7 +67,7 @@ void AHorizonHUD::DrawHUD()
 			Line(FString::Printf(TEXT("%d   %s"), I + 1, *Sheet.Labels[I]), Y, Sheet.Dark[I] ? FLinearColor(1.f, 0.55f, 0.42f) : FLinearColor::White, 1.35f * Unit, Left);
 			Y += 34.f * Unit;
 		}
-		Line(FString::Printf(TEXT("Page %d of %d   Tab for the next"), Walker->GetPage() + 1, Pages.Num()), Y + 12.f * Unit, Dim, 1.f * Unit, Left);
+		Line(FString::Printf(TEXT("Page %d of %d   Tab for the next, Q to go back"), Walker->GetPage() + 1, Pages.Num()), Y + 12.f * Unit, Dim, 1.f * Unit, Left);
 	}
 	Tell(Walker->GetHeard(), H * 0.72f, FLinearColor::White);
 	if (!Walker->GetThreat().IsEmpty())

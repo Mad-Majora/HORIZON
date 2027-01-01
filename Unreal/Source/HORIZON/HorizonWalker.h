@@ -28,6 +28,7 @@ public:
 	void Choose(int32 Number);
 	/** Opens the list of things to do, turns its page, and closes it after the last. */
 	void TurnPage();
+	void TurnBack();
 	bool SaveGame();
 	bool LoadGame();
 	bool IsHolding() const;

@@ -40,7 +40,7 @@ struct HORIZONWORLD_API FHorizonResident
 struct FHorizonStanding { int32 Id = -1; FVector Location = FVector::ZeroVector; bool bWalking = false; };
 
 /** One list of things the player can do now, numbered from 0. */
-struct FHorizonSheet { FString Title, Note; TArray<FString> Labels; TArray<bool> Dark; };
+struct FHorizonSheet { FString Title, Note; TArray<FString> Labels; TArray<bool> Dark; bool bNext = false; };  // bNext: the last choice led here
 
 USTRUCT(BlueprintType)
 struct HORIZONWORLD_API FHorizonWeather

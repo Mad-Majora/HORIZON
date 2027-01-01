@@ -23,8 +23,16 @@ struct Sheet
 	std::vector<Doing> list;  // never more than nine
 };
 
+/** What the player has taken out to work on, kept from one choice to the next. */
+struct Bench
+{
+	std::vector<int32_t> things;  // 0 is water
+	int verb = -1, carried = 0, ways = 0, books = 0;  // the way of working that was picked, and how far each long list has been turned
+	std::string next;  // the title of the sheet to show next, when a choice leads to one
+};
+
 /** With the person in front of the player. `other` is somebody else they may speak of, or None. */
 std::vector<Sheet> doingsWith(Region& region, Id person, Id other);
 /** With nobody in front of them. `landmark` is the one they stand at, or -1, and `plot` the empty building plot, or None. */
-std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot = None);
+std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot = None, Bench* bench = nullptr);
 }
