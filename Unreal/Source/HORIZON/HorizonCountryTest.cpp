@@ -10,6 +10,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "HorizonClimb.h"
 #include "HorizonCountry.h"
 #include "HorizonCountryside.h"
 #include "HorizonTownPreview.h"
@@ -51,6 +52,27 @@ bool FHorizonCountryTest::RunTest(const FString& Parameters)
 			Mind->SetControlRotation(FRotator(0, 180, 0));
 			const float Half = Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 			auto Feet = [&] { return Me->GetActorLocation() - FVector(0, 0, Half); };
+			Wait(1.f);
+			// Over the fence, by hand, well away from the gate.
+			Me->TeleportTo(Home + FVector(300, 17700, Half + 20.f), FRotator(0, 180, 0), false, true);
+			Wait(0.5f);
+			const double Floor = Feet().Z;
+			double Top = Floor;
+			bool bHeld = false;
+			Me->AddMovementInput(FVector(-1, 0, 0), 1.f);
+			Me->Leap();
+			Pass(8.f, [&]
+			{
+				if (Sim->GetDistanceToTown(Feet()) < 300.f) { Me->AddMovementInput(FVector(-1, 0, 0), 1.f); }
+				bHeld |= Me->GetClimb()->IsHolding();
+				Top = FMath::Max(Top, Feet().Z);
+			});
+			Me->EndLeap();
+			TestTrue(TEXT("The player holds onto the fence"), bHeld);
+			TestTrue(FString::Printf(TEXT("The player gets to the top of it (%.0f cm up)"), Top - Floor), Top - Floor > 300.0);
+			TestTrue(FString::Printf(TEXT("The player comes down outside (%.0f cm beyond it)"), Sim->GetDistanceToTown(Feet())), Sim->GetDistanceToTown(Feet()) > 100.f);
+			TestFalse(TEXT("The player's hands are free again"), Me->GetClimb()->IsBusy());
+			Me->TeleportTo(Start + FVector(0, 0, 120), FRotator(0, 180, 0), false, true);
 			Wait(1.f);
 			// Straight west for ten seconds: over the edge of the town and into the open.
 			double Lowest = 1e9, Highest = -1e9;

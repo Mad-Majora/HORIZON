@@ -360,6 +360,31 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				Sim->StopForcingWeather();
 			}
 
+			// Up the front of the tavern, and onto its roof.
+			{
+				const FVector Aside(-Ahead.Y, Ahead.X, 0);
+				double Best = 0.0;
+				bool bUpThere = false;
+				for (const double Off : { 260.0, -260.0, 380.0, -380.0 })
+				{
+					if (bUpThere) { break; }
+					Me->TeleportTo(Feet + Aside * Off + FVector(0, 0, Half + 10.f), Facing, false, true);
+					Wait(0.4f);
+					Me->AddMovementInput(Ahead, 1.f);
+					Me->Leap();
+					Pass(12.f, [&]
+					{
+						Best = FMath::Max(Best, Me->GetActorLocation().Z - Half - Feet.Z);
+						bUpThere |= Me->GetActorLocation().Z - Half - Feet.Z > 290.0 && Me->GetCharacterMovement()->IsMovingOnGround();
+						if (!bUpThere) { Me->AddMovementInput(Ahead, 1.f); }
+					});
+					Me->EndLeap();
+				}
+				TestTrue(FString::Printf(TEXT("The player climbs onto a roof (%.0f cm up)"), Best), bUpThere);
+				Me->TeleportTo(Feet + FVector(0, 0, Half + 5.f), Facing, false, true);
+				Wait(0.5f);
+			}
+
 			// Set light to a crate with a broken lamp, put it out with a pail, and then let a fire take the house.
 			TActorIterator<AHorizonReact> React(World);
 			FHorizonWeather Calm;
@@ -474,6 +499,19 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 			Sky->Tick(0.f);  // the conversation took a minute or two
 			const FVector Light = Sky->GetSun()->GetActorForwardVector(), Wanted = -AHorizonSky::SunDirection(Sim->GetHour());
 			TestTrue(TEXT("Sunlight follows the town clock"), (Light | Wanted) > 0.999);
+			// Some nights are bright enough to travel by, and some are not.
+			const float Evening = Sim->GetHour();
+			Sim->SkipToHour(23.9f);
+			Sky->ForceStage(0.5f);
+			Sky->Tick(0.f);
+			const float Full = Sky->GetMoonlight();
+			Sky->ForceStage(0.f);
+			Sky->Tick(0.f);
+			TestTrue(FString::Printf(TEXT("Full moons are bright (%.2f) and new ones dark (%.2f)"), Full, Sky->GetMoonlight()), Full > 2.f && Sky->GetMoonlight() < 0.05f);
+			Sky->ForceStage(-1.f);
+			TestTrue(TEXT("The great moon is nearly full on the first nights"), FMath::Abs(AHorizonSky::GetStage(1440.0, false) - 0.5f) < 0.06f);
+			Sim->SkipToHour(Evening);
+			Sky->Tick(0.f);
 			Sim->ForceMana(-0.9f);
 			Sky->Tick(0.f);
 			const double Crooked = Sky->GetSun()->GetActorForwardVector() | Light;

@@ -4,6 +4,7 @@
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
+#include "HorizonClimb.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.h"
 #include "HorizonWork.h"
@@ -106,6 +107,14 @@ void AHorizonHUD::DrawHUD()
 		Line(What, H * 0.84f, Pale, 1.3f * Unit);
 		Line(Ways, H * 0.84f + 28.f * Unit, Dim, 1.f * Unit);
 	}
+	if (const UHorizonClimb* Climb = Walker->GetClimb(); Climb->IsHolding())
+	{
+		// How much longer their hands will hold.
+		const float Wide = 220.f * Unit, Left = (Canvas->ClipX - Wide) / 2.f, Top = H * 0.58f, Grip = Climb->GetGrip();
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), Left - 3.f * Unit, Top - 3.f * Unit, Wide + 6.f * Unit, 14.f * Unit);
+		DrawRect(Grip < 0.25f ? FLinearColor(1.f, 0.4f, 0.25f, 0.9f) : FLinearColor(0.95f, 0.85f, 0.6f, 0.85f), Left, Top, Wide * Grip, 8.f * Unit);
+		Line(TEXT("W climb   S climb down   Space jump off"), Top + 18.f * Unit, Dim, 1.f * Unit);
+	}
 	Tell(Walker->GetHeard(), H * 0.72f, FLinearColor::White);
 	if (!Walker->GetThreat().IsEmpty())
 	{
@@ -116,5 +125,5 @@ void AHorizonHUD::DrawHUD()
 		Tell(Ways, H * 0.2f + 100.f * Unit, Pale, 110, -1.f, 1.2f);
 	}
 
-	Line(TEXT("WASD walk   Shift run   Space jump   E use, lift or climb   Click throw   F lantern   Tab things to do   T hurry time   M sound   F5 save   F9 load"), H - 40.f * Unit, Dim, 1.f * Unit);
+	Line(TEXT("WASD walk   Shift run   Space jump, hold to climb   E use, lift or climb   Click throw   F lantern   Tab things to do   T hurry time   M sound   F5 save   F9 load"), H - 40.f * Unit, Dim, 1.f * Unit);
 }

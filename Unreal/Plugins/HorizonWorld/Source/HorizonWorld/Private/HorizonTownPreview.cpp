@@ -459,6 +459,7 @@ void AHorizonTownPreview::BuildTown()
 	UInstancedStaticMeshComponent* Walls = Part(TEXT("Walls"), Cube, FLinearColor(0.42f, 0.37f, 0.29f));
 	UInstancedStaticMeshComponent* Floors = Part(TEXT("Floors"), Cube, FLinearColor(0.17f, 0.1f, 0.05f), true, EFinish::Sheltered);
 	UInstancedStaticMeshComponent* Roofs = Part(TEXT("Roofs"), Cube, FLinearColor(0.2f, 0.06f, 0.035f));
+	Roofs->SetWalkableSlopeOverride(FWalkableSlopeOverride(WalkableSlope_Increase, 60.f));  // for those who climb up there
 	UInstancedStaticMeshComponent* Furniture = Part(TEXT("Furniture"), Cube, FLinearColor(0.23f, 0.12f, 0.05f), true, EFinish::Sheltered);
 	UInstancedStaticMeshComponent* Hearths = Part(TEXT("Hearths"), Cube, FLinearColor(0.12f, 0.11f, 0.1f), true, EFinish::Sheltered);
 	UInstancedStaticMeshComponent* Stairs = Part(TEXT("Stairs"), Cube, FLinearColor(0.32f, 0.2f, 0.09f), false, EFinish::Sheltered);

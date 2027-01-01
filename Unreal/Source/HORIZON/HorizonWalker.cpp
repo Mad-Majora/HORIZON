@@ -13,6 +13,7 @@
 #include "GameFramework/PlayerController.h"
 #include "EngineUtils.h"
 #include "HAL/FileManager.h"
+#include "HorizonClimb.h"
 #include "HorizonKept.h"
 #include "HorizonReactor.h"
 #include "HorizonSound.h"
@@ -47,6 +48,7 @@ AHorizonWalker::AHorizonWalker()
 	Eyes->SetupAttachment(GetCapsuleComponent());
 	Eyes->SetRelativeLocation(FVector(0.f, 0.f, 75.f));
 	Eyes->bUsePawnControlRotation = true;
+	Climb = CreateDefaultSubobject<UHorizonClimb>(TEXT("Climb"));
 	Hands = CreateDefaultSubobject<UPhysicsHandleComponent>(TEXT("Hands"));
 	Lantern = CreateDefaultSubobject<UPointLightComponent>(TEXT("Lantern"));
 	Lantern->SetupAttachment(Eyes);
@@ -112,7 +114,15 @@ void AHorizonWalker::Look(float Value)
 
 void AHorizonWalker::Run() { bRuns = true; }
 void AHorizonWalker::Walk() { bRuns = false; }
-void AHorizonWalker::Leap() { bRising = true; if (!bAloft) { Jump(); } }
+void AHorizonWalker::Leap()
+{
+	bRising = true;
+	if (bAloft) { return; }
+	const FVector Want = GetPendingMovementInputVector() + GetLastMovementInputVector();
+	// Not with both hands full, and not from the saddle.
+	if (!IsHolding() && Mount < 0 && !IsAfloat() && Climb->Reach(Want)) { return; }
+	Jump();
+}
 void AHorizonWalker::EndLeap() { bRising = false; StopJumping(); }
 
 void AHorizonWalker::Ride(float DeltaTime)
@@ -136,6 +146,7 @@ void AHorizonWalker::Ride(float DeltaTime)
 	if (!bWings)
 	{
 		if (bAloft) { bAloft = false; Move->SetMovementMode(MOVE_Falling); }
+		if (bUp) { Climb->LetGo(); }
 		Move->MaxFlySpeed = bSwims ? SwimSpeed * 4.f : SwimSpeed;
 		Move->BrakingDecelerationFlying = 400.f;
 		return;
@@ -185,6 +196,7 @@ void AHorizonWalker::Follow()
 	FVector Feet;
 	if (!Town || !Town->TakeMove(Feet)) { return; }
 	Hands->ReleaseComponent();
+	Climb->LetGo();
 	TeleportTo(Feet + FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f), GetActorRotation(), false, true);
 	GetCharacterMovement()->StopMovementImmediately();
 	if (IsAfloat()) { GetCharacterMovement()->SetMovementMode(MOVE_Falling); }
@@ -225,7 +237,7 @@ void AHorizonWalker::Wade()
 		GetCharacterMovement()->StopMovementImmediately();
 		return;
 	}
-	if (bAloft) { return; }
+	if (bAloft || Climb->IsBusy()) { return; }
 	// Water up to the chest carries a person.
 	const float Deep = Surface - Land, Float = Surface - 130.f + Half;
 	if (IsAfloat())
@@ -405,6 +417,7 @@ bool AHorizonWalker::LoadGame()
 	In << At << Yaw << World;
 	if (In.IsError() || At.ContainsNaN() || !Town->LoadTown(World)) { return false; }
 	Hands->ReleaseComponent();
+	Climb->LetGo();
 	Page = Facing = Last = Before = -1;
 	Pages.Reset();
 	Threat.Reset();
@@ -423,6 +436,12 @@ void AHorizonWalker::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	Follow();
 	Ride(DeltaTime);
+	{
+		const FVector Pending = GetPendingMovementInputVector(), Want = Pending.IsNearlyZero() ? GetLastMovementInputVector() : Pending;
+		const bool bFree = !IsHolding() && Mount < 0;
+		if (bFree || Climb->IsBusy()) { Climb->Update(DeltaTime, Want, bRising && bFree, bFree && Sim() && !Sim()->IsInside()); }
+		if (Climb->TakeSlip()) { Say(TEXT("Your fingers give out.")); }
+	}
 	Wade();
 	if (IsHolding())
 	{

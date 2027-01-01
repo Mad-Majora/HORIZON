@@ -9,6 +9,7 @@ class AHorizonKept;
 class AHorizonReact;
 class AHorizonWork;
 class UCameraComponent;
+class UHorizonClimb;
 class UPhysicsHandleComponent;
 class UPointLightComponent;
 
@@ -40,6 +41,7 @@ public:
 	bool LoadGame();
 	bool IsHolding() const;
 	bool IsAfloat() const;
+	const UHorizonClimb* GetClimb() const { return Climb; }
 	/** In the air, on something with wings. */
 	bool IsAloft() const { return bAloft; }
 
@@ -63,6 +65,7 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UCameraComponent> Eyes;
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UPhysicsHandleComponent> Hands;
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UPointLightComponent> Lantern;
+	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UHorizonClimb> Climb;
 	int32 Facing = -1, Page = -1, Pet = -1;
 	/** The person last spoken to, and the one before, who can be spoken about. */
 	int32 Last = -1, Before = -1;

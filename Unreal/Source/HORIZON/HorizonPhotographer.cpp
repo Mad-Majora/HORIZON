@@ -17,6 +17,7 @@
 #include "HorizonTownSubsystem.h"
 #include "HorizonKept.h"
 #include "HorizonReactor.h"
+#include "HorizonSky.h"
 #include "HorizonHosts.h"
 #include "HorizonWork.h"
 #include "Misc/CommandLine.h"
@@ -55,6 +56,7 @@ const FView Views[] = {
 	{ TEXT("7-peoples"), 12.3f, FVector(330, 0, 165), -5.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Peoples },
 	{ TEXT("4-autumn-woods"), 9.f, FVector(0, 0, 230), 5.f, 0.f, Sky(0.3f, 0.3f), false, false, 60.f, EFind::Wood, 1.f },
 	{ TEXT("6-two-moons"), 20.6f, FVector(-210, -90, 700), 15.f, 0.f, Sky(0.2f, 0.2f), false, true, 25.f },
+	{ TEXT("t-no-moons"), 22.5f, FVector(-210, -90, 700), 6.f, 0.f, Sky(0.15f, 0.2f), false, true, 25.f },
 	{ TEXT("5-glowgrass"), 21.5f, FVector(0, 0, 190), 2.f, 0.f, Sky(0.15f, 0.2f), false, false, 20.f, EFind::Glow },
 	// Kind of place, and kind of hall.
 	{ TEXT("9-cave-pool"), 11.f, FVector(2, 26, 165), -9.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
@@ -127,6 +129,8 @@ bool AHorizonPhotographer::SetUpShot()
 	Sim->ForceWeather(View.Weather);
 	Sim->ForceAutumn(View.Autumn);
 	Sim->ForceMana(View.Mana);
+	// Full moons for every picture, except the one that is about having none.
+	for (TActorIterator<AHorizonSky> Above(GetWorld()); Above; ++Above) { Above->ForceStage(View.Name[0] == TEXT('t') ? 0.02f : 0.46f); }
 	FVector Subject = FVector::ZeroVector;
 	int32 Place = -1;  // where somebody is at work
 	if (Player->GetHUD()) { Player->GetHUD()->bShowHUD = false; }
