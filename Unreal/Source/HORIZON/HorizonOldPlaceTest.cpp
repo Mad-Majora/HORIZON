@@ -1,0 +1,157 @@
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Components/CapsuleComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "HorizonCountry.h"
+#include "HorizonOldPlace.h"
+#include "HorizonTownSubsystem.h"
+#include "HorizonWalker.h"
+
+// Goes into an old place by its own door, walks from hall to hall, climbs down and up, saves there, and comes out again.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHorizonOldPlaceTest, "Horizon.Player.Delves",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
+{
+	UGameInstance* Game = NewObject<UGameInstance>(GEngine);
+	Game->AddToRoot();
+	Game->InitializeStandalone();
+	UWorld* World = Game->GetWorld();
+	World->SetGameMode(FURL());
+	World->InitializeActorsForPlay(FURL());
+	World->BeginPlay();
+	auto Pass = [World](float Seconds, TFunctionRef<void()> Each) { for (float T = 0.f; T < Seconds; T += 1.f / 30.f) { Each(); ++GFrameCounter; World->Tick(LEVELTICK_All, 1.f / 30.f); } };
+	UHorizonTownSubsystem* Sim = World->GetSubsystem<UHorizonTownSubsystem>();
+	AHorizonOldPlace* Halls = World->SpawnActor<AHorizonOldPlace>();
+	FVector Feet;
+	FRotator Facing;
+	AHorizonWalker* Me = Sim->GetStart(Feet, Facing) ? World->SpawnActor<AHorizonWalker>(Feet + FVector(0, 0, 95), Facing) : nullptr;
+	if (TestNotNull(TEXT("The player appears"), Me) && TestNotNull(TEXT("There is somebody to build the halls"), Halls))
+	{
+		const FVector Up(0, 0, Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+		auto Stand = [&] { return Me->GetActorLocation() - Up; };
+		auto Brave = [&] { for (int32 K = 0; K < 12 && !Sim->GetThreat().IsEmpty(); ++K) { Sim->FaceThreat(K % 2 ? EHorizonStance::Hide : EHorizonStance::Run); } };
+		// Chooses whatever starts with these words, from any page.
+		auto Do = [&](const TCHAR* Words)
+		{
+			const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Stand());
+			for (int32 S = 0; S < Sheets.Num(); ++S)
+			{
+				const int32 Which = Sheets[S].Labels.IndexOfByPredicate([Words](const FString& Label) { return Label.StartsWith(Words); });
+				if (Which != INDEX_NONE) { AddInfo(Sheets[S].Labels[Which] + TEXT(": ") + Sim->DoThis(S, Which)); return true; }
+			}
+			return false;
+		};
+		FVector Doorstep = FVector::ZeroVector;
+		const size_t Marks = Sim->GetRegion()->history().marks.size();
+		for (size_t M = 0; M < Marks && !Sim->IsInside(); ++M)
+		{
+			if (Sim->GetRegion()->history().marks[M].kind != hz::MarkKind::Ruin) { continue; }
+			const hz::Country::Landmark& L = Sim->GetCountry()->landmarks[M];
+			Doorstep = FVector(L.x + L.flat * 0.5f, L.y, 0.f) * 100.0;
+			Doorstep.Z = Sim->GetLandHeight(Doorstep);
+			Me->SetActorLocation(Doorstep + Up);
+			Sim->PlacePlayer(Doorstep);
+			Brave();
+			TestTrue(TEXT("There is a way into the ruin"), Do(TEXT("Go inside")));
+		}
+		if (TestTrue(TEXT("The player is inside"), Sim->IsInside()))
+		{
+			Pass(1.f, [] {});
+			AddInfo(FString::Printf(TEXT("%s: %d triangles of walls, %d of things"), *Sim->GetWhereabouts(), Halls->GetWalls(), Halls->GetThings()));
+			TestTrue(TEXT("The halls are drawn"), Halls->GetWalls() > 5000 && Halls->GetThings() > 20);
+			FVector Middle;
+			FVector2D Size;
+			TestTrue(TEXT("The first hall is known"), Sim->GetHall(0, Middle, Size));
+			TestTrue(FString::Printf(TEXT("The player stands on its floor (%.1f cm from it)"), Stand().Z - Middle.Z), FMath::Abs(Stand().Z - Middle.Z) < 8.0 && FVector::Dist2D(Stand(), Middle) < Size.Size());
+
+			// To every hall that can be reached without clearing the way, on foot or by the steps.
+			const hz::Depths& Deep = Sim->GetRegion()->depths();
+			const hz::Delve& Delve = Deep.delves[static_cast<size_t>(Deep.inside)];
+			TSet<int32> Been = { 0 };
+			TMap<int32, int32> Times;
+			int32 Walked = 0, Climbed = 0, Tried = 0, Stuck = 0;
+			for (int32 Turn = 0; Turn < 14 && Sim->IsInside(); ++Turn)
+			{
+				Brave();
+				Pass(0.2f, [] {});
+				if (!Sim->IsInside()) { break; }
+				const int32 From = Deep.at;
+				const hz::Gap* Way = nullptr;
+				for (const hz::Gap& G : Delve.gaps) { if (!G.shut && (G.a == From || G.b == From) && (!Way || Times.FindRef(G.a == From ? G.b : G.a) < Times.FindRef(Way->a == From ? Way->b : Way->a))) { Way = &G; } }
+				if (!Way) { break; }
+				const int32 To = Way->a == From ? Way->b : Way->a;
+				++Times.FindOrAdd(To);
+				FVector Here, There;
+				Sim->GetHall(From, Here, Size);
+				Sim->GetHall(To, There, Size);
+				if (Way->kind == hz::GapKind::Stair)
+				{
+					FVector Landing;
+					++Tried;
+					// Find the steps by walking about the hall in thought.
+					for (int32 K = 0; K < 200; ++K)
+					{
+						const FVector Spot = Here + FRotator(0, K * 137.5, 0).Vector() * 30.0 * FMath::Sqrt(double(K));
+						if (!Sim->FindStairs(Spot, false, Landing)) { continue; }
+						Me->TeleportTo(Landing + Up + FVector(0, 0, 3), FRotator::ZeroRotator, false, true);
+						break;
+					}
+					Pass(0.5f, [] {});
+					Climbed += Deep.at == To || !Sim->GetThreat().IsEmpty();
+				}
+				else
+				{
+					// The passages are straight, and half way between the middles of the two halls.
+					const bool bEast = FMath::Abs(There.X - Here.X) > FMath::Abs(There.Y - Here.Y);
+					const FVector Mid = (Here + There) / 2.0, Turning = bEast ? FVector(Here.X, Mid.Y, 0) : FVector(Mid.X, Here.Y, 0), Goal = bEast ? FVector(There.X, Mid.Y, 0) : FVector(Mid.X, There.Y, 0);
+					auto Towards = [&](const FVector& Spot) { const FVector Left = FVector(Spot.X - Stand().X, Spot.Y - Stand().Y, 0); Me->AddMovementInput(Left.GetSafeNormal(), static_cast<float>(FMath::Min(1.0, Left.Size() / 30.0))); };
+					Pass(3.f, [&] { Towards(Turning); });
+					Pass(7.f, [&] { if (Sim->IsInside() && Deep.at == From) { Towards(Goal); } });
+					if (Sim->IsInside() && Deep.at == To) { ++Walked; }
+					else if (Sim->GetThreat().IsEmpty()) { ++Stuck; }
+				}
+				if (Sim->IsInside())
+				{
+					Been.Add(Deep.at);
+					Sim->GetHall(Deep.at, Here, Size);
+					if (FMath::Abs(Stand().Z - Here.Z) > 20.0) { AddError(FString::Printf(TEXT("Not on the floor of %s, but %.0f cm from it"), *Sim->GetWhereabouts(), Stand().Z - Here.Z)); }
+				}
+			}
+			AddInfo(FString::Printf(TEXT("Saw %d halls: walked into %d, climbed %d times of %d, turned back %d times"), Been.Num(), Walked, Climbed, Tried, Stuck));
+			TestTrue(TEXT("The steps lead somewhere"), Tried > 0 && Climbed == Tried);
+			TestTrue(TEXT("The player walks from hall to hall"), Walked >= 1 && Been.Num() >= 3);
+
+			if (Sim->IsInside())
+			{
+				Brave();
+				Pass(0.3f, [] {});
+				const FString Place = Sim->GetWhereabouts();
+				const FVector At = Me->GetActorLocation();
+				TestTrue(TEXT("The game saves in there"), Me->SaveGame());
+				TestTrue(TEXT("And loads"), Me->LoadGame());
+				Pass(0.5f, [] {});
+				TestEqual(TEXT("In the same hall"), Sim->GetWhereabouts(), Place);
+				TestTrue(TEXT("On the same spot"), FVector::Dist(At, Me->GetActorLocation()) < 60.0);
+			}
+			for (int32 K = 0; K < 20 && Sim->IsInside(); ++K) { Brave(); Do(TEXT("Go back out")); }
+			Pass(1.f, [] {});
+			TestFalse(TEXT("The player comes out"), Sim->IsInside());
+			TestTrue(FString::Printf(TEXT("Under the open sky again, %.1f m from where they went in"), FVector::Dist2D(Stand(), Doorstep) / 100.0), FVector::Dist2D(Stand(), Doorstep) < 6000.0 && Stand().Z > Sim->GetLandHeight(Stand()) - 120.0 && Stand().Z < Sim->GetLandHeight(Stand()) + 5000.0);
+			TestEqual(TEXT("The halls are taken down"), Halls->GetWalls(), 0);
+		}
+	}
+
+	World->EndPlay(EEndPlayReason::Quit);
+	Game->Shutdown();
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	Game->RemoveFromRoot();
+	return !HasAnyErrors();
+}
+
+#endif

@@ -67,13 +67,17 @@ void AHorizonHUD::DrawHUD()
 			Line(FString::Printf(TEXT("%d   %s"), I + 1, *Sheet.Labels[I]), Y, Sheet.Dark[I] ? FLinearColor(1.f, 0.55f, 0.42f) : FLinearColor::White, 1.35f * Unit, Left);
 			Y += 34.f * Unit;
 		}
-		Line(FString::Printf(TEXT("Page %d of %d   Tab for the next"), Walker->GetPage() + 1, Pages.Num()), Y + 12.f * Unit, Dim, 1.f * Unit, Left);
+		Line(FString::Printf(TEXT("Page %d of %d   Tab for the next, Q to go back"), Walker->GetPage() + 1, Pages.Num()), Y + 12.f * Unit, Dim, 1.f * Unit, Left);
 	}
+	if (!Walker->GetAtHand().IsEmpty() && Walker->GetPage() < 0) { Line(TEXT("E   ") + Walker->GetAtHand(), H * 0.6f, Pale, 1.4f * Unit); }
 	Tell(Walker->GetHeard(), H * 0.72f, FLinearColor::White);
 	if (!Walker->GetThreat().IsEmpty())
 	{
 		Tell(Walker->GetThreat(), H * 0.2f, FLinearColor(1.f, 0.75f, 0.5f));
-		Line(TEXT("1 fight   2 run   3 hide   4 throw it food"), H * 0.2f + 100.f * Unit, Pale, 1.2f * Unit);
+		FString Ways = TEXT("1 fight   2 run   3 hide   4 throw it food");
+		const TArray<FString> Names = Sim->GetNamesKnown();
+		for (int32 I = 0; I < Names.Num(); ++I) { Ways += FString::Printf(TEXT("   %d say \"%s\""), I + 5, *Names[I]); }
+		Tell(Ways, H * 0.2f + 100.f * Unit, Pale, 110, -1.f, 1.2f);
 	}
 
 	Line(TEXT("WASD walk   Shift run   Space jump   E use, lift or climb   Click throw   F lantern   Tab things to do   T hurry time   F5 save   F9 load"), H - 40.f * Unit, Dim, 1.f * Unit);

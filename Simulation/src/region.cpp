@@ -235,7 +235,7 @@ void Region::advance(int minutes) {
   while (now_ < end) {
     const Minute stop = std::min(end, (now_ / 60 + 1) * 60);
     for (auto& t : towns_) if (t->now() < stop) t->advance(static_cast<int>(stop - t->now()));
-    if (outside_) noticed(stop);
+    if (outside_ && depths_->inside < 0) noticed(stop);
     now_ = stop;
     if (now_ % 60 == 0) hourly();
   }
@@ -247,7 +247,7 @@ void Region::sync() {
   while (now_ < far) {
     const Minute stop = std::min(far, (now_ / 60 + 1) * 60);
     for (auto& t : towns_) if (t->now() < stop) t->advance(static_cast<int>(stop - t->now()));
-    if (outside_) noticed(stop);
+    if (outside_ && depths_->inside < 0) noticed(stop);
     now_ = stop;
     if (now_ % 60 == 0) hourly();
   }

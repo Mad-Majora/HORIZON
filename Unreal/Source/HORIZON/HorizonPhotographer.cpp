@@ -2,6 +2,7 @@
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "GameFramework/HUD.h"
@@ -26,7 +27,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -44,9 +45,15 @@ const FView Views[] = {
 	{ TEXT("1-town-from-the-hill"), 7.6f, FVector(-250, 150, 4200), -9.f, 0.f, Sky(0.25f, 0.2f), false, true, -28.f },
 	{ TEXT("2-street-at-dusk"), 19.2f, FVector(-600, 0, 190), 5.f, 0.f, Sky(0.2f, 0.3f) },
 	{ TEXT("3-the-other-way"), 10.f, FVector(-500, 0, 260), 9.f, 180.f, Sky(0.3f, 0.3f) },
+	{ TEXT("7-peoples"), 12.3f, FVector(330, 0, 165), -5.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Peoples },
 	{ TEXT("4-autumn-woods"), 9.f, FVector(-900, -1100, 400), 1.f, 0.f, Sky(0.3f, 0.3f), false, true, 60.f, EFind::Nothing, 1.f },
 	{ TEXT("6-two-moons"), 20.6f, FVector(-210, -90, 700), 15.f, 0.f, Sky(0.2f, 0.2f), false, true, 25.f },
 	{ TEXT("5-glowgrass"), 21.5f, FVector(0, 0, 190), 2.f, 0.f, Sky(0.15f, 0.2f), false, false, 20.f, EFind::Glow },
+	// Kind of place, and kind of hall.
+	{ TEXT("9-cave-pool"), 11.f, FVector(2, 26, 165), -9.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
+	{ TEXT("a-deep-tomb"), 11.f, FVector(1, 22, 165), -9.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
+	{ TEXT("b-old-street"), 15.5f, FVector(0, 1, 165), -3.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Hall },
+	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
 };
 }
 
@@ -56,6 +63,12 @@ bool AHorizonPhotographer::Wanted()
 {
 	FString Unused;
 	return FParse::Value(FCommandLine::Get(), TEXT("HorizonPhotos="), Unused);
+}
+
+int32 AHorizonPhotographer::Pick(int32 From) const
+{
+	for (int32 I = From; I < UE_ARRAY_COUNT(Views); ++I) { if (Only.IsEmpty() || Only.Contains(FString::Chr(Views[I].Name[0]))) { return I; } }
+	return -1;
 }
 
 bool AHorizonPhotographer::SetUpShot()
@@ -83,7 +96,7 @@ bool AHorizonPhotographer::SetUpShot()
 		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
 	}
 	FRotator Aim(View.Pitch, View.bCountry ? View.Yaw : Facing.Yaw + View.Turn, 0);
-	if (View.Find == EFind::Street || View.Find == EFind::Indoors)
+	if (View.Find == EFind::Street || View.Find == EFind::Indoors || View.Find == EFind::Peoples)
 	{
 		// Whoever has the most company, seen from wherever nothing is in the way.
 		TArray<int32> Ids;
@@ -95,7 +108,12 @@ bool AHorizonPhotographer::SetUpShot()
 			const bool bInside = At[I].Z > -5.0;
 			if (bInside != (View.Find == EFind::Indoors) || At[I].Z > 100.0 || At[I].Z < -50.0 || Sim->GetResident(Ids[I]).bAsleep) { continue; }
 			int32 Company = 0;
-			for (const FVector& Other : At) { Company += FVector::Dist(Other, At[I]) < 450.0 ? 1 : 0; }
+			for (int32 K = 0; K < At.Num(); ++K)
+			{
+				if (FVector::Dist(At[K], At[I]) > 450.0) { continue; }
+				// Humans are the most common, and the least of a surprise.
+				Company += View.Find == EFind::Peoples && Sim->GetTown()->people()[static_cast<size_t>(Ids[K])].folk != hz::Folk::Human ? 6 : 1;
+			}
 			if (Company <= Most) { continue; }
 			for (int32 Turn = 0; Turn < 360; Turn += 30)
 			{
@@ -107,6 +125,74 @@ bool AHorizonPhotographer::SetUpShot()
 				Aim.Yaw = Turn + 180.0;
 				break;
 			}
+		}
+	}
+	else if (View.Find == EFind::Hall)
+	{
+		// Go into the first old place of that kind, and look along the hall with a torch in hand.
+		if (Sim->IsInside())
+		{
+			const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Feet);
+			if (!Sheets.IsEmpty()) { Sim->DoThis(0, Sheets[0].Labels.Num() - 1); }
+		}
+		const hz::Region* Region = Sim->GetRegion();
+		for (size_t M = 0; M < Region->history().marks.size() && !Sim->IsInside(); ++M)
+		{
+			if (static_cast<int32>(Region->history().marks[M].kind) != FMath::RoundToInt32(View.Offset.X)) { continue; }
+			const hz::Country::Landmark& L = Sim->GetCountry()->landmarks[M];
+			const FVector Spot = FVector(L.x + L.flat * 0.5f, L.y, L.z) * 100.0;
+			Sim->PlacePlayer(Spot);
+			for (int32 K = 0; K < 6 && !Sim->GetThreat().IsEmpty(); ++K) { Sim->FaceThreat(EHorizonStance::Run); }
+			const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Spot);
+			for (int32 S = 0; S < Sheets.Num() && !Sim->IsInside(); ++S)
+			{
+				const int32 In = Sheets[S].Labels.IndexOfByPredicate([](const FString& Label) { return Label.StartsWith(TEXT("Go inside")); });
+				if (In != INDEX_NONE) { Sim->DoThis(S, In); break; }
+			}
+		}
+		if (Sim->IsInside())
+		{
+			const std::vector<hz::Hall>& Halls = Region->depths().delves[static_cast<size_t>(Region->depths().inside)].halls;
+			for (size_t H = 0; H < Halls.size(); ++H)
+			{
+				FVector Middle;
+				FVector2D Size;
+				if (static_cast<int32>(Halls[H].kind) != FMath::RoundToInt32(View.Offset.Y) || !Sim->GetHall(static_cast<int32>(H), Middle, Size)) { continue; }
+				const bool bLong = Size.X >= Size.Y;
+				Where = Middle + FVector(bLong ? Size.X * -0.42 : Size.X * 0.12, bLong ? Size.Y * 0.12 : Size.Y * -0.42, View.Offset.Z);
+				Aim.Yaw = bLong ? -6.0 : 84.0;
+				break;
+			}
+		}
+	}
+	else if (View.Find == EFind::Camp)
+	{
+		// Start a settlement at the first spot that will do, and come back when a few people have followed.
+		const int32 New = Sim->GetTownCount();
+		for (int32 I = 0; I < 400 && Sim->GetTownCount() == New; ++I)
+		{
+			const FVector Spot = Sim->KeepInside(FRotator(0, I * 137.5, 0).Vector() * (60000.0 + I * 500.0));
+			if (Sim->GetDistanceToTown(Spot) < 2000.f) { continue; }
+			Sim->PlacePlayer(Spot);
+			const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Spot);
+			const int32 Start = Sheets.IndexOfByPredicate([](const FHorizonSheet& S) { return S.Title.StartsWith(TEXT("Start a settlement")); });
+			if (Start != INDEX_NONE) { Sim->DoThis(Start, 0); }
+		}
+		if (Sim->GetTownCount() > New)
+		{
+			Sim->SkipDays(11);
+			Sim->SkipToHour(View.Hour);
+			Sim->ForceWeather(View.Weather);
+			for (const hz::Place& Pl : Sim->GetTown(New)->places())
+			{
+				if (Pl.kind != hz::PlaceKind::Square) { continue; }
+				const FVector Fire = Sim->GetTownOrigin(New) + FVector((Pl.tx + Pl.tw / 2.0) * hz::kTile, (Pl.ty + Pl.th / 2.0) * hz::kTile, 0) * 100.0;
+				Sim->PlacePlayer(Fire);  // so that the people there are drawn
+				Aim.Yaw = 215.0;
+				Where = Fire - FRotator(0, Aim.Yaw, 0).Vector() * View.Offset.X + FVector(0, 0, View.Offset.Z);
+				break;
+			}
+			for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
 		}
 	}
 	else if (View.Find == EFind::Glow)
@@ -170,6 +256,16 @@ bool AHorizonPhotographer::SetUpShot()
 	FPostProcessSettings& Eye = Camera->GetCameraComponent()->PostProcessSettings;
 	Eye.bOverride_AutoExposureSpeedUp = Eye.bOverride_AutoExposureSpeedDown = true;
 	Eye.AutoExposureSpeedUp = Eye.AutoExposureSpeedDown = 20.f;
+	if (View.Find == EFind::Hall)
+	{
+		UPointLightComponent* Torch = NewObject<UPointLightComponent>(Camera);
+		Torch->SetupAttachment(Camera->GetCameraComponent());
+		Torch->SetRelativeLocation(FVector(35.f, 30.f, -35.f));
+		Torch->SetIntensityUnits(ELightUnits::Lumens);
+		Torch->SetIntensity(1100.f);
+		Torch->SetLightColor(FLinearColor(1.f, 0.6f, 0.3f));
+		Torch->RegisterComponent();
+	}
 	Player->SetViewTarget(Camera);
 	return true;
 }
@@ -180,8 +276,9 @@ void AHorizonPhotographer::Tick(float DeltaTime)
 	if (Shot < 0)
 	{
 		FParse::Value(FCommandLine::Get(), TEXT("HorizonPhotos="), Folder);
-		Shot = 0;
-		if (!SetUpShot()) { FPlatformMisc::RequestExit(false); }
+		FParse::Value(FCommandLine::Get(), TEXT("HorizonShots="), Only);
+		Shot = Pick(0);
+		if (Shot < 0 || !SetUpShot()) { FPlatformMisc::RequestExit(false); }
 		return;
 	}
 	++Frames;
@@ -200,5 +297,6 @@ void AHorizonPhotographer::Tick(float DeltaTime)
 	if (Frames == SettleFrames) { FScreenshotRequest::RequestScreenshot(FPaths::Combine(Folder, FString(Views[Shot].Name) + TEXT(".png")), false, false); }
 	if (Frames < SettleFrames + SaveFrames) { return; }
 	Frames = 0;
-	if (++Shot >= UE_ARRAY_COUNT(Views) || !SetUpShot()) { FPlatformMisc::RequestExit(false); Shot = 0; SetActorTickEnabled(false); }
+	Shot = Pick(Shot + 1);
+	if (Shot < 0 || !SetUpShot()) { FPlatformMisc::RequestExit(false); Shot = 0; SetActorTickEnabled(false); }
 }

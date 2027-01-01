@@ -28,6 +28,7 @@ public:
 	void Choose(int32 Number);
 	/** Opens the list of things to do, turns its page, and closes it after the last. */
 	void TurnPage();
+	void TurnBack();
 	bool SaveGame();
 	bool LoadGame();
 	bool IsHolding() const;
@@ -37,6 +38,8 @@ public:
 	int32 GetFacing() const { return Facing; }
 	const FString& GetHeard() const { return Heard; }
 	const FString& GetThreat() const { return Threat; }
+	/** What E would do here, inside an old place. */
+	const FString& GetAtHand() const { return AtHand; }
 	/** The open page, or -1. */
 	int32 GetPage() const { return Page; }
 	const TArray<FHorizonSheet>& GetPages() const { return Pages; }
@@ -51,10 +54,10 @@ private:
 	TArray<FHorizonSheet> Pages;
 	float PagesOld = 0.f;
 	FVector Placed = FVector(UE_BIG_NUMBER);
-	FString Heard, Threat;
+	FString Heard, Threat, AtHand;
 	float HeardFor = 0.f;
 	float NormalClock = 0.2f;
-	bool bWelcomed = false;
+	bool bWelcomed = false, bDelving = false;
 
 	UHorizonTownSubsystem* Sim() const;
 	void Forward(float Value);
@@ -74,4 +77,6 @@ private:
 	void NormalTime();
 	/** Swims in deep water, and stays within the country and above its ground. */
 	void Wade();
+	/** Goes in or out of an old place, and back from whatever drove the player off. */
+	void Follow();
 };

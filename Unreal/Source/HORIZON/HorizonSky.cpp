@@ -19,6 +19,7 @@
 
 namespace
 {
+constexpr float SkyGlow = 1.7f;
 constexpr double MoonAway = 2.0e7;  // beyond the clouds
 }
 
@@ -84,7 +85,8 @@ void AHorizonSky::BeginPlay()
 	ASkyLight* Ambient = World->SpawnActor<ASkyLight>();
 	Ambient->GetLightComponent()->SetMobility(EComponentMobility::Movable);
 	Ambient->GetLightComponent()->SetRealTimeCaptureEnabled(true);
-	Ambient->GetLightComponent()->SetIntensity(1.7f);  // soft shadows full of sky
+	Ambient->GetLightComponent()->SetIntensity(SkyGlow);  // soft shadows full of sky
+	SkyFill = Ambient;
 	Haze = World->SpawnActor<AExponentialHeightFog>();
 	Haze->GetComponent()->SetVolumetricFog(true);  // shafts of light through windows and between trees
 
@@ -119,6 +121,14 @@ void AHorizonSky::Tick(float DeltaTime)
 	const bool bSteady = DeltaTime > 0.f && FMath::Abs(Hour - LastHour) < 0.5f;
 	LastHour = Hour;
 	Overcast = bSteady ? FMath::FInterpTo(Overcast, Target, DeltaTime, 0.2f) : Target;
+
+	// The light of the sky finds its way through walls. Deep inside an old place there must be none.
+	FVector Viewer = FVector::ZeroVector;
+	FRotator Looking;
+	if (const APlayerController* Who = GetWorld()->GetFirstPlayerController()) { Who->GetPlayerViewPoint(Viewer, Looking); }
+	const float Deep = Sim->GetShelter(Viewer);
+	Shelter = bSteady ? FMath::FInterpTo(Shelter, Deep, DeltaTime, 2.5f) : Deep;
+	if (SkyFill) { SkyFill->GetLightComponent()->SetIntensity(SkyGlow * FMath::Lerp(1.f, 0.015f, Shelter)); }
 
 	const FVector ToSun = SunDirection(Hour);
 	constexpr float Noon = 120.f;  // far dimmer than the real sun, but far brighter than any fire

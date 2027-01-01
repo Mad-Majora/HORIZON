@@ -6,6 +6,7 @@
 #include "HorizonFire.h"
 #include "HorizonFolk.h"
 #include "HorizonHUD.h"
+#include "HorizonOldPlace.h"
 #include "HorizonPhotographer.h"
 #include "HorizonRainfall.h"
 #include "HorizonSky.h"
@@ -28,6 +29,7 @@ void AHorizonGameMode::StartPlay()
 	if (!TActorIterator<AHorizonSky>(World)) { World->SpawnActor<AHorizonSky>(); }
 	if (!TActorIterator<AHorizonRainfall>(World)) { World->SpawnActor<AHorizonRainfall>(); }
 	if (!TActorIterator<AHorizonFire>(World)) { World->SpawnActor<AHorizonFire>(); }
+	if (!TActorIterator<AHorizonOldPlace>(World)) { World->SpawnActor<AHorizonOldPlace>(); }
 	if (AHorizonPhotographer::Wanted()) { World->SpawnActor<AHorizonPhotographer>(); }
 	Super::StartPlay();
 }

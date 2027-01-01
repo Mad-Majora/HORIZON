@@ -261,13 +261,16 @@ struct Delving {
   std::string home() {
     if (w.inside < 0) return "";
     const int t = r.player_, delve = w.inside; Town& c = r.at(t); Person& p = me(); const Id gate = c.findPlace(PlaceKind::Gate, None); std::string text; int got = 0;
-    p.inTown = true; p.away = false; p.act = {}; p.act.place = gate; c.L(gate).occupants.push_back(p.id); p.from = None; p.departT = p.arriveT = c.now_; p.endT = INT64_MAX; for (Id i : w.party) r.homecome(t, i);
+    const bool wild = r.outside_;  // they walked here themselves, and come out where they went in
+    if (!wild) { p.inTown = true; p.away = false; p.act = {}; p.act.place = gate; c.L(gate).occupants.push_back(p.id); p.from = None; p.departT = p.arriveT = c.now_; p.endT = INT64_MAX; } for (Id i : w.party) r.homecome(t, i);
     for (const Relic& q : here().relics) got += q.held == Held::Carried && q.worth >= 20;
-    const int result = w.rested ? 2 : got > 0 ? 1 : p.injury > 0.3f ? 3 : 0; const int32_t e = event(t, Ev::Delved, c.player_, None, delve * 8 + result, result == 1 || result == 2 ? 2 : 1); const std::vector<Id> party = w.party; for (Id i : party) c.learn(c.P(i), e, c.player_, None, 0, 1);
+    const int result = w.rested ? 2 : got > 0 ? 1 : p.injury > 0.3f ? 3 : 0; const int weight = result == 1 || result == 2 ? 2 : 1;
+    const int32_t e = wild ? c.happen(Ev::Delved, c.player_, None, gate, static_cast<float>(delve * 8 + result), weight) : event(t, Ev::Delved, c.player_, None, delve * 8 + result, weight); const std::vector<Id> party = w.party; for (Id i : party) c.learn(c.P(i), e, c.player_, None, 0, 1);
     here().lastDay = today(); w.inside = -1; w.at = w.was = 0; w.haunt = w.band = -1; w.party.clear(); w.light = 0; w.rested = false; const std::vector<int32_t> kills = w.slain; w.slain.clear();
-    for (int32_t k : kills) { const float coin = r.celebrate(k, party); if (coin >= 1) text += " There was a price on it, and " + coinText(coin) + " are yours."; }
+    if (wild) { for (int32_t k : kills) if (r.trophies_.size() < 50) r.trophies_.push_back(k); }  // paid for at the next gate
+    else for (int32_t k : kills) { const float coin = r.celebrate(k, party); if (coin >= 1) text += " There was a price on it, and " + coinText(coin) + " are yours."; }
     for (size_t i = 0; i < w.missing.size(); ++i) if (w.missing[i].until == 0) { bury(i); --i; }  // you bring the news yourself
-    for (size_t i = 0; i < w.missing.size(); ++i) if (w.missing[i].until == -1) { const Missing q = w.missing[i]; if (q.town == t) { saved(i, c.player_); --i; } else { const Id as = r.meetPlayer(q.town); saved(i, as); --i; } text += " " + r.at(q.town).P(q.who).given + " is home, and everyone knows who brought them."; }
+    for (size_t i = 0; i < w.missing.size(); ++i) if (w.missing[i].until == -1) { const Missing q = w.missing[i]; if (q.town == t) { saved(i, c.player_); --i; } else { const Id as = r.meetPlayer(q.town); saved(i, as); --i; } text += " " + r.at(q.town).P(q.who).given + (wild ? " sets off for home, and will tell everyone who came for them." : " is home, and everyone knows who brought them."); }
     return text;
   }
   // Too hurt to go on: what you carried from here stays here.
@@ -291,17 +294,18 @@ DeedResult Region::enter(int mark, int helpers, int torches) {
   sync(); if (player_ < 0 || mark < 0 || mark >= static_cast<int>(depths_->delves.size())) return {false, "There is nothing there."};
   Depths& w = *depths_; if (w.inside >= 0) return {false, "You are already inside " + history_->marks[ix(w.inside)].name + "."};
   if (wilds_->facing >= 0) return {false, "Something is standing in your way."};
-  if (outside_) return {false, "Set out from a town."};
+  const Mark& there = history_->marks[ix(mark)]; const bool near = outside_ && std::fabs(static_cast<float>(there.x) + 0.5f - cell_.x) < 1.5f && std::fabs(static_cast<float>(there.y) + 0.5f - cell_.y) < 1.5f;
+  if (outside_ && (!near || helpers > 0)) return {false, near ? "There is nobody here to go with you." : "Set out from a town."};
   Town& c = at(player_); const Id self = c.player_; helpers = clampi(helpers, 0, 4); torches = clampi(torches, 0, 12); if (c.P(self).injury > 0.6f) return {false, "You are too badly hurt to go anywhere."};
-  const int mins = delveMinutes(mark); if (mins > 720) return {false, "That is more than a day's walk. Get closer first."};
+  const int mins = outside_ ? 0 : delveMinutes(mark); if (mins > 720) return {false, "That is more than a day's walk. Get closer first."};
   const float fee = 25.0f * static_cast<float>(helpers), wax = 2.0f * static_cast<float>(torches); if (c.houseOf(c.P(self)).coin < fee + wax) return {false, "That would cost " + coinText(fee + wax) + ", and you don't have it."};
   std::vector<Id> party; if (helpers > 0) { party = companions(player_, helpers, true); if (static_cast<int>(party.size()) < helpers) return {false, party.empty() ? "Nobody here will go with you at this hour." : "Only " + std::to_string(party.size()) + " would come with you."}; }
   Household& mine = c.houseOf(c.P(self)); mine.coin -= fee + wax; for (Id i : party) c.houseOf(c.P(i)).coin += 25; bool paid = false; for (Business& b : c.businesses_) if (!paid && b.kind == BizKind::Store) { b.coin += wax; paid = true; }
-  { Person& p = c.P(self); std::vector<Id>& o = c.L(p.act.place).occupants; o.erase(std::remove(o.begin(), o.end(), self), o.end()); p.inTown = false; p.away = true; p.act.place = c.findPlace(PlaceKind::Gate, None); }
+  if (!outside_) { Person& p = c.P(self); std::vector<Id>& o = c.L(p.act.place).occupants; o.erase(std::remove(o.begin(), o.end(), self), o.end()); p.inTown = false; p.away = true; p.act.place = c.findPlace(PlaceKind::Gate, None); }
   for (Id i : party) depart(player_, i, Why::Delve);
   sights_->list[ix(mark)].seen = 1;
   w.party = party; w.inside = static_cast<int16_t>(mark); w.at = w.was = 0; w.light = torches * 60 + static_cast<int>(120 * charmed(School::Fire)); w.haunt = w.band = -1; w.since = now_ + mins; w.rested = false; w.slain.clear();
-  advance(mins); Delving g(*this); g.see(0); ++g.here().visits; return {true, "You walk " + std::to_string(std::max(1, static_cast<int>(static_cast<float>(mins) / 19 + 0.5f))) + " km, and there it is."};
+  advance(mins); Delving g(*this); g.see(0); ++g.here().visits; if (outside_) return {true, "You go in."}; return {true, "You walk " + std::to_string(std::max(1, static_cast<int>(static_cast<float>(mins) / 19 + 0.5f))) + " km, and there it is."};
 }
 
 float Region::deepOdds(Stance s) const {
@@ -424,13 +428,13 @@ DeedResult Region::freeTrapped() {
   return {false, "There is nobody here to help."};
 }
 
-std::string Region::goHome() { const int mins = delveMinutes(depths_->inside); advance(mins); std::string s; { Delving g(*this); s = g.home(); } watchPlayer(); return s; }
+std::string Region::goHome() { const int mins = outside_ ? 0 : delveMinutes(depths_->inside); advance(mins); std::string s; { Delving g(*this); s = g.home(); } watchPlayer(); return s; }
 DeedResult Region::leaveDeep() {
   sync(); Depths& w = *depths_; if (w.inside < 0) return {false, "You are not inside anything."};
   if (w.haunt >= 0 || w.band >= 0) return {false, "Not with that in front of you."};
   std::vector<int> d(w.delves[ix(w.inside)].halls.size(), -1); std::vector<int> q{w.at}; d[ix(w.at)] = 0; for (size_t k = 0; k < q.size(); ++k) for (const Gap& g : w.delves[ix(w.inside)].gaps) if (!g.shut && (g.a == q[k] || g.b == q[k])) { const int o = g.a == q[k] ? g.b : g.a; if (d[ix(o)] < 0) { d[ix(o)] = d[ix(q[k])] + 1; q.push_back(o); } }
-  const std::string town = sites_[ix(player_)].name; advance(std::max(0, d[0]) * 3); if (w.inside < 0) return {true, "You are back in " + town + "."};
-  const std::string s = goHome(); return {true, "You walk back to " + town + "." + s};
+  const std::string town = sites_[ix(player_)].name; advance(std::max(0, d[0]) * 3); if (w.inside < 0) return {true, outside_ ? "You are out again." : "You are back in " + town + "."};
+  const std::string s = goHome(); return {true, (outside_ ? "You come out under the open sky." : "You walk back to " + town + ".") + s};
 }
 
 // ---------------------------------------------------------------- what came home with you
