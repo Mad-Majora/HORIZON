@@ -323,6 +323,11 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::HomeFromWar: t = A + " came home from soldiering"; break;
     case Ev::WarBegan: t = "War has come to " + std::string(lore::kLand); break;
     case Ev::Crowned: t = std::string("House ") + lore::kNoble[clampi(static_cast<int>(e.amount), 0, 1)] + " has the crown"; break;
+    case Ev::Tried: { static const char* const how[] = {"", "fined", "made to pay for the damage", "put in the stocks", "set to work it off", "sent to prison", "made to pay a blood-price", "", ""}; t = A + was(blamed) + "found guilty and " + how[clampi(static_cast<int>(e.amount), 1, 6)]; break; }
+    case Ev::Acquitted: t = B1 + was(e.b) + "tried, and walked free"; break;
+    case Ev::Hanged: t = B1 + was(e.b) + "hanged for murder"; break;
+    case Ev::Outlawed: t = B1 + was(e.b) + "sent into exile by the court"; break;
+    case Ev::Righted: t = B1 + was(e.b) + "cleared, after being punished for something somebody else did"; break;
     case Ev::LampCarried: t = A + " carried a lamp to the temple, for " + lore::godFull(static_cast<int>(e.amount)); break;
     case Ev::PassedOn: t = A + (e.b >= 0 ? " handed everything over to " + B1 : std::string(" laid down their work")); break;
     default: t = "Something happened"; break;
@@ -357,6 +362,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     case Topic::Tastes: return tasteTalk(p);
     case Topic::Crown: return strifeTalk(p);
     case Topic::Peoples: return folkTalk(p);
+    case Topic::Law: return lawTalk(p);
     case Topic::Faith: return faithTalk(p, r.trust > 55);
     case Topic::Power: return powerTalk(p, r.trust > 32 || (powers_ && p.faction >= 0 && powers_->mine == p.faction));
     case Topic::Greeting: {

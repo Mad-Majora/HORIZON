@@ -73,7 +73,8 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 			const hz::Depths& Deep = Sim->GetRegion()->depths();
 			const hz::Delve& Delve = Deep.delves[static_cast<size_t>(Deep.inside)];
 			TSet<int32> Been = { 0 };
-			int32 Walked = 0, Climbed = 0, Stuck = 0;
+			TMap<int32, int32> Times;
+			int32 Walked = 0, Climbed = 0, Tried = 0, Stuck = 0;
 			for (int32 Turn = 0; Turn < 14 && Sim->IsInside(); ++Turn)
 			{
 				Brave();
@@ -81,15 +82,17 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 				if (!Sim->IsInside()) { break; }
 				const int32 From = Deep.at;
 				const hz::Gap* Way = nullptr;
-				for (const hz::Gap& G : Delve.gaps) { if (!G.shut && (G.a == From || G.b == From) && (!Way || !Been.Contains(G.a == From ? G.b : G.a))) { Way = &G; } }
+				for (const hz::Gap& G : Delve.gaps) { if (!G.shut && (G.a == From || G.b == From) && (!Way || Times.FindRef(G.a == From ? G.b : G.a) < Times.FindRef(Way->a == From ? Way->b : Way->a))) { Way = &G; } }
 				if (!Way) { break; }
 				const int32 To = Way->a == From ? Way->b : Way->a;
+				++Times.FindOrAdd(To);
 				FVector Here, There;
 				Sim->GetHall(From, Here, Size);
 				Sim->GetHall(To, There, Size);
 				if (Way->kind == hz::GapKind::Stair)
 				{
 					FVector Landing;
+					++Tried;
 					// Find the steps by walking about the hall in thought.
 					for (int32 K = 0; K < 200; ++K)
 					{
@@ -119,7 +122,8 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 					if (FMath::Abs(Stand().Z - Here.Z) > 20.0) { AddError(FString::Printf(TEXT("Not on the floor of %s, but %.0f cm from it"), *Sim->GetWhereabouts(), Stand().Z - Here.Z)); }
 				}
 			}
-			AddInfo(FString::Printf(TEXT("Saw %d halls: walked into %d, climbed %d times, turned back %d times"), Been.Num(), Walked, Climbed, Stuck));
+			AddInfo(FString::Printf(TEXT("Saw %d halls: walked into %d, climbed %d times of %d, turned back %d times"), Been.Num(), Walked, Climbed, Tried, Stuck));
+			TestTrue(TEXT("The steps lead somewhere"), Tried > 0 && Climbed == Tried);
 			TestTrue(TEXT("The player walks from hall to hall"), Walked >= 1 && Been.Num() >= 3);
 
 			if (Sim->IsInside())

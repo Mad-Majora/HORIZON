@@ -505,6 +505,21 @@ void UHorizonTownSubsystem::Attend(bool bMove)
 	if (bMove && Halls) { Move = Stand(Halls->halls[static_cast<size_t>(Hall)].middle()); }
 }
 
+TOptional<FVector> UHorizonTownSubsystem::GetFoothold(int32 Place) const
+{
+	const hz::Town* Town = GetTown();
+	if (!Town || Place < 0 || Place >= static_cast<int32>(Town->places().size())) { return {}; }
+	const hz::Place& Pl = Town->places()[static_cast<size_t>(Place)];
+	const FVector Corner = GetTownOrigin(Here);
+	if (!Pl.outdoor && Pl.built)
+	{
+		const FVector Inward = Pl.facing == 0 ? FVector(0, -1, 0) : Pl.facing == 1 ? FVector(1, 0, 0) : Pl.facing == 2 ? FVector(0, 1, 0) : FVector(-1, 0, 0);
+		for (const hz::Door& D : Pl.doors) { if (D.b == -1) { return Corner + FVector(D.x * 100.0, D.y * 100.0, 0) + Inward * 110.0; } }
+	}
+	if (!Pl.outdoor) { return {}; }  // a plot with nothing on it yet, where they are standing already
+	return Corner + FVector((Pl.tx + Pl.tw / 2.0) * hz::kTile * 100.0, (Pl.ty + Pl.th / 2.0) * hz::kTile * 100.0, -StreetDrop);
+}
+
 bool UHorizonTownSubsystem::TakeMove(FVector& OutFeet)
 {
 	if (!Move) { return false; }
@@ -519,12 +534,16 @@ FVector UHorizonTownSubsystem::KeepInHall(const FVector& Feet) const
 	const hz::Depths& W = Region->depths();
 	const hz::depths::Chamber& C = Halls->halls[static_cast<size_t>(W.at)];
 	const FVector Origin = GetHallOrigin(), Spot = (Feet - Origin) / 100.0;
+	const bool bFacing = W.haunt >= 0 || W.band >= 0;
+	// On the steps to another level, and not fallen through the floor.
+	const int32 In = Halls->hallAt({ static_cast<float>(Spot.X), static_cast<float>(Spot.Y), static_cast<float>(Spot.Z) });
+	if (!bFacing && In >= 0 && Spot.Z > Halls->halls[static_cast<size_t>(In)].floor - 0.3) { return Feet; }
 	if (Spot.Z < C.floor - 0.8)
 	{
 		const hz::figure::V3 M = C.middle();
 		return Origin + FVector(M.x, M.y, M.z) * 100.0;
 	}
-	if (W.haunt < 0 && W.band < 0) { return Feet; }
+	if (!bFacing) { return Feet; }
 	return Origin + FVector(FMath::Clamp(Spot.X, C.x + 0.35, C.x + C.w - 0.35), FMath::Clamp(Spot.Y, C.y + 0.35, C.y + C.h - 0.35), Spot.Z) * 100.0;
 }
 
@@ -672,10 +691,14 @@ FString UHorizonTownSubsystem::DoThis(int32 Sheet, int32 Which)
 	const std::function<hz::DeedResult()> Act = List[static_cast<size_t>(Which)].act;
 	Offered->Sheets.clear();  // what is possible may be different afterwards
 	++Changes;
+	auto Whereabouts = [this] { const hz::Town& T = Region->town(Region->playerTown()); return Region->playerOutside() || IsInside() ? -1 : T.people()[static_cast<size_t>(T.player())].act.place; };
+	const int32 Town = Region->playerTown(), Place = Whereabouts();
 	const FString Told = ToF(Act().text);
 	Region->sync();
 	Survey();
 	Attend();
+	// A deed can take the player somewhere else: to the watch house, a cell, or home to bed.
+	if (const int32 Now = Whereabouts(); !Move && Now >= 0 && (Now != Place || Region->playerTown() != Town)) { Here = Region->playerTown(); Move = GetFoothold(Now); }
 	PlayerPlace = -1;
 	return Told;
 }

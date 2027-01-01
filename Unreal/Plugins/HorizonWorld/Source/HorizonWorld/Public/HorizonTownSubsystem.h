@@ -230,6 +230,8 @@ private:
 
 	/** Notices that the player has gone in or out, or is in another hall. */
 	void Attend(bool bMove = true);
+	/** Just inside the front door of a building of this town, or the middle of an open place. */
+	TOptional<FVector> GetFoothold(int32 Place) const;
 	FString Reach(const FVector& Eye, const FVector& Direction, TFunction<hz::DeedResult()>* Act) const;
 	void SettleGround();
 	void LayOut();
