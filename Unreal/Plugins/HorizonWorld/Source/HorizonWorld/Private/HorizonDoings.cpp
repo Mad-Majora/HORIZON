@@ -624,6 +624,26 @@ void crownSheet(Region& region, std::vector<Sheet>& all)
 }
 
 /** Who they were before this, for somebody who has done nothing yet. */
+// What the player has been asked to, and what they have said they will do.
+void promiseSheet(Region& region, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	Sheet sheet{"People and promises", "", {}};
+	for (int32_t id : region.outingsOpen())
+	{
+		const Outing& o = *region.nearness().find(id);
+		const std::string name = person(region.at(o.town), o.who).given;
+		if (sheet.list.size() > 6) { break; }
+		sheet.note += (sheet.note.empty() ? "" : " ") + region.outingText(id);
+		if (region.outingRefusal(id).empty()) { sheet.list.push_back({"Go and meet " + name, [r, id] { return r->keepOuting(id); }}); }
+		if (o.state == OutingState::Asked) { sheet.list.push_back({"Tell " + name + " you will", [r, id] { return r->answerOuting(id, true); }}); }
+		sheet.list.push_back({"Tell " + name + " you can't", [r, id] { return r->answerOuting(id, false); }});
+	}
+	const std::vector<NearNote>& notes = region.nearness().notes;
+	if (!notes.empty() && !sheet.list.empty() && region.now() / kDay - notes.back().day < 4) { sheet.note += " " + notes.back().text; }
+	keep(all, std::move(sheet));
+}
+
 void startSheet(Region& region, std::vector<Sheet>& all)
 {
 	Region* r = &region;
@@ -686,6 +706,43 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 	keep(all, {"Ask about the world", "", {{"This town", ask(Topic::Town, None)}, {"Who runs things here?", ask(Topic::Power, None)}, {"Anything dangerous out there?", ask(Topic::Wilds, None)}, {"Any old places near here?", ask(Topic::Depths, None)},
 		{"Do you believe in magic?", ask(Topic::Magic, None)}, {"What should I go and see?", ask(Topic::Sights, None)}, {"Tell me an old story", ask(Topic::Past, 0)}, {"Tell me another old story", ask(Topic::Past, 1)}}});
 	keep(all, {"Ask what they think", "", {{"Will there be a war?", ask(Topic::Crown, None)}, {"Who do you pray to?", ask(Topic::Faith, None)}, {"Tell me about your people", ask(Topic::Peoples, None)}, {"Is there much crime here?", ask(Topic::Law, None)}, {"How do you do things here?", ask(Topic::Customs, None)}, {"What do you like?", ask(Topic::Tastes, None)}, {"What of the Five Hands?", ask(Topic::Hands, None)}, {"Do you keep any animals?", ask(Topic::Pets, None)}}});
+
+	// What a friend asks of the player, what they want from life, and what they only say once.
+	Sheet near{"Closer to " + name, town.quirk(p, 0) + ".", {}};
+	if (const std::string want = region.hopeText(who); !want.empty() && town.findRel(who, town.player())) { near.note += " " + want; }
+	if (age >= 16)
+	{
+		for (int32_t id : region.outingsOpen())
+		{
+			const Outing& o = *region.nearness().find(id);
+			if (o.who != who || o.town != here) { continue; }
+			near.note = region.outingText(id) + " " + near.note;
+			if (region.outingRefusal(id).empty()) { near.list.push_back({"Go with them now", [r, id] { return r->keepOuting(id); }}); }
+			if (o.state == OutingState::Asked) { near.list.push_back({"Say you will", [r, id] { return r->answerOuting(id, true); }}); }
+			near.list.push_back({o.state == OutingState::Asked ? "Not this time" : "Say you can't after all", [r, id] { return r->answerOuting(id, false); }});
+		}
+		near.list.push_back({"Ask what is on their mind", [r, who] { return r->confide(who); }});
+		for (const HopeWay& h : region.hopeWays(who))
+		{
+			if (near.list.size() < 7) { near.list.push_back({h.label, [r, who, h] { return r->helpHope(who, h.way, h.other); }}); }
+		}
+		for (const auto& [kindOf, label] : {std::pair<OutingKind, const char*>{OutingKind::Supper, "Ask them to supper"}, {OutingKind::Drink, "Ask them for a drink"}, {OutingKind::Walk, "Ask them for a walk"}})
+		{
+			const OutingKind k = kindOf;
+			if (near.list.size() < 9 && region.alongRefusal(who, k).empty()) { near.list.push_back({label, [r, who, k] { return r->askAlong(who, k); }}); }
+		}
+	}
+	keep(all, std::move(near));
+	Sheet trust{"What " + name + " told you", "You have told nobody.", {}};
+	for (size_t i = 0; speakable && i < region.nearness().told.size(); ++i)
+	{
+		const Confidence& q = region.nearness().told[i];
+		const int which = static_cast<int>(i);
+		if (q.soul != p.soul || trust.list.size() >= 4 || !region.betrayRefusal(which, other).empty()) { continue; }
+		if (trust.list.empty()) { trust.note = q.text; } else { trust.note += " " + q.text; }
+		trust.list.push_back({std::string(trust.list.empty() ? "Repeat the first thing to " : "Repeat the next thing to ") + person(town, other).given, [r, which, other] { return r->betray(which, other); }, true});
+	}
+	keep(all, std::move(trust));
 
 	Sheet kind{"Be kind", "", {}};
 	kind.list = {{"Pay a compliment", deed(Deed::Compliment)}, {"Tell a joke", deed(Deed::Joke)}, {"Give 10 coins", deed(Deed::Gift, None, 10)}, {"Give 50 coins", deed(Deed::Gift, None, 50)}, {"Help with their work", deed(Deed::HelpWork)}, {"Ask for a job", deed(Deed::AskWork)}};
@@ -896,7 +953,7 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 	keep(all, std::move(self));
 	spoilSheet(region, all);
 	powerSheets(region, all);
-	if (!outside) { startSheet(region, all); huntSheets(region, all); warSheet(region, all); crownSheet(region, all); }
+	if (!outside) { startSheet(region, all); promiseSheet(region, all); huntSheets(region, all); warSheet(region, all); crownSheet(region, all); }
 	if (const int32_t call = region.summons(); call >= 0)
 	{
 		Sheet trial{"Your trial", region.caseText(call) + " They will hear you between ten and six.", {}};
