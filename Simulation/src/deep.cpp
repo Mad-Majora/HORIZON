@@ -253,7 +253,7 @@ struct Delving {
       if (hit > 0.3f && rng.chance(0.13f)) { const std::string full = c.fullName(v); lose(r.player_, v, w.inside, w.at, true); w.missing.back().until = 0; w.missing.back().found = true; w.party.erase(w.party.begin() + static_cast<std::ptrdiff_t>(k)); return " " + full + " does not get up again."; }
       r.harm(r.player_, v, hit); return " " + n + " is hurt.";
     }
-    Person& p = me(); p.injury = clampf(p.injury + hit, 0, 0.95f); p.health = std::max(5.0f, p.health - hit * 25); return hit > 0.35f ? " You are badly hurt." : " You are hurt.";
+    hit = r.turned(hit); Person& p = me(); p.injury = clampf(p.injury + hit, 0, 0.95f); p.health = std::max(5.0f, p.health - hit * 25); return hit > 0.35f ? " You are badly hurt." : " You are hurt.";
   }
   bool spent() { return me().injury > 0.82f; }
 
@@ -307,7 +307,7 @@ DeedResult Region::enter(int mark, int helpers, int torches) {
 float Region::deepOdds(Stance s) const {
   const Depths& w = *depths_; if (w.inside < 0 || player_ < 0 || (w.haunt < 0 && w.band < 0)) return 0;
   Delving g(const_cast<Region&>(*this)); const Haunt* q = w.haunt >= 0 ? &w.delves[ix(w.inside)].haunts[ix(w.haunt)] : nullptr;
-  if (s == Stance::Fight) { const float us = (1.4f + w.nerve * 0.05f + magic_->known[static_cast<int>(Gift::Fire)] * 0.015f) * (1 - g.me().injury) * (magic_->blessed > static_cast<int32_t>(now_ / kDay) ? 1.1f : 1.0f) + g.company(), them = q ? power(*q) : mightOf(w.band); const float k = us / std::max(0.3f, them); return clampf(k * k / (k * k + 1), 0.01f, 0.97f); }
+  if (s == Stance::Fight) { const float us = (1.4f + w.nerve * 0.05f + magic_->known[static_cast<int>(Gift::Fire)] * 0.015f + armed()) * (1 - g.me().injury) * (magic_->blessed > static_cast<int32_t>(now_ / kDay) ? 1.1f : 1.0f) + g.company(), them = q ? power(*q) : mightOf(w.band); const float k = us / std::max(0.3f, them); return clampf(k * k / (k * k + 1), 0.01f, 0.97f); }
   if (s == Stance::Run) return q ? (q->kind == HauntKind::Spiders ? 0.45f : q->kind == HauntKind::Bats ? 0.9f : 0.7f) : 0.4f;
   if (s == Stance::Hide) return clampf(0.35f + w.nerve * 0.005f - static_cast<float>(w.party.size()) * 0.07f, 0.05f, 0.9f);
   return q ? (q->kind == HauntKind::Rats ? 0.9f : q->kind == HauntKind::Spiders ? 0.6f : 0.02f) : 0.6f;

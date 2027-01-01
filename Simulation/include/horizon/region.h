@@ -3,6 +3,7 @@
 // them. Nothing jumps from one town to another without somebody carrying it.
 #pragma once
 #include "horizon/town.h"
+#include "horizon/colony.h"
 #include <memory>
 
 namespace hz {
@@ -160,6 +161,71 @@ class Region {
   int landmarkMinutes(int id) const;                    // on foot from the player's town
   DeedResult visitLandmark(int id, Id with = None);     // there and back, alone or with somebody from this town
 
+  // Working with their hands. Any combination can be tried: the result comes from what the materials are like. craft.cpp
+  const Craft& craft() const { return *craft_; }
+  std::vector<Growing> growing(Ground g) const;         // what can be found within a short walk, at this time of year; empty when there is no such ground
+  DeedResult gather(Ground g, Stuff want = Stuff::Count);  // two and a half hours, looking out for one thing in particular or for anything
+  static Stuff gleaning(LandmarkKind k);                // what is found there and nowhere else, or Count
+  DeedResult glean(int landmark);                       // once a season; visitLandmark does it by itself
+  std::string shopRefusal() const;                      // why nothing can be bought or sold where the player stands, or empty
+  std::vector<Offer> offers() const;                    // unworked materials for sale here
+  DeedResult buyStuff(Stuff s, int n);
+  float offerFor(int32_t thing) const;                  // what they would pay for one here; 0 when they don't want it
+  DeedResult sellThing(int32_t thing);
+  std::string whyNotMake(Verb v, const std::vector<int32_t>& things) const;  // the wrong place, or empty
+  float toll(Verb v) const;                             // for the use of somebody else's fire
+  DeedResult make(Verb v, const std::vector<int32_t>& things, Form shape = Form::Raw, Heat heat = Heat::Steady);  // one of each; 0 is water
+  DeedResult nameThing(int32_t thing, const std::string& name);
+  DeedResult useThing(int32_t thing);                   // eat it, drink it, rub it in, light it, play it, put it on or take it in hand
+  DeedResult giveThing(int32_t thing, Id who);
+  DeedResult dropThing(int32_t thing);
+
+  // Raising a house on an empty plot: buy it, plan it, bring what it is made of, and put in the hours. house.cpp
+  const Homestead& homestead() const { return *homestead_; }  // after `changes` goes up, some Place has new rooms and must be drawn again
+  int houseAt(int town, Id place) const;                // a number in homestead().houses, or -1
+  float plotPrice(Id place) const;
+  std::string whyNoPlot(Id place) const;
+  DeedResult buyPlot(Id place);
+  int roomsAcross(Id place) const;                      // how many rooms fit side by side behind the main one
+  static std::vector<Stuff> buildingStuff(Need n);      // everything that would do
+  static float houseBurns(const Plan& p);               // 1 is like any other house
+  std::string whyNotPlan(Id place, const Plan& p) const;
+  DeedResult planHouse(Id place, const Plan& p);        // until the first wall goes up
+  float houseNeeds(int house, Need n) const;            // measures, altogether
+  float houseHours(int house) const;
+  Need houseStage(int house) const;                     // what is being worked on; Count when it is finished
+  DeedResult bringStuff(Id place, Need n);              // out of what the player carries
+  float haulPrice(int house, Need n) const;             // to have the rest carted in; 0 when it can't be, or isn't needed
+  DeedResult haulStuff(Id place, Need n);
+  std::string whyNotBuild(Id place) const;
+  DeedResult buildShift(Id place);                      // four hours
+  DeedResult hireHands(Id place, int n);                // every working day until it is done
+  DeedResult changeRoom(Id place, bool upstairs, int room, Chamber to);
+  DeedResult showThing(Id place, int32_t thing);        // put something finished on a shelf
+  DeedResult takeDown(Id place, int n);
+
+  // Starting a settlement in the wild. It becomes one more town(), with a site and a road; after `changes` goes up, look again. colony.cpp
+  const Realm& realm() const { return *realm_; }
+  int colonyOf(int town) const;                         // a number in realm().list, or -1
+  std::vector<Living> livingsAt(Vec2 cell) const;       // what people could live by there, best first
+  std::string groundText(Vec2 cell) const;
+  int foundMinutes(Vec2 cell) const;                    // to walk there
+  std::string whyNotFound(Vec2 cell) const;
+  DeedResult found(Vec2 cell, const std::string& name, Living living);  // walks there first, unless they are out in the country already
+  DeedResult invite(int colony, Id who);                // somebody in the town where the player is, and everyone they live with
+  DeedResult callSettlers(int colony);                  // tell a whole town about it
+  DeedResult bringFamily(int colony);                   // walk there with everyone in the player's household
+  std::vector<Id> couldRaise(int colony) const;         // a plot for each kind of building there is room for
+  float raiseHours(const Colony& w, Id place) const;
+  float raiseCost(const Colony& w, Id place) const;     // from the chest; what can't be paid for takes longer instead
+  DeedResult raiseNext(Id place);
+  DeedResult lendHand();                                // four hours on whatever is going up
+  DeedResult setLaw(int colony, int tax, bool open, bool pot);
+  DeedResult chest(int amount);                         // into the common chest, or out of it when negative
+  float regardIn(const Colony& w) const;                // -100..100
+  int underCanvas(int town) const;                      // households without a roof there, or on their way
+  int journeysTo(int town) const;
+
   // --- outside forces
   void closeRoad(int road, int days);
 
@@ -214,6 +280,30 @@ class Region {
   // landmark.cpp
   void raiseLandmarks(uint64_t seed);
   bool sightsSound() const;
+  // craft.cpp
+  float armed() const;                                  // how much better a fight goes for what is in their hand
+  float turned(float hit) const;                        // what is left of a blow after what they are wearing
+  bool craftSound() const;
+  static bool thingSound(const Thing& t);
+  // house.cpp
+  void homesteads();
+  void laid(int house, float hours, float skill);
+  void finishHouse(int house);
+  void layRooms(const Dwelling& h);
+  float houseGrade(const Dwelling& h, int32_t today) const;
+  bool housesSound() const;
+  // colony.cpp
+  int trackTo(int x, int y, int from, Road& out) const; // the easiest way from a cell to a settlement not yet joined to `from`; region.cpp
+  int settleAt(int x, int y, const std::string& name, Living living);
+  float wander(int from, Id household, std::string* why) const;
+  DeedResult movedIn(int from, int to, const std::vector<Id>& all, const DeedResult& walked);
+  bool drift(Colony& w);
+  void diaryOf(Colony& w, const std::string& line);
+  void chooseNext(Colony& w);
+  void raiseOn(Colony& w);
+  void provide(Colony& w);
+  void settlements();
+  bool realmSound() const;
   // power.cpp
   void raisePowers();
   void intrigue();
@@ -272,6 +362,9 @@ class Region {
   std::unique_ptr<Magic> magic_;
   std::unique_ptr<Life> life_;
   std::unique_ptr<Sights> sights_;
+  std::unique_ptr<Craft> craft_;
+  std::unique_ptr<Homestead> homestead_;
+  std::unique_ptr<Realm> realm_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
   bool outside_ = false; Vec2 cell_{};                  // out in the country, when the game says so

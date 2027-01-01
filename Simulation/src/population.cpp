@@ -83,7 +83,7 @@ void Town::joinHousehold(Id person, Id household) {
 Id Town::findHome(int size) const {
   Id best = None; int bestFit = 1 << 20;
   for (const Place& pl : places_) {
-    if (pl.kind != PlaceKind::House || !pl.usable() || pl.household >= 0) continue;
+    if (pl.kind != PlaceKind::House || !pl.usable() || pl.household >= 0 || pl.yours) continue;
     int cap = pl.tw * pl.th >= 16 ? 6 : 4, fit = std::abs(cap - size) * 100 + (cap < size ? 1000 : 0);
     if (fit < bestFit) { bestFit = fit; best = pl.id; }
   }
@@ -235,6 +235,22 @@ void Town::populate(int population) {
   if (mayor_ < 0) election();  // a village has no hall, only an elder
 }
 
+Id Town::openBusiness(Id place) {
+  setupBusiness(place); Business& b = businesses_.back(); Place& pl = L(place); Id best = None; float bs = -1e9f;
+  for (const Person& p : people_) {
+    const int a = ageOn(p, today()); if (!resident(p) || a < 20 || a > 66 || p.jailUntilDay > today()) continue;
+    if (p.business >= 0 && (B(p.business).owner == p.id || !b.civic)) continue;
+    const float s = p.skill[static_cast<int>(b.kind)] + p.trait[Ambition] * 10 + (p.dream == Dream::OwnBusiness ? 20.0f : 0.0f) + (p.business >= 0 ? -30.0f : 0.0f); if (s > bs) { bs = s; best = p.id; }
+  }
+  switch (b.kind) {
+    case BizKind::Tavern: b.name = kTavern[(seed_ >> 8) % 8]; break;
+    case BizKind::Temple: { static const char* const t[] = {"Temple of the Kindled Star", "Temple of the Quiet Mother", "Temple of the Open Road"}; b.name = t[(seed_ >> 12) % 3]; break; }
+    case BizKind::Mine: b.name = "the new mine"; break;
+    default: b.name = (best >= 0 ? P(best).family + "'s " : "The ") + std::string(placeKindName(b.kind)); break;
+  }
+  pl.name = b.name; if (best >= 0) { b.owner = best; hire(best, b.id); } return best;
+}
+
 void Town::seedRelationships() {
   Rng& r = rng_;
   const size_t n = people_.size();
@@ -286,6 +302,7 @@ Town::Town(const TownConfig& cfg) {
   for (int g = 0; g < kGoods; ++g) price_[g] = goodInfo(static_cast<Good>(g)).base;
   treasury_ = 4000 * scale_;
   buildMap(cfg.population);
+  if (cfg.empty) { treasury_ = 0; for (Place& pl : places_) if (!pl.outdoor) pl.built = false; return; }
   populate(cfg.population);
   rollWeather();
   for (Person& p : people_) {

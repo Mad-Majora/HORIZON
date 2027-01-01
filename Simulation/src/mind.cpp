@@ -107,7 +107,9 @@ void Town::decide(Person& p) {
   Household& hh = houseOf(p);
   Id home = hh.home >= 0 && L(hh.home).usable() ? hh.home : None;
   const bool guest = p.visitor && p.lodging >= 0 && L(p.lodging).usable();
-  const Id shelter = home >= 0 ? home : guest ? p.lodging : findPlace(p.id % 3 && !p.visitor ? PlaceKind::Temple : PlaceKind::Tavern, p.act.place);
+  Id shelter = home >= 0 ? home : guest ? p.lodging : findPlace(p.id % 3 && !p.visitor ? PlaceKind::Temple : PlaceKind::Tavern, p.act.place);
+  if (shelter < 0) shelter = findPlace(PlaceKind::Tavern, p.act.place);
+  if (shelter < 0) shelter = findPlace(PlaceKind::Square, p.act.place);  // under canvas
   const bool wet = weather_.rain > 0.35f, evening = m >= hm(17) && m < hm(22, 30), dayTime = m >= hm(8) && m < hm(20);
   Choice best;
   auto add = [&](Act k, Why w, Id place, int dur, float score, Id who = None, Good g = Good::Bread, int item = 0) {
@@ -204,6 +206,9 @@ void Town::decide(Person& p) {
       add(Act::Work, Why::Shift, where, sooner(std::min({left, where == b.place ? 110 : 90, m < hm(12) && m > hm(5) ? hm(12, 5) - m + 5 : 999}), where), s);
     }
   }
+  // --- a place that is still being built needs every pair of hands
+  if (raising_ >= 0 && a >= 15 && a < 68 && !p.visitor && !working && date.weekday != kRestDay && m >= hm(7) && m < hm(19) && weather_.rain < 0.7f && p.illness < 0.3f && p.injury < 0.3f)
+    add(Act::Build, Why::Raising, raising_, 110, p.business < 0 ? 66 + p.trait[Diligence] * 8 : 48 + p.trait[Diligence] * 8);
   // --- household
   if (a >= 14 && !night && !p.visitor) {
     float days = rations(hh) / std::max(1.0f, static_cast<float>(hh.members.size()) * 0.9f);
@@ -235,7 +240,7 @@ void Town::decide(Person& p) {
     if (toddler && !minded && home >= 0) add(Act::Childcare, Why::Baby, home, 60, 68 + p.trait[Kindness] * 6);
     int recent = 0; for (size_t i = p.diary.size() > 6 ? p.diary.size() - 6 : 0; i < p.diary.size(); ++i) if (p.diary[i].act.kind == Act::Chores) ++recent;
     if (home >= 0 && !working) add(Act::Chores, Why::HouseWork, home, 60, 44 + p.trait[Diligence] * 10 - static_cast<float>(recent) * 9 - (p.act.kind == Act::Chores ? 14.0f : 0.0f));
-    if (p.business < 0 && a < 64 && m > hm(9) && m < hm(15) && date.weekday != kRestDay && hh.coin < 500 && p.act.kind != Act::SeekWork && rng_.chance(0.25f)) {
+    if (p.business < 0 && a < 64 && m > hm(9) && m < hm(15) && date.weekday != kRestDay && hh.coin < 500 && !businesses_.empty() && p.act.kind != Act::SeekWork && rng_.chance(0.25f)) {
       const Business& b = B(static_cast<Id>(rng_.below(static_cast<int>(businesses_.size()))));
       add(Act::SeekWork, Why::Jobless, b.place, 30, 62, b.owner);
     }
@@ -283,7 +288,7 @@ void Town::decide(Person& p) {
     float poor = hh.coin < 25 ? 1.0f : hh.coin < 80 ? 0.4f : 0.05f;
     if (rng_.chance((0.0001f + 0.0022f * poor) * (-p.trait[Honesty]) * (1.0f + p.trait[Courage] * 0.5f))) {
       Id target = None; float loot = 0;
-      for (int k = 0; k < 6; ++k) {
+      for (int k = 0; k < 6 && !businesses_.empty(); ++k) {
         const Business& b = B(static_cast<Id>(rng_.below(static_cast<int>(businesses_.size()))));
         if (b.civic || b.id == p.business || !b.open) continue;
         float v = b.coin - static_cast<float>(L(b.place).occupants.size()) * 60;
@@ -317,7 +322,7 @@ void Town::finishActivity(Person& p, int minutes) {
       if (pl.kind == PlaceKind::Tavern && hh.coin >= 7) {
         Business& t = B(pl.business); float cost = 6.5f; hh.coin -= cost; t.coin += cost * (1 - taxRate_); treasury_ += cost * taxRate_; t.soldToday += cost; got = need; p.joy += 6;
       } else got = consumeFood(p.visitor && pl.household >= 0 ? households_[static_cast<size_t>(pl.household)] : hh, need);  // a guest eats at the host's table
-      if (got < need * 0.5f && treasury_ > 20) {  // temple alms for those with nothing
+      if (got < need * 0.5f && treasury_ > 20 && pot_) {  // temple alms for those with nothing
         treasury_ -= 2; got = need * 0.8f;
       }
       p.food = clampf(p.food + 62 * got / need, 0, 100);
@@ -381,6 +386,7 @@ void Town::finishActivity(Person& p, int minutes) {
       if (bid >= 0 && minutes > 10) { Business& b = B(bid); if (b.open && static_cast<int>(b.staff.size()) < b.slots && (b.civic || b.coin > b.wage * 60) && (p.skill[static_cast<int>(b.kind)] > 12 || rng_.chance(0.3f))) hire(p.id, bid); }
       break;
     }
+    case Act::Build: laid_ += h * (0.6f + 0.006f * p.skill[static_cast<int>(BizKind::Builder)]) * (ageOn(p, day) < 18 ? 0.6f : 1.0f); p.skill[static_cast<int>(BizKind::Builder)] = std::min(100.0f, p.skill[static_cast<int>(BizKind::Builder)] + 0.03f * h); p.joblessDays = 0; p.joy = clampf(p.joy + 4 * h, 0, 100); mingle(p, minutes); break;
     case Act::Steal: if (minutes >= 10) commitTheft(p, place); break;
     case Act::Jail: p.food = std::max(p.food, 60.0f); if (p.jailUntilDay <= day) happen(Ev::Freed, p.id, None, place, 0, 0); break;
     default: break;

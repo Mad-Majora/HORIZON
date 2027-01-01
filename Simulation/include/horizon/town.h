@@ -6,6 +6,8 @@
 #include "horizon/history.h"
 #include "horizon/magic.h"
 #include "horizon/landmark.h"
+#include "horizon/matter.h"
+#include "horizon/house.h"
 #include "horizon/own.h"
 #include "horizon/power.h"
 #include "horizon/types.h"
@@ -19,12 +21,13 @@ struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = 412
   int index = 0; bool inRegion = false;
   bool aging = true;  // chosen when a world is created; when off, adults stay the age they are and children still grow up
   float walkMetresPerMinute = 75;  // ground a walker covers in one simulated minute; lower it when days pass faster than real time, so people do not appear to run (1.4 m/s at 0.2 simulated minutes a second is 7)
+  bool empty = false;             // nobody and nothing there yet: a place about to be founded
   const History* past = nullptr;  // what came before, if anybody wrote it down
 };
 
 struct PersonView { Vec2 pos; int8_t floor; bool walking, indoors; };  // metres
 
-enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths, Magic, Sights };  // for Past, `about` counts how many old stories they have already told
+enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths, Magic, Sights, Tastes };  // for Past, `about` counts how many old stories they have already told
 enum class Deed : uint8_t { Chat, Compliment, Joke, Insult, Gift, Flirt, HelpWork, Threaten, Fight, Rumour, Steal, AskWork, Apologise };
 
 struct DeedResult { bool ok = false; std::string text; };
@@ -66,6 +69,7 @@ class Town {
   float price(Good g) const { return price_[static_cast<int>(g)]; }
   float treasury() const { return treasury_; }
   float opinion(int power) const { return power >= 0 && power < static_cast<int>(view_.size()) ? view_[static_cast<size_t>(power)] : 0; }  // what people here think of a power, -100..100
+  float laid() const { return laid_; }                  // hours put into what is being raised, since they were last counted
   Id mayor() const { return mayor_; }
   int age(const Person& p) const { return ageOn(p, today()); }
   const Rel* findRel(Id a, Id b) const;
@@ -131,6 +135,7 @@ class Town {
   bool playersChild(Id who) const;
   bool nameChild(Id who, const std::string& given);    // in their first year
   DeedResult teach(Id who);
+  float delight(const Person& p, const Thing& t, std::string* why = nullptr) const;  // how pleased they would be with it, -1..1. craft.cpp
 
   // --- outside forces
   void igniteBuilding(Id place);
@@ -147,12 +152,13 @@ class Town {
 
   // layout.cpp
   void buildMap(int population);
-  void buildInterior(Place& pl, Rng& rng);
+  void buildInterior(Place& pl, Rng& rng, const Plan* plan = nullptr);
   Id addPlace(PlaceKind k, int tx, int ty, int tw, int th, int facing, Rng& rng);
   void buildRoutes();
   void routeFor(size_t place, const std::vector<uint8_t>& cost);
   // population.cpp
   void populate(int population);
+  Id openBusiness(Id place);                           // in a building that has just gone up; returns whoever takes it on
   Person& newPerson(bool female, int birthDay, const std::string& family);
   void inheritTraits(Person& child, const Person* m, const Person* f);
   Id newHousehold(Id home, float coin);
@@ -174,6 +180,7 @@ class Town {
   bool asleep(const Person& p) const { return p.act.kind == Act::Sleep && p.arriveT <= now_; }  // and not still on the way to bed
   bool awakeHere(const Person& p, Id place) const { return present(p, place) && p.act.kind != Act::Sleep; }
   Id findPlace(PlaceKind k, Id near) const;
+  Id meetingPlace(PlaceKind k) const { const Id p = findPlace(k, None); return p >= 0 ? p : findPlace(PlaceKind::Square, None); }  // out in the open until there is one
   // social.cpp
   Rel& rel(Id a, Id b);
   float compat(const Person& a, const Person& b) const;
@@ -260,6 +267,9 @@ class Town {
   std::string sightTalk(const Person& p) const;
   std::string landmarkStory(const Person& p, int id) const;
 
+  // craft.cpp
+  std::string tasteTalk(const Person& p) const;
+
   // own.cpp
   void mastery(Person& p, float before);
   void part(Id who);
@@ -293,6 +303,9 @@ class Town {
   const Magic* magic_ = nullptr;          // likewise
   const Life* life_ = nullptr;            // likewise
   const Sights* sights_ = nullptr;        // likewise
+  const Craft* craft_ = nullptr;          // likewise
+  bool founder_ = false, pot_ = true;     // led by the player who started it, and whether the chest feeds the hungry
+  Id raising_ = None; float laid_ = 0;    // what its people are building together, and the hours put in since it was last looked at
   Hearth hearth_;                         // the player's home and work here
   Vec2 homeCell_;                         // where the settlement stands in the region
   std::vector<float> view_;               // the town's opinion of each power; it moves as people see and hear things
