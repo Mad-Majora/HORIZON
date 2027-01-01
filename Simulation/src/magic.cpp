@@ -503,6 +503,13 @@ DeedResult Region::answerCharge(Plea plea) {
   { Weave v(*this); v.exilePlayer(q.town, 60); } return {false, said + count + "Nobody in " + c.name() + " will speak to you now, except the few who are fond of you. The temple might, for a price."};
 }
 
+// Sent away by a court, for as long as it says. An exile lives at one of the old places, like those driven out for magic.
+bool Region::castOut(int t, Id who, int days) {
+  Weave v(*this); Town& c = at(t); Magic& w = *magic_; if (who == c.player_) { const int32_t until = v.today() + days; for (Exile& x : w.exiles) if (x.soul == kPlayerSoul && x.town == t) { x.until = std::max(x.until, until); return true; } w.exiles.push_back({static_cast<int16_t>(t), kPlayerSoul, static_cast<int16_t>(-1), v.today(), until}); return true; }
+  if (!v.canLeave(c, c.P(who))) return false;
+  const size_t n = w.exiles.size(); v.banish(t, c.P(who), false); if (w.exiles.size() == n) return false; w.exiles.back().until = v.today() + days; return true;
+}
+
 bool Region::magicSound() const {
   const Magic& w = *magic_; const int t = size(), marks = static_cast<int>(history_->marks.size()); auto num = [](float v, float lo, float hi) { return v >= lo && v <= hi; }; auto who = [&](int q, Id i) { return q >= 0 && q < t && i >= 0 && i < static_cast<Id>(town(q).people_.size()) && town(q).P(i).household >= 0; };
   if (w.temper.size() != ix(t) || w.fear.size() != ix(t) || w.seen.size() != ix(t) || !num(w.strain, 0, 200) || w.mages.size() > 5000 || !num(w.mana, -99, 99) || w.wards.size() > 400 || w.spells.size() > 12 || !num(w.shine, 0, 3)) return false;

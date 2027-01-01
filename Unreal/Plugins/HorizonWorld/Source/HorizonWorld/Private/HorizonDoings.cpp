@@ -52,6 +52,7 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 
 	keep(all, {"Ask about the world", "", {{"This town", ask(Topic::Town, None)}, {"Who runs things here?", ask(Topic::Power, None)}, {"Anything dangerous out there?", ask(Topic::Wilds, None)}, {"Any old places near here?", ask(Topic::Depths, None)},
 		{"Do you believe in magic?", ask(Topic::Magic, None)}, {"What should I go and see?", ask(Topic::Sights, None)}, {"Tell me an old story", ask(Topic::Past, 0)}, {"Tell me another old story", ask(Topic::Past, 1)}}});
+	keep(all, {"Ask what they think", "", {{"Will there be a war?", ask(Topic::Crown, None)}, {"Who do you pray to?", ask(Topic::Faith, None)}, {"Tell me about your people", ask(Topic::Peoples, None)}, {"Is there much crime here?", ask(Topic::Law, None)}, {"What do you like?", ask(Topic::Tastes, None)}}});
 
 	Sheet kind{"Be kind", "", {}};
 	kind.list = {{"Pay a compliment", deed(Deed::Compliment)}, {"Tell a joke", deed(Deed::Joke)}, {"Give 10 coins", deed(Deed::Gift, None, 10)}, {"Give 50 coins", deed(Deed::Gift, None, 50)}, {"Help with their work", deed(Deed::HelpWork)}, {"Ask for a job", deed(Deed::AskWork)}};
@@ -96,6 +97,17 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 		close.list.push_back({label, [r, who, g] { return r->cast(g, who); }, g == School::Curse});
 	}
 	keep(all, std::move(close));
+	Sheet law{"Ask about a crime", "", {}};
+	for (const Case& k : region.justice().list)
+	{
+		if (k.town != here || k.stage != CaseStage::Open || law.list.size() >= 8) { continue; }
+		const Event* e = town.findEvent(k.event);
+		if (!e) { continue; }
+		const int32_t id = k.id;
+		law.list.push_back({town.describe(*e, None), [r, id, who] { return r->question(id, who); }});
+		if (region.proof(id, who) >= 0.35f) { law.list.push_back({"Accuse them of it, at the watch house", [r, id, who] { return r->accuse(id, who); }, true}); }
+	}
+	keep(all, std::move(law));
 	return all;
 }
 
@@ -191,6 +203,28 @@ std::vector<Sheet> doingsHere(Region& region, int landmark)
 		for (size_t i = t.events().size(); i-- > 0 && told < 3;) { if (t.events()[i].weight >= 1) { text += (told++ ? ". " : "") + t.describe(t.events()[i]); } }
 		return said(text.empty() ? "Nothing much." : text + "."); }});
 	keep(all, std::move(self));
+	if (const int32_t call = region.summons(); call >= 0)
+	{
+		Sheet trial{"Your trial", region.caseText(call) + " They will hear you between ten and six.", {}};
+		auto plead = [r](Answer how) { return [r, how] { return r->standTrial(how); }; };
+		trial.list = {{"Say it wasn't you", plead(Answer::Deny)}, {"Say it was you", plead(Answer::Confess)}, {"Slip them 80 coins", plead(Answer::Bribe), true}};
+		keep(all, std::move(trial));
+	}
+	Sheet crimes{"Crimes here", "Look for what was left behind, then ask people where they were.", {}};
+	for (size_t i = region.justice().list.size(); i-- > 0 && crimes.list.size() < 9;)
+	{
+		const Case& k = region.justice().list[i];
+		const Event* e = k.town == here ? town.findEvent(k.event) : nullptr;
+		const int32_t id = k.id;
+		if (!e || outside || k.suspect == town.player()) { continue; }
+		if (k.stage == CaseStage::Open && k.place >= 0) { crimes.list.push_back({"Look round: " + town.describe(*e, None), [r, id] { return r->examine(id); }}); }
+		else if (k.stage == CaseStage::Charged && !k.spoken)
+		{
+			crimes.list.push_back({"Speak for " + town.fullName(k.suspect), [r, id] { return r->testify(id, false); }});
+			if (crimes.list.size() < 9) { crimes.list.push_back({"Speak against " + town.fullName(k.suspect), [r, id] { return r->testify(id, true); }, true}); }
+		}
+	}
+	keep(all, std::move(crimes));
 	const Magic& magic = region.magic();
 	Sheet arts{"Magic", "", {}};
 	auto cast = [r](School g, int target) { return [r, g, target] { return r->cast(g, target); }; };

@@ -133,6 +133,9 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::BoughtUp: return {0, 0.1f, 0.25f};    case Ev::Enlisted: return {0, 0, 0.55f};
     case Ev::FellInWar: return {0, 1.0f, 0.9f};    case Ev::HomeFromWar: return {0.3f, -0.9f, 0.7f};
     case Ev::WarBegan: return {0, 0.6f, 0.95f};    case Ev::Crowned: return {0, 0, 0.8f};
+    case Ev::Tried: return {-0.25f, 0, 0.55f};    case Ev::Acquitted: return {0, -0.5f, 0.6f};
+    case Ev::Hanged: return {0, 1.0f, 1.0f};      case Ev::Outlawed: return {0, 0.9f, 0.85f};
+    case Ev::Righted: return {0, -0.9f, 0.8f};
     case Ev::LampCarried: return {0.05f, 0.35f, 0.2f};
     case Ev::PassedOn: return {0.1f, -0.2f, 0.6f};
     case Ev::Crafted: return {0.2f, 0, 0.4f};      case Ev::Made: return {0.4f, -0.5f, 0.25f};
@@ -155,7 +158,7 @@ void Town::feel(Person& p, const Event& e, Id blamed, float strength, bool first
       case Ev::Wedding: feeling = 1.0f; break;   case Ev::Betrothal: feeling = 0.7f; break; case Ev::Courting: feeling = 0.5f; break;
       case Ev::Birth: feeling = 0; break;        case Ev::Breakup: feeling = -0.35f; break; case Ev::Quarrel: feeling = -0.2f; break;
       case Ev::Fight: feeling = -0.3f; break;    case Ev::Theft: feeling = -0.3f * (p.trait[Honesty] + 0.6f); break;
-      case Ev::Arrest: feeling = -0.8f; break;   case Ev::Hired: feeling = 0.4f; break;     case Ev::LaidOff: feeling = -0.6f; break;
+      case Ev::Arrest: case Ev::Tried: feeling = -0.8f; break;   case Ev::Hired: feeling = 0.4f; break;     case Ev::LaidOff: feeling = -0.6f; break;
       case Ev::Opened: feeling = 0.8f; break;    case Ev::Closed: feeling = -0.8f; break;   case Ev::Mastery: feeling = 0.8f; break;
       case Ev::Delved: feeling = 0.3f; break; case Ev::Rescued: feeling = 0.8f; break; case Ev::Returned: feeling = 0.5f; break;
       case Ev::Laid: feeling = 0.5f; break; case Ev::CameBack: feeling = 0.8f; break; case Ev::Accused: feeling = 0.1f; break;

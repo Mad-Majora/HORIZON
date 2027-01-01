@@ -52,6 +52,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 `Strife` (`horizon/strife.h`, `src/strife.cpp`) is the quarrel over the crown of Bretonnia. The Queen dies in her own time, and an heir is named, married, yielded to or fought for. Soldiers are townspeople who leave, and come home or do not. `Region::speakFor()` and `fund()` let the player push it.
 
+`Justice` (`horizon/justice.h`, `src/justice.cpp`) is what happens after a crime. Whoever did it leaves clues, a `Case` is opened, and the watch looks for somebody who fits, and is sometimes wrong. Trials are held in the High Hall two days after an arrest. `Region::examine()`, `question()`, `accuse()`, `testify()` and `standTrial()` are the player's side of it. `Case::culprit` is the truth, and the game must not show it.
+
 The same seed always gives the same world, on every compiler and in the browser. Keep it that way: take all randomness from the town's own `Rng`, never draw from it twice inside one call or expression (compilers differ on the order), and add any new state to `serialize()` in `save.cpp`.
 
 ## Build the browser viewer

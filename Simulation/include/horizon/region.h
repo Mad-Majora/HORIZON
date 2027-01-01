@@ -47,7 +47,7 @@ struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villa
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
-  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald;
+  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court;
  public:
   explicit Region(const RegionConfig& cfg);
   Region() = default;
@@ -215,6 +215,18 @@ class Region {
   // Starting a settlement in the wild. It becomes one more town(), with a site and a road; after `changes` goes up, look again. colony.cpp
   const Realm& realm() const { return *realm_; }
   const Strife& strife() const { return *strife_; }
+  // Crimes, clues and trials. Cases are numbered by Case::id. justice.cpp
+  const Justice& justice() const { return *justice_; }
+  std::string caseText(int32_t id) const;               // what is known about it in the town
+  std::string clueText(const Case& c, const Clue& k) const;  // "A red hair, caught on the latch"
+  float proof(int32_t id, Id who) const;                // what the player could show against somebody: 0 nothing, 1 as good as certain
+  DeedResult examine(int32_t id);                       // go and look at the place; forty minutes
+  DeedResult question(int32_t id, Id who);              // what they saw, or where they were
+  DeedResult accuse(int32_t id, Id who);                // at the watch house; also reopens a case that went wrong
+  DeedResult testify(int32_t id, bool against);         // about somebody else's charge, before the trial
+  int32_t summons() const;                              // the case the player must answer, or -1
+  DeedResult standTrial(Answer how, Id blame = None);   // on the day, in the High Hall, between ten and six
+
   float crownLean(int town) const;                      // -100 all for Valcourt .. 100 all for Ysmere
   DeedResult speakFor(Cause what);                      // in the square of the player's town, once a day
   DeedResult fund(Cause house, int coin);
@@ -317,6 +329,10 @@ class Region {
   void settlements();
   void stirStrife(uint64_t seed);
   void strifeDaily();
+  void openCourts(uint64_t seed);
+  void courts(int hour);
+  bool justiceSound() const;
+  bool castOut(int town, Id who, int days);            // magic.cpp: to live somewhere else until they are forgotten
   bool strifeSound() const;
   bool realmSound() const;
   // power.cpp
@@ -381,6 +397,7 @@ class Region {
   std::unique_ptr<Homestead> homestead_;
   std::unique_ptr<Realm> realm_;
   std::unique_ptr<Strife> strife_;
+  std::unique_ptr<Justice> justice_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
   bool outside_ = false; Vec2 cell_{};                  // out in the country, when the game says so
