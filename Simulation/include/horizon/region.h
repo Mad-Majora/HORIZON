@@ -47,7 +47,7 @@ struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villa
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
-  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court;
+  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court; friend struct Revel;
  public:
   explicit Region(const RegionConfig& cfg);
   Region() = default;
@@ -215,6 +215,19 @@ class Region {
   // Starting a settlement in the wild. It becomes one more town(), with a site and a road; after `changes` goes up, look again. colony.cpp
   const Realm& realm() const { return *realm_; }
   const Strife& strife() const { return *strife_; }
+  // Customs: festivals, other people's great days, songs, stories, dice, and friends as good as family. custom.cpp
+  const Customs& customs() const { return *customs_; }
+  const Gathering* festivalNow(int town) const;         // or null
+  int festivalDays(Season* which = nullptr) const;      // days until the next one
+  std::vector<Invite> invitations() const;              // in the player's town, soonest first
+  DeedResult attend(int index);                         // go, and wait for it to begin if it is soon; an index from invitations()
+  std::string contestRefusal(Contest k) const;          // why not, or empty
+  DeedResult compete(Contest k);                        // at a festival: waits for it, and takes part
+  std::string showRefusal(Contest k) const;
+  DeedResult perform(Contest k);                        // an hour of Story or Music in the tavern, once an evening
+  DeedResult dice(int stake, bool cheat);               // in the tavern, or at a festival
+  DeedResult swearKin(Id who);                          // as binding as blood
+
   // Crimes, clues and trials. Cases are numbered by Case::id. justice.cpp
   const Justice& justice() const { return *justice_; }
   std::string caseText(int32_t id) const;               // what is known about it in the town
@@ -332,6 +345,9 @@ class Region {
   void openCourts(uint64_t seed);
   void courts(int hour);
   bool justiceSound() const;
+  void openCustoms(uint64_t seed);
+  void revels(int hour);
+  bool customsSound() const;
   bool castOut(int town, Id who, int days);            // magic.cpp: to live somewhere else until they are forgotten
   bool strifeSound() const;
   bool realmSound() const;
@@ -398,6 +414,7 @@ class Region {
   std::unique_ptr<Realm> realm_;
   std::unique_ptr<Strife> strife_;
   std::unique_ptr<Justice> justice_;
+  std::unique_ptr<Customs> customs_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
   bool outside_ = false; Vec2 cell_{};                  // out in the country, when the game says so
