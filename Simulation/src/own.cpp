@@ -53,11 +53,33 @@ DeedResult Town::sleepAtHome() {
 
 // ---------------------------------------------------------------- a trade
 
+std::string Town::workRefusal() const {
+  if (player_ < 0) return "There is nobody to do it.";
+  const Person& me = P(player_); if (me.away || !me.inTown) return "You are not in " + name_ + "."; if (me.business < 0) return "Nobody is expecting you anywhere. Ask an owner for work."; if (me.injury > 0.5f) return "You are too badly hurt to work.";
+  const Business& b = B(me.business); if (!b.open || !L(b.place).usable()) return b.name + " is shut."; const int m = static_cast<int>(now_ % kDay); if (m < hm(5) || m > hm(20)) return "There is no work to be done at this hour.";
+  return hearth_.shiftDay == today() && hearth_.shifts * 240 + hearth_.byHand >= 480 ? "You have done a full day already. Your hands won't close." : "";
+}
+
+DeedResult Town::workByHand(int minutes, float care) {
+  if (const std::string no = workRefusal(); !no.empty()) return {false, no};
+  const Id bid = P(player_).business, at = P(player_).act.place; if (at < 0 || (at != B(bid).place && at != B(bid).workplace)) return {false, "You would have to be at " + B(bid).name + "."};
+  minutes = clampi(minutes, 1, 120); care = care >= 0 ? std::min(care, 1.0f) : 0; if (hearth_.shiftDay != today()) { hearth_.shiftDay = today(); hearth_.shifts = hearth_.byHand = 0; } hearth_.byHand += minutes; hearth_.lastWorked = today(); advance(minutes); if (P(player_).business != bid) return {false, "The place shut its doors around you."};
+  Person& me = P(player_); Business& b = B(bid); const float part = static_cast<float>(minutes) / 240, before = me.earnedToday; float& skill = me.skill[static_cast<int>(b.kind)]; const float old = skill; workHours(me, static_cast<float>(minutes) / 60); skill = std::min(100.0f, skill + part * (0.2f + 0.8f * care) * (1 - skill / 105));
+  if (b.owner != player_ && !b.civic) { float more = (me.earnedToday - before) * (care - 0.5f) * 0.6f; more = std::min(more, std::max(0.0f, b.coin)); b.coin -= more; houseOf(me).coin += more; me.earnedToday += more; }  // good work is noticed, and so is the other kind
+  const float pay = me.earnedToday - before; std::vector<Id> with; for (Id i : b.staff) if (i != player_ && awakeHere(P(i), at)) { with.push_back(i); Rel& r = rel(i, player_); r.familiarity = clampf(r.familiarity + 3 * part, 0, 100); r.affection = clampf(r.affection + 1.2f * part, -100, 100); r.respect = clampf(r.respect + (care * 3 - 1) * part, -100, 100); r.lastMetDay = today(); }
+  mastery(me, old); const int whole = static_cast<int>(pay * 10 + 0.5f); std::string t = pay < 0.05f ? "Done." : whole == 10 ? "1 coin." : std::to_string(whole / 10) + (whole % 10 ? "." + std::to_string(whole % 10) : std::string()) + " coins.";
+  if (old < 20 && skill >= 20) return {true, t + " Nobody has to show you anything twice now."};
+  if (old < 50 && skill >= 50) return {true, t + " Somebody asks you how it is done."};
+  const uint64_t s = mix64(static_cast<uint64_t>(now_) * 31u + static_cast<uint64_t>(bid)); if (with.empty() || s % 5 != 0) return {true, t}; const Person& q = P(with[static_cast<size_t>((s >> 8) % with.size())]); const Rel* l = findRel(q.id, player_); const bool sour = l && l->affection < -15; const size_t k = static_cast<size_t>((s >> 20) % 3);
+  static const char* const good[] = {"\"That's how it's done,\" says ", "\"Who taught you that?\" asks ", "Nobody says anything, and then you catch a nod from "}; static const char* const fair[] = {"\"It'll do,\" says ", "\"Is it lunch yet?\" asks ", "You find you are working in time with "}; static const char* const poor[] = {"\"We'll call that one practice,\" says ", "\"Were you looking at it?\" asks ", "It is quietly put behind a barrel by "}; static const char* const cold[] = {"\"Some of us are working,\" says ", "\"Are you still here?\" asks ", "Your tools have been moved again, by "};
+  return {true, t + " " + (sour ? cold : care > 0.8f ? good : care > 0.35f ? fair : poor)[k] + q.given + "."};
+}
+
 DeedResult Town::workShift() {
   if (player_ < 0) return {false, ""};
-  { const Person& me = P(player_); if (me.away || !me.inTown) return {false, "You are not in " + name_ + "."}; if (me.business < 0) return {false, "Nobody is expecting you anywhere. Ask an owner for work."}; if (me.injury > 0.5f) return {false, "You are too badly hurt to work."}; }
-  const Id bid = P(player_).business; if (!B(bid).open || !L(B(bid).place).usable()) return {false, B(bid).name + " is shut."}; const int m = static_cast<int>(now_ % kDay); if (m < hm(5) || m > hm(20)) return {false, "There is no work to be done at this hour."};
-  if (hearth_.shiftDay != today()) { hearth_.shiftDay = today(); hearth_.shifts = 0; } if (hearth_.shifts >= 2) return {false, "You have done a full day already. Your hands won't close."};
+  if (const std::string no = workRefusal(); !no.empty()) return {false, no};
+  const Id bid = P(player_).business;
+  if (hearth_.shiftDay != today()) { hearth_.shiftDay = today(); hearth_.shifts = hearth_.byHand = 0; } if (hearth_.shifts * 240 + hearth_.byHand > 240) return {false, "You have done most of a day already, and there aren't four hours left in you."};
   const Id at = B(bid).workplace >= 0 ? B(bid).workplace : B(bid).place; if (placed_) placePlayer(at); else if (const DeedResult go = goTo(at); !go.ok) return go;
   ++hearth_.shifts; hearth_.lastWorked = today(); advance(240); if (P(player_).business != bid) return {false, "The place shut its doors around you."};
   Person& me = P(player_); float& skill = me.skill[static_cast<int>(B(bid).kind)]; const float before = me.earnedToday, old = skill; workHours(me, 4); skill = std::min(100.0f, skill + 0.5f * (1 - skill / 105)); const float pay = me.earnedToday - before;
@@ -197,7 +219,7 @@ DeedResult Town::teach(Id who) {
 void Town::hearthDay() {
   if (player_ < 0 || P(player_).household < 0) return;
   const int day = today(); { const Household& h = houseOf(P(player_)); const bool here = P(player_).inTown && !P(player_).away;
-    if (P(player_).business >= 0) { const Id b = P(player_).business; if (here && hearth_.regular && hearth_.shiftDay != day - 1 && dateOf(now_ - 1).weekday != kRestDay && P(player_).injury < 0.4f && B(b).open && L(B(b).place).usable()) { const float old = P(player_).skill[static_cast<int>(B(b).kind)]; workHours(P(player_), 7); hearth_.lastWorked = day; mastery(P(player_), old); } if (B(b).owner != player_ && day - std::max(hearth_.lastWorked, P(player_).jobDay) > 16) leaveJob(player_, Ev::LaidOff); }
+    if (P(player_).business >= 0) { const Id b = P(player_).business; if (here && hearth_.regular && (hearth_.shiftDay != day - 1 || (hearth_.shifts == 0 && hearth_.byHand < 360)) && dateOf(now_ - 1).weekday != kRestDay && P(player_).injury < 0.4f && B(b).open && L(B(b).place).usable()) { const float old = P(player_).skill[static_cast<int>(B(b).kind)]; workHours(P(player_), hearth_.shiftDay == day - 1 ? 7 - static_cast<float>(hearth_.byHand) / 60 : 7.0f); hearth_.lastWorked = day; mastery(P(player_), old); } if (B(b).owner != player_ && day - std::max(hearth_.lastWorked, P(player_).jobDay) > 16) leaveJob(player_, Ev::LaidOff); }
     if (h.home >= 0 && h.members.size() == 1 && !hearth_.bought && day >= hearth_.rentDue) {
       const float rent = homeRent(h.home); hearth_.rentDue += 7; if (houseOf(P(player_)).coin >= rent) { houseOf(P(player_)).coin -= rent; treasury_ += rent; } else if (++hearth_.missed >= 3) { const Id was = h.home; if (L(was).household == h.id) L(was).household = None; houseOf(P(player_)).home = None; hearth_.missed = 0; const int32_t e = happen(Ev::Evicted, player_, None, was, 0, 1); noteLife(player_, e); witness(e, was); } }
   }
@@ -290,11 +312,19 @@ std::string Region::passOn(int32_t soul, bool dies) {
   { Magic& m = *magic_; for (float& k : m.known) k = child ? k * 0.2f : 0.0f; for (float& k : m.known) if (k < 3) k = 0; if (gift >= 0) m.known[gift] = std::max(m.known[gift], power); m.strain = 0; m.blessed = 0; m.shining = 0; if (!child) m.spells.clear(); for (Spell& s : m.spells) s.skill *= 0.3f; auto mine = [&](const auto& x) { return x.soul == kPlayerSoul; };
     m.mages.erase(std::remove_if(m.mages.begin(), m.mages.end(), [&](const Mage& g) { return g.soul == soul; }), m.mages.end()); m.charges.erase(std::remove_if(m.charges.begin(), m.charges.end(), mine), m.charges.end()); m.exiles.erase(std::remove_if(m.exiles.begin(), m.exiles.end(), mine), m.exiles.end()); m.dread.erase(std::remove_if(m.dread.begin(), m.dread.end(), mine), m.dread.end()); for (Charge& q : m.charges) { if (q.soul == soul) q.soul = kPlayerSoul; if (q.accuser == soul) q.accuser = kPlayerSoul; } for (Dread& q : m.dread) if (q.soul == soul) q.soul = kPlayerSoul; for (Exile& q : m.exiles) if (q.soul == soul) { q.soul = kPlayerSoul; q.mark = -1; } for (Hex& q : m.hexes) if (q.by == kPlayerSoul) q.by = f.soul; }
   { Customs& k = *customs_; for (Oath& o : k.kin) { if (o.a == kPlayerSoul) o.a = f.soul; if (o.b == kPlayerSoul) o.b = f.soul; if (o.a == soul) o.a = kPlayerSoul; if (o.b == soul) o.b = kPlayerSoul; } for (float& x : k.knack) x *= child ? 0.4f : 0.1f; for (int32_t& x : k.entered) x = -1; for (int32_t& x : k.heard) x /= 3; k.shown = -1; }
+  { Guilds& k = *guilds_; const HandMember* was_ = k.member(soul); const int hand = was_ ? static_cast<int>(was_->hand) : -1, rank = was_ ? was_->rank : 0; k.members.erase(std::remove_if(k.members.begin(), k.members.end(), [&](const HandMember& m) { return m.soul == soul; }), k.members.end());
+    for (Job& j : k.jobs) if (j.state == JobState::Taken && (j.taker == kPlayerSoul || j.taker == soul)) { j.taker = -1; j.state = JobState::Open; }
+    for (Job& j : k.jobs) if (j.target == soul || j.target == kPlayerSoul || j.client == soul) { k.purse[static_cast<int>(handOf(j.kind))] += j.pay; j.pay = 0; }
+    k.jobs.erase(std::remove_if(k.jobs.begin(), k.jobs.end(), [&](const Job& j) { return j.target == soul || j.target == kPlayerSoul || j.client == soul || j.taker == kPlayerSoul || j.taker == soul; }), k.jobs.end());
+    for (float& x : k.standing) x *= 0.4f;
+    for (uint8_t& x : k.rank) x = 0;
+    for (int32_t& x : k.mine) x = 0;
+    if (hand >= 0) { k.rank[hand] = static_cast<uint8_t>(rank); k.standing[hand] = std::max(k.standing[hand], rank == 3 ? 72.0f : rank == 2 ? 40.0f : 10.0f); } }
   wilds_->craft *= child ? 0.4f : 0.15f; depths_->nerve *= 0.3f; wary_ = 0; w.dying = 0; w.chosen = -1; w.line.push_back(f);
   { Past p; p.id = static_cast<int32_t>(history_->events.size()); p.kind = PastKind::Recent; p.year = static_cast<int16_t>(dateOf(now_).year); p.place = p.town = static_cast<int16_t>(T); p.weight = 2; p.house = c.P(old).house; p.rival = -1; p.soul = f.soul; p.text = dies ? was + " died in " + c.name_ + ", aged " + std::to_string(c.age(c.P(old))) + ", and " + f.heir + " carried on" : was + " handed everything to " + f.heir + " and sat down for the first time in years"; history_->events.push_back(p); }
   { const Id me = d.player_; if (d.P(me).household >= 0 && !d.P(me).family.empty()) d.happen(Ev::Settled, me, None, d.P(me).act.place, 2, 0); }
   return dies ? given + " is gone. You are " + f.heir + (stranger ? ", who had the name and got the letter." : ", and there is a great deal to do.") : "You are " + f.heir + " now. " + given + " is still there, at the table, telling you how it used to be done.";
 }
-bool Region::lifeSound() const { const Life& w = *life_; if (w.line.size() > 10000) return false; for (const Forebear& f : w.line) if (f.town < 0 || f.town >= size() || f.soul < 0 || f.soul >> 20 != f.town || (f.soul & 0xfffff) >= static_cast<int32_t>(town(f.town).people_.size())) return false; for (const auto& t : towns_) { const Hearth& h = t->hearth_; if (h.missed < 0 || h.missed > 100 || h.shifts < 0) return false; } return true; }
+bool Region::lifeSound() const { const Life& w = *life_; if (w.line.size() > 10000) return false; for (const Forebear& f : w.line) if (f.town < 0 || f.town >= size() || f.soul < 0 || f.soul >> 20 != f.town || (f.soul & 0xfffff) >= static_cast<int32_t>(town(f.town).people_.size())) return false; for (const auto& t : towns_) { const Hearth& h = t->hearth_; if (h.missed < 0 || h.missed > 100 || h.shifts < 0 || h.shifts > 2 || h.byHand < 0 || h.byHand > 1000) return false; } return true; }
 
 }  // namespace hz

@@ -47,7 +47,7 @@ struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villa
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
-  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court; friend struct Revel;
+  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker;
  public:
   explicit Region(const RegionConfig& cfg);
   Region() = default;
@@ -228,6 +228,25 @@ class Region {
   DeedResult dice(int stake, bool cheat);               // in the tavern, or at a festival
   DeedResult swearKin(Id who);                          // as binding as blood
 
+  // The Five Hands, and the contracts they live on. Contracts are numbered by Job::id. guild.cpp
+  const Guilds& guilds() const { return *guilds_; }
+  std::vector<Id> handPeople(Hand h) const;             // members in the player's town; nobody, until a hidden Hand has been found
+  std::vector<int32_t> jobsHere() const;                // the player's own first, then what is on offer in this town
+  std::string jobTitle(int32_t id) const;               // "Guard the Salt and Sparrow"
+  std::string jobText(int32_t id) const;
+  float jobPay(int32_t id) const;                       // what the player would be handed, after the Hand has had its share
+  std::vector<std::string> jobWays(int32_t id) const;   // the ways it can be done, in the order workJob() counts them
+  std::string jobRefusal(int32_t id, int way) const;    // why not now, or empty
+  std::string joinRefusal(Hand h) const;
+  DeedResult seekHand(Hand h);                          // an evening in the tavern, asking after the ones that hide
+  DeedResult joinHand(Id member);
+  DeedResult leaveHand(Hand h);
+  DeedResult takeJob(int32_t id);
+  DeedResult dropJob(int32_t id);
+  DeedResult workJob(int32_t id, int way);
+  DeedResult warnOf(int32_t id);                        // tell whoever it is aimed at
+  DeedResult turnIn(Id member);                         // give one of the hidden Hands to the watch
+
   // Crimes, clues and trials. Cases are numbered by Case::id. justice.cpp
   const Justice& justice() const { return *justice_; }
   std::string caseText(int32_t id) const;               // what is known about it in the town
@@ -348,6 +367,9 @@ class Region {
   void openCustoms(uint64_t seed);
   void revels(int hour);
   bool customsSound() const;
+  void openHands(uint64_t seed);
+  void handsHourly(int hour);
+  bool handsSound() const;
   bool castOut(int town, Id who, int days);            // magic.cpp: to live somewhere else until they are forgotten
   bool strifeSound() const;
   bool realmSound() const;
@@ -415,6 +437,7 @@ class Region {
   std::unique_ptr<Strife> strife_;
   std::unique_ptr<Justice> justice_;
   std::unique_ptr<Customs> customs_;
+  std::unique_ptr<Guilds> guilds_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
   bool outside_ = false; Vec2 cell_{};                  // out in the country, when the game says so

@@ -6,6 +6,7 @@
 #include "horizon/strife.h"
 #include "horizon/justice.h"
 #include "horizon/custom.h"
+#include "horizon/guild.h"
 #include "horizon/world.h"
 #include "horizon/deep.h"
 #include "horizon/history.h"
@@ -32,7 +33,7 @@ struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = lor
 
 struct PersonView { Vec2 pos; int8_t floor; bool walking, indoors; };  // metres
 
-enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths, Magic, Sights, Tastes, Faith, Crown, Peoples, Law, Customs };  // for Past, `about` counts how many old stories they have already told
+enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths, Magic, Sights, Tastes, Faith, Crown, Peoples, Law, Customs, Hands };  // for Past, `about` counts how many old stories they have already told
 enum class Deed : uint8_t { Chat, Compliment, Joke, Insult, Gift, Flirt, HelpWork, Threaten, Fight, Rumour, Steal, AskWork, Apologise };
 
 struct DeedResult { bool ok = false; std::string text; };
@@ -48,7 +49,7 @@ class Region;
 constexpr Id kOutsider = -3;  // describe() for the ears of someone from elsewhere
 
 class Town {
-  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Herald; friend struct Court; friend struct Revel;
+  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker;
  public:
   explicit Town(const TownConfig& cfg);
   Town() = default;  // empty; only useful as a target for load()
@@ -106,6 +107,7 @@ class Town {
   std::string strifeTalk(const Person& p) const;
   std::string lawTalk(const Person& p) const;
   std::string customTalk(const Person& p) const;  // custom.cpp
+  std::string handTalk(const Person& p, bool trusted) const;  // guild.cpp
   bool windowLamp(Id home) const;          // a lamp burns in the window for the first nine nights of a child's life
   std::string say(Id speaker, Topic topic, Id about = None) const;  // to the player
 
@@ -138,6 +140,10 @@ class Town {
   DeedResult leaveHome();
   DeedResult sleepAtHome();                            // until seven in the morning
   DeedResult workShift();                              // four hours
+  std::string workRefusal() const;                     // why they could not start work now, or empty
+  // One piece of work that the game let the player do themselves, with care from 0 (botched) to 1 (perfect). They must be standing at
+  // Business::place or Business::workplace, and stay there. Eight hours a day, pieces and shifts together.
+  DeedResult workByHand(int minutes, float care);
   DeedResult quitWork();
   void setRegularHours(bool on) { hearth_.regular = on; }  // go in every day without being told
   float shopPrice(Id business) const;
@@ -339,6 +345,7 @@ class Town {
   const Strife* strife_ = nullptr;        // likewise
   const Justice* justice_ = nullptr;      // likewise
   const Customs* customs_ = nullptr;      // likewise
+  const Guilds* guilds_ = nullptr;        // likewise
   const Craft* craft_ = nullptr;          // likewise
   bool founder_ = false, pot_ = true;     // led by the player who started it, and whether the chest feeds the hungry
   Id raising_ = None; float laid_ = 0;    // what its people are building together, and the hours put in since it was last looked at

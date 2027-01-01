@@ -8,7 +8,7 @@ namespace hz {
 struct Hearth {
   bool bought = false, hopes = true, regular = true;   // hopes: they would welcome a child. regular: they keep their hours at work without being told
   int32_t rentDue = 0, missed = 0;                     // the day the rent is due, and how many weeks are owing
-  int32_t shiftDay = -1, shifts = 0, lastWorked = 0;
+  int32_t shiftDay = -1, shifts = 0, lastWorked = 0, byHand = 0;  // byHand: minutes worked piece by piece that day
   int32_t eveningDay = -1, teachDay = -1, adoptDay = -999;
 };
 

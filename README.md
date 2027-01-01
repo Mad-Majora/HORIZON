@@ -56,6 +56,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 `Customs` (`horizon/custom.h`, `src/custom.cpp`) is how people do things. Each people keeps the ways of the land it came from: what they say at the door, what happens when a child is born or comes of age, and how they marry. Festivals hold contests. `Region::invitations()`, `attend()`, `compete()`, `perform()`, `dice()` and `swearKin()` are the player's side of it. What a festival or a custom is belongs to the lore workbook, so change `kWays` only to match it.
 
+`Guilds` (`horizon/guild.h`, `src/guild.cpp`) is the Five Hands: thieves, assassins, mercenaries, mages and merchants, each a handful of real people in real towns. Contracts come from things that happened: a debt, a theft, an illness, a hatred. The client pays when the contract is posted, members take on whatever the player leaves, and what they do is seen, remembered and tried like any other crime. `Region::jobsHere()`, `takeJob()`, `workJob()`, `seekHand()`, `joinHand()`, `warnOf()` and `turnIn()` are the player's side of it. A wronged Hand sends somebody at night.
+
 The same seed always gives the same world, on every compiler and in the browser. Keep it that way: take all randomness from the town's own `Rng`, never draw from it twice inside one call or expression (compilers differ on the order), and add any new state to `serialize()` in `save.cpp`.
 
 ## Build the browser viewer
