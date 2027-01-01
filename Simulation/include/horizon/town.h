@@ -140,6 +140,10 @@ class Town {
   DeedResult leaveHome();
   DeedResult sleepAtHome();                            // until seven in the morning
   DeedResult workShift();                              // four hours
+  std::string workRefusal() const;                     // why they could not start work now, or empty
+  // One piece of work that the game let the player do themselves, with care from 0 (botched) to 1 (perfect). They must be standing at
+  // Business::place or Business::workplace, and stay there. Eight hours a day, pieces and shifts together.
+  DeedResult workByHand(int minutes, float care);
   DeedResult quitWork();
   void setRegularHours(bool on) { hearth_.regular = on; }  // go in every day without being told
   float shopPrice(Id business) const;

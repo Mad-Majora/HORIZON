@@ -96,7 +96,7 @@ template <class A> void fields(A& ar, Customs& c) { all(ar, c.wins, c.kin, c.kna
 template <class A> void fields(A& ar, Justice& j) { all(ar, j.list, j.seen, j.next, j.tried, j.guilty, j.wronged, j.righted, j.solved, j.dice); }
 template <class A> void fields(A& ar, Magic& m) { all(ar, m.mana, m.wards, m.spells, m.shining, m.shine, m.mages, m.haunts, m.hexes, m.dread, m.charges, m.exiles, m.temper, m.fear, m.seen, m.next, m.dice, m.known, m.strain, m.blessed, m.lesson, m.wonders, m.laid, m.banished, m.cleared); }
 
-template <class A> void fields(A& ar, Hearth& h) { all(ar, h.bought, h.hopes, h.regular, h.rentDue, h.missed, h.shiftDay, h.shifts, h.lastWorked, h.eveningDay, h.teachDay, h.adoptDay); }
+template <class A> void fields(A& ar, Hearth& h) { all(ar, h.bought, h.hopes, h.regular, h.rentDue, h.missed, h.shiftDay, h.shifts, h.lastWorked, h.byHand, h.eveningDay, h.teachDay, h.adoptDay); }
 template <class A> void fields(A& ar, Forebear& f) { all(ar, f.soul, f.name, f.heir, f.born, f.ended, f.town, f.died); }
 template <class A> void fields(A& ar, Landmark& l) { all(ar, l.id, l.kind, l.name, l.x, l.y, l.year, l.house, l.figure, l.event, l.ruined, l.reach, l.town, l.look, l.seen); }
 template <class A> void fields(A& ar, Sights& s) { all(ar, s.list); }
