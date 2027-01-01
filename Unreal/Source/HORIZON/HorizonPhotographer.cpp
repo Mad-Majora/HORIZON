@@ -144,6 +144,7 @@ bool AHorizonPhotographer::SetUpShot()
 			{
 				if (Pl.kind != hz::PlaceKind::Square) { continue; }
 				const FVector Fire = Sim->GetTownOrigin(New) + FVector((Pl.tx + Pl.tw / 2.0) * hz::kTile, (Pl.ty + Pl.th / 2.0) * hz::kTile, 0) * 100.0;
+				Sim->PlacePlayer(Fire);  // so that the people there are drawn
 				Aim.Yaw = 215.0;
 				Where = Fire - FRotator(0, Aim.Yaw, 0).Vector() * View.Offset.X + FVector(0, 0, View.Offset.Z);
 				break;
