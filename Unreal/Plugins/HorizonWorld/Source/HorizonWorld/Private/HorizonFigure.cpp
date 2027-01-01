@@ -419,6 +419,21 @@ Pose pose(Doing doing, float stride, float time, float seed)
 		}
 		break;
 	}
+	case Doing::Dance:
+	{
+		// Hands joined in a ring, and everybody on the same beat: step, and hop on it.
+		const float beat = time * 0.9f, s = wave(beat), hop = std::fabs(s);
+		v[P::OutL] = v[P::OutR] = 62 + 10 * hop; v[P::ShoulderL] = v[P::ShoulderR] = 16; v[P::ElbowL] = v[P::ElbowR] = 26;
+		v[P::KneeL] = 10 + 62 * clamp01(s); v[P::KneeR] = 10 + 62 * clamp01(-s); v[P::HipL] = v[P::KneeL] * 0.62f; v[P::HipR] = v[P::KneeR] * 0.62f;
+		v[P::SplayL] = v[P::SplayR] = 7; v[P::Lean] = 5 * s; v[P::Bend] = 2; v[P::Nod] = -5; v[P::Turn] = -12 + look * 30; v[P::Twist] = 4 * s;
+		break;
+	}
+	case Doing::Clap:
+	{
+		const float s = wave(time * 0.9f), hop = std::fabs(s);  // in time with the dancers
+		v[P::ShoulderL] = v[P::ShoulderR] = 38 + look * 8; v[P::ElbowL] = v[P::ElbowR] = 76; v[P::OutL] = v[P::OutR] = 12 - 25 * hop; v[P::Lean] = 3 * s; v[P::KneeL] = v[P::KneeR] = 5 + 7 * hop; v[P::HipL] = v[P::HipR] = v[P::KneeL] * 0.5f; v[P::Turn] = look * 22; v[P::Nod] = -3;
+		break;
+	}
 	case Doing::Throw:
 	{
 		const float s = 0.5f + 0.5f * wave(time * 0.4f + seed);

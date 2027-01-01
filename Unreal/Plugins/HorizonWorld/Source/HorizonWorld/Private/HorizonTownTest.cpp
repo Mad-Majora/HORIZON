@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HorizonCloth.h"
+#include "HorizonFeast.h"
 #include "HorizonFire.h"
 #include "HorizonCountry.h"
 #include "HorizonFolk.h"
@@ -15,6 +16,7 @@
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
 #include "Materials/MaterialInterface.h"
+#include "horizon/region.h"
 #include "horizon/town.h"
 
 // Starts the project's own game mode in an empty Unreal world with no window, the way pressing Play does.
@@ -256,6 +258,37 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("After %d days %d buildings stand, and are drawn (%d)"), Days, Built(), Camp->GetDressedCount()), Built() > 0 && Camp->GetDressedCount() == Built());
 			AddInfo(FString::Printf(TEXT("The first town had %d roofs and %d loose things, and now has %d and %d"), Roofs, Things, Preview->GetDressedCount(), Preview->GetPropCount()));
 			Camp->Destroy();
+		}
+
+		// The next festival that is held out in the square: dressed for the day, and danced in the evening.
+		hz::feast::Ground Square;
+		TestEqual(TEXT("There are no tables in the square on an ordinary day"), Preview->GetFeastCount(), 0);
+		for (int32 Try = 0; Try < 3 && !Sim->GetFeast(Square); ++Try)
+		{
+			Sim->SkipToHour(6.f);
+			Sim->SkipDays(FMath::Max(Sim->GetDaysToFestival(), Try > 0 ? 1 : 0));
+		}
+		if (TestTrue(TEXT("There is a festival to go to"), Sim->GetFeast(Square)))
+		{
+			const FVector Middle = Sim->GetTownOrigin(Sim->GetTownIndex()) + FVector(Square.x, Square.y, 0) * 100.0;
+			if (Folk) { Folk->SetActorLocation(Middle); }
+			Sim->MinutesPerSecond = 0.2f;
+			Sim->SkipToHour(18.f);
+			Pass(60);
+			TestTrue(FString::Printf(TEXT("The square is dressed for the festival (%d tables and such)"), Preview->GetFeastCount()), Preview->GetFeastCount() > 3);
+			int32 Part[3] = {}, Away = 0;
+			for (const FHorizonStanding& S : Sim->GetStanding())
+			{
+				if (S.Feasting < 0 || S.Feasting > 2) { continue; }
+				++Part[S.Feasting];
+				Away += FMath::Abs(S.Location.X - Middle.X) > Square.w * 50.0 || FMath::Abs(S.Location.Y - Middle.Y) > Square.h * 50.0;
+			}
+			TestTrue(FString::Printf(TEXT("People dance (%d), sit down to eat (%d) and look on (%d)"), Part[0], Part[1], Part[2]), Part[0] > 5 && Part[1] > 5 && Part[2] > 0);
+			TestEqual(TEXT("All of them are in the square"), Away, 0);
+			if (Folk) { TestTrue(FString::Printf(TEXT("The dancers are drawn (%d)"), Folk->GetDoingCount(hz::figure::Doing::Dance)), Folk->GetDoingCount(hz::figure::Doing::Dance) > 5); }
+			Sim->SkipToHour(9.f);
+			Pass(30);
+			TestEqual(TEXT("The tables are gone in the morning"), Preview->GetFeastCount(), 0);
 		}
 
 		TArray<uint8> Saved, Again;

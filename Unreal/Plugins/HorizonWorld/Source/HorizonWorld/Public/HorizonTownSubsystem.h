@@ -5,7 +5,7 @@
 #include "Templates/UniquePtr.h"
 #include "HorizonTownSubsystem.generated.h"
 
-namespace hz { class Town; class Region; class Country; struct DeedResult; namespace depths { struct Plan; } }
+namespace hz { class Town; class Region; class Country; struct DeedResult; namespace depths { struct Plan; } namespace feast { struct Ground; } }
 
 UENUM(BlueprintType)
 enum class EHorizonTopic : uint8 { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell };
@@ -37,7 +37,15 @@ struct HORIZONWORLD_API FHorizonResident
 };
 
 /** Someone alive and in town, and where. */
-struct FHorizonStanding { int32 Id = -1; FVector Location = FVector::ZeroVector; bool bWalking = false; };
+struct FHorizonStanding
+{
+	int32 Id = -1;
+	FVector Location = FVector::ZeroVector;
+	bool bWalking = false;
+	/** What they do at a festival, in the order of hz::feast::Part, and which way they look. Below zero is anywhere else. */
+	int32 Feasting = -1;
+	float Yaw = 0.f;
+};
 
 /** One list of things the player can do now, numbered from 0. */
 struct FHorizonSheet { FString Title, Note; TArray<FString> Labels; TArray<bool> Dark; bool bNext = false; };  // bNext: the last choice led here
@@ -175,6 +183,10 @@ public:
 
 	/** The same, with who is walking. Worked out once for each moment, however often it is asked for. */
 	const TArray<FHorizonStanding>& GetStanding(int32 Index = -1) const;
+	/** The square, if it is dressed for a festival today. */
+	/** Until the next festival, in the square or in the temple. */
+	int32 GetDaysToFestival() const;
+	bool GetFeast(hz::feast::Ground& Out, int32 Index = -1) const;
 
 	UFUNCTION(BlueprintCallable, Category = "Horizon") FString Talk(int32 Id, EHorizonTopic Topic, int32 About = -1);
 	/** What stands in the player's way out in the country, or empty. */
@@ -229,7 +241,7 @@ private:
 	int32 Lives = 0;  // how many people the player has been
 	int32 PlayerPlace = -1;
 	FString Notice;
-	struct FGlance { double When = -1.0; int64 Changes = -1; TArray<FHorizonStanding> People; };
+	struct FGlance;
 	mutable TMap<int32, TUniquePtr<FGlance>> Glances;
 	int64 Changes = 0;  // counts whatever may move people without the clock moving
 	TOptional<FHorizonWeather> Forced;

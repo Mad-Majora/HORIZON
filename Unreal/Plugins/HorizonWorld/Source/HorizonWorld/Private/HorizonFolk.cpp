@@ -3,6 +3,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "HorizonFeast.h"
 #include "HorizonTownSubsystem.h"
 #include "MaterialDomain.h"
 #include "Materials/Material.h"
@@ -119,6 +120,13 @@ void AHorizonFolk::Tick(float DeltaTime)
 		const float Tall = Grown * static_cast<float>(hz::folkInfo(P.folk).height) * (P.female ? 0.95f : 1.01f) * (0.96f + 0.08f * (Mixed(Now.Id, 2) % 100) / 100.f);
 		const bool bSkirt = P.female;
 		Doing Does = Now.bWalking ? Doing::Walk : DoingOf(*Here, P, Age);
+		if (Now.Feasting >= 0)
+		{
+			const hz::feast::Part Part = static_cast<hz::feast::Part>(Now.Feasting);
+			Does = Part == hz::feast::Part::Dance ? Doing::Dance : Part == hz::feast::Part::Sit ? (Now.Id % 2 ? Doing::Eat : Doing::Drink) : Now.Id % 3 ? Doing::Clap : Doing::Talk;
+			Soul.Rest = Now.Yaw;
+			Soul.Arrived = P.arriveT;
+		}
 		if (Age < 1) { Does = Doing::Lie; }
 		FVector At = Now.Location;
 		// Some of those at play chase around in a ring.
@@ -205,6 +213,7 @@ void AHorizonFolk::Tick(float DeltaTime)
 		Pose Target = pose(Does, Soul.Stride, Time, Seed);
 		if (bSkirt && Target.v[Pose::KneeL] > 100.f && Does == Doing::Play) { Target = pose(Does, Soul.Stride, Time, Seed + 0.0137f); }  // no squatting in a long skirt
 		if (bSkirt && Does == Doing::Walk) { shorten(Target); }
+		if (bSkirt && Does == Doing::Dance) { for (const int32 Bend : { Pose::HipL, Pose::HipR, Pose::KneeL, Pose::KneeR }) { Target.v[static_cast<size_t>(Bend)] *= 0.45f; } }  // small steps
 		if (Player && ToPlayer.Size() < 420.0 && Does != Doing::Lie && Does != Doing::Pray && Does != Doing::Walk)
 		{
 			const float Turn = FRotator::NormalizeAxis(static_cast<float>(ToPlayer.Rotation().Yaw) - Soul.Yaw);
@@ -291,7 +300,7 @@ void AHorizonFolk::Tick(float DeltaTime)
 		case Doing::Throw: Put(Bit::Bucket, B.hand[1], Wood); break;
 		default: break;
 		}
-		if (Seated(Does)) { Put(Bit::Stool, Joint::make({ 0, 0, 45.f / Tall }), Wood); }
+		if (Seated(Does) && Now.Feasting < 0) { Put(Bit::Stool, Joint::make({ 0, 0, 45.f / Tall }), Wood); }
 	}
 	for (FHorizonCrowd& Part : Parts) { Part.Flush(); }
 	for (auto It = Souls.CreateIterator(); It; ++It) { if (It.Value().Seen != GFrameCounter) { It.RemoveCurrent(); } }

@@ -1,5 +1,6 @@
 #include "HorizonTownPreview.h"
 
+#include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -11,6 +12,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonCountry.h"
+#include "HorizonFeast.h"
 #include "HorizonMasonry.h"
 #include "HorizonShapes.h"
 #include "HorizonTownSubsystem.h"
@@ -152,6 +154,8 @@ uint32 AHorizonTownPreview::WhatRises() const
 	if (!Town) { return 0; }
 	const hz::Region& Region = *Sim->GetRegion();
 	uint32 H = 1;
+	hz::feast::Ground Square;
+	if (Sim->GetFeast(Square, TownIndex)) { H = HashCombine(H, GetTypeHash(Square.seed)); }
 	for (const hz::Dwelling& D : Region.homestead().houses) { if (D.town == TownIndex && !D.done) { H = HashCombine(H, GetTypeHash(D.place * 1000 + FMath::CeilToInt32(D.work / 8.f))); } }
 	if (const int32 I = Region.colonyOf(TownIndex); I >= 0)
 	{
@@ -171,6 +175,8 @@ void AHorizonTownPreview::BuildWorks()
 	Flames.SetNum(SteadyFlames);
 	if (Works) { Works->DestroyComponent(); }
 	Works = nullptr;
+	for (UBoxComponent* Each : Laid) { if (Each) { Each->DestroyComponent(); } }
+	Laid.Reset();
 	const hz::Town* Town = GetTown();
 	if (!Town || !Masonry) { return; }
 	const hz::Region& Region = *GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetRegion();
@@ -215,6 +221,26 @@ void AHorizonTownPreview::BuildWorks()
 			}
 			break;
 		}
+	}
+	hz::feast::Ground Square;
+	if (GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetFeast(Square, TownIndex))
+	{
+		const hz::masonry::Work Dressed = hz::feast::dress(Square);
+		hz::masonry::join(All.walls, Dressed.walls);
+		hz::masonry::join(All.glow, Dressed.glow);
+		auto At = [this](const hz::figure::V3& P) { return GetActorLocation() + FVector(P.x, P.y, P.z) * 100.0; };
+		for (const hz::feast::Light& Each : hz::feast::lights(Square)) { Flames.Add({ At(Each.at), !Each.fire, Each.strong }); }
+		for (const hz::feast::Box& Each : hz::feast::solid(Square))
+		{
+			UBoxComponent* Box = NewObject<UBoxComponent>(this);
+			Box->SetupAttachment(RootComponent);
+			Box->SetBoxExtent((At(Each.high) - At(Each.low)) / 2.0);
+			Box->SetCollisionProfileName(TEXT("BlockAll"));
+			Box->RegisterComponent();
+			Box->SetWorldLocation((At(Each.high) + At(Each.low)) / 2.0);
+			Laid.Add(Box);
+		}
+		UntilRelight = 0.f;
 	}
 	if (All.walls.faces.empty()) { return; }
 	Works = NewObject<UProceduralMeshComponent>(this);
@@ -820,7 +846,9 @@ void AHorizonTownPreview::UpdateLights(float DeltaTime, float Hour)
 		const FFlame& Flame = Flames[LitFlames[I]];
 		Lights[I]->SetWorldLocation(Flame.Where);
 		const float Flicker = 1.f + 0.18f * FMath::PerlinNoise1D(Time * 5.f + LitFlames[I] * 13.7f);
-		Lights[I]->SetIntensity((Flame.bLantern ? 700.f : 1300.f) * Flicker);
+		Lights[I]->SetIntensity((Flame.bLantern ? 700.f : 1300.f) * Flame.Strong * Flicker);
+		const float Wide = 900.f * FMath::Sqrt(FMath::Max(1.f, Flame.Strong));
+		if (Lights[I]->AttenuationRadius != Wide) { Lights[I]->SetAttenuationRadius(Wide); }
 	}
 }
 

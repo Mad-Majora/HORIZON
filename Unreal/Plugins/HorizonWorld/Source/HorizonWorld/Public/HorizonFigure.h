@@ -40,7 +40,7 @@ enum class Bit : uint8_t { Torso, Hem, Skirt, Lap, UpperArm, Forearm, Hand, Thig
 constexpr int Bits = static_cast<int>(Bit::Count);
 Mesh shape(Bit bit);
 
-enum class Doing : uint8_t { Stand, Walk, Sit, Eat, Drink, Read, Lie, Hammer, Knead, Sweep, Talk, Pray, Mourn, Play, Throw, Dig, Count };
+enum class Doing : uint8_t { Stand, Walk, Sit, Eat, Drink, Read, Lie, Hammer, Knead, Sweep, Talk, Pray, Mourn, Play, Throw, Dig, Dance, Clap, Count };
 
 /** The bend of every joint, in degrees, and the height of the hips. Two of these can be mixed. */
 struct Pose

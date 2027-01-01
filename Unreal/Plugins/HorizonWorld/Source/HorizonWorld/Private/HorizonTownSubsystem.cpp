@@ -6,9 +6,20 @@
 #include "HorizonCountry.h"
 #include "HorizonDepths.h"
 #include "HorizonDoings.h"
+#include "HorizonFeast.h"
 #include "Stats/Stats.h"
 #include "horizon/region.h"
 
+struct UHorizonTownSubsystem::FGlance
+{
+	double When = -1.0, Seconds = 0.0;
+	int64 Changes = -1;
+	TArray<FHorizonStanding> People;
+	// At a festival: whose place is whose, and how far everybody is from where they would be otherwise.
+	std::vector<hz::figure::V3> Room;
+	TMap<int32, int32> Places;
+	TMap<int32, FVector> Aside;
+};
 struct UHorizonTownSubsystem::FOffered { std::vector<hz::Sheet> Sheets; hz::Bench Bench; };
 
 // The generated code destroys the TUniquePtr members, so it has to be compiled here, where their types are complete.
@@ -399,6 +410,28 @@ void UHorizonTownSubsystem::GetResidentLocations(TArray<int32>& OutIds, TArray<F
 	}
 }
 
+int32 UHorizonTownSubsystem::GetDaysToFestival() const { return Region ? FMath::Max(0, Region->festivalDays()) : 0; }
+
+bool UHorizonTownSubsystem::GetFeast(hz::feast::Ground& Out, int32 Index) const
+{
+	const hz::Town* Town = GetTown(Index < 0 ? Here : Index);
+	if (!Town) { return false; }
+	for (const hz::Gathering& G : Town->gatherings())
+	{
+		if (G.kind != hz::GatherKind::Festival || G.place < 0 || Town->now() / hz::kDay != G.start / hz::kDay) { continue; }
+		const hz::Place& Pl = Town->places()[static_cast<size_t>(G.place)];
+		if (!Pl.outdoor) { continue; }  // in the winter it is in the temple
+		Out.x = (Pl.tx + Pl.tw / 2.f) * hz::kTile;
+		Out.y = (Pl.ty + Pl.th / 2.f) * hz::kTile;
+		Out.w = Pl.tw * hz::kTile;
+		Out.h = Pl.th * hz::kTile;
+		Out.season = static_cast<int>(hz::dateOf(G.start).season);
+		Out.seed = static_cast<uint32_t>(Index < 0 ? Here : Index) * 31u + static_cast<uint32_t>(G.start / hz::kDay);
+		return true;
+	}
+	return false;
+}
+
 const TArray<FHorizonStanding>& UHorizonTownSubsystem::GetStanding(int32 Index) const
 {
 	const int32 Which = Index < 0 ? Here : Index;
@@ -408,15 +441,54 @@ const TArray<FHorizonStanding>& UHorizonTownSubsystem::GetStanding(int32 Index) 
 	if (!Town) { Kept->People.Reset(); return Kept->People; }
 	const double Now = static_cast<double>(Town->now()) + Fraction;
 	if (Kept->When == Now && Kept->Changes == Changes) { return Kept->People; }
+	const double Seconds = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	const bool bJumped = FMath::Abs(Now - Kept->When) > 3.0;
+	const double Reach = bJumped ? 1e9 : FMath::Clamp(Seconds - Kept->Seconds, 0.0, 1.0) * 190.0;
+	Kept->Seconds = Seconds;
 	Kept->When = Now;
 	Kept->Changes = Changes;
 	Kept->People.Reset();
 	const FVector Origin = GetTownOrigin(Which);
+	hz::feast::Ground Square;
+	const bool bFeast = GetFeast(Square, Which);
+	if (!bFeast) { Kept->Places.Reset(); Kept->Room.clear(); }
+	else if (Kept->Room.empty()) { Kept->Room = hz::feast::spots(Square); }
+	TSet<int32> Taken;
+	for (const TPair<int32, int32>& Each : Kept->Places) { Taken.Add(Each.Value); }
+	int32 Free = 0;
 	for (const hz::Person& P : Town->people())
 	{
 		if (!P.alive || !P.inTown || P.player) { continue; }
 		const hz::PersonView V = Town->view(P.id, Now);
-		Kept->People.Add({ P.id, Origin + ToUnreal(V), V.walking });
+		FHorizonStanding Stands{ P.id, Origin + ToUnreal(V), V.walking };
+		// The simulation only knows that they are in the square. Who dances, who eats and who looks on is settled here.
+		FVector Aside = FVector::ZeroVector;
+		FVector* Was = Kept->Aside.Find(P.id);
+		const bool bThere = bFeast && P.act.kind == hz::Act::Attend && !V.walking && !V.indoors && FMath::Abs(V.pos.x - Square.x) <= Square.w / 2 + 1 && FMath::Abs(V.pos.y - Square.y) <= Square.h / 2 + 1;
+		if (bThere)
+		{
+			int32* Place = Kept->Places.Find(P.id);
+			if (!Place)
+			{
+				while (Taken.Contains(Free)) { ++Free; }
+				Taken.Add(Free);
+				Place = &Kept->Places.Add(P.id, Free);
+			}
+			const hz::feast::Guest Guest = hz::feast::guest(Square, Kept->Room, *Place, static_cast<float>(FMath::Fmod(Seconds, 36000.0)));
+			Aside = Origin + FVector(Guest.at.x, Guest.at.y, Guest.at.z) * 100.0 - Stands.Location;
+			Stands.Feasting = static_cast<int32>(Guest.part);
+			Stands.Yaw = FMath::RadiansToDegrees(Guest.yaw);
+		}
+		else if (!V.walking) { Kept->Places.Remove(P.id); }
+		if (bThere || Was)
+		{
+			// They walk over to it, and back.
+			const FVector Before = Was ? *Was : FVector::ZeroVector, After = V.indoors ? Aside : FMath::VInterpConstantTo(Before, Aside, 1.f, static_cast<float>(Reach));
+			if (!After.Equals(Aside, 40.0)) { Stands.bWalking = true; Stands.Feasting = -1; }
+			Stands.Location += After;
+			if (!bThere && After.IsNearlyZero(1.0)) { Kept->Aside.Remove(P.id); } else { Kept->Aside.Add(P.id, After); }
+		}
+		Kept->People.Add(Stands);
 	}
 	return Kept->People;
 }
