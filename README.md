@@ -58,6 +58,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 `Guilds` (`horizon/guild.h`, `src/guild.cpp`) is the Five Hands: thieves, assassins, mercenaries, mages and merchants, each a handful of real people in real towns. Contracts come from things that happened: a debt, a theft, an illness, a hatred. The client pays when the contract is posted, members take on whatever the player leaves, and what they do is seen, remembered and tried like any other crime. `Region::jobsHere()`, `takeJob()`, `workJob()`, `seekHand()`, `joinHand()`, `warnOf()` and `turnIn()` are the player's side of it. A wronged Hand sends somebody at night.
 
+`Animals` (`horizon/kept.h`, `src/kept.cpp`) are the ones that live with people. Every dog, cat and horse has a name, a nature and an owner, and a dog whose owner dies waits until somebody takes it in. The player can buy one, win over a wild band a little at a time with `approach()`, take one by rope, or raise a gryphon from an egg. Trust makes them useful and cruelty is paid back later. `ride()` makes every journey quicker: a game that moves the player itself should multiply their speed by `ridePace()`. `animalPlace()` says where to draw one.
+
 The same seed always gives the same world, on every compiler and in the browser. Keep it that way: take all randomness from the town's own `Rng`, never draw from it twice inside one call or expression (compilers differ on the order), and add any new state to `serialize()` in `save.cpp`.
 
 ## Build the browser viewer

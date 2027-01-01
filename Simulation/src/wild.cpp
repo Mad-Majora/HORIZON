@@ -16,9 +16,11 @@ const Nature kNature[kBeasts] = {
   {"troll", "trolls", "", 3, 9, 1.4f, 0.3f, 4, 1, 3, 0, 0.30f, {0, 0.3f, 0.2f, 0.2f, 0.5f, 1, 0.9f}},
   {"gryphon", "gryphons", "a pair of ", 2, 6, 0.7f, 0.25f, 22, 2, 2, 0.1f, 0.18f, {0, 0.2f, 0.3f, 0.3f, 0.2f, 0.9f, 1}},
   {"barrow-wight", "barrow-wights", "", 0, 1.8f, 0, 0, 3, 4, 3, 0, 0.30f, {0, 0.1f, 1, 1, 1, 1, 0.3f}},
-  {"wyrm", "wyrms", "", 9, 24, 4, 0.13f, 30, 1, 1, 0, 0.45f, {0, 0.2f, 0.3f, 0.3f, 0.3f, 0.9f, 1}}};
+  {"wyrm", "wyrms", "", 9, 24, 4, 0.13f, 30, 1, 1, 0, 0.45f, {0, 0.2f, 0.3f, 0.3f, 0.3f, 0.9f, 1}},
+  {"lake serpent", "lake serpents", "", 7, 16, 2, 0.15f, 9, 1, 1, 0, 0.25f, {0, 1, 0, 0, 0, 0, 0}}};
 const Nature& nature(Beast k) { return kNature[static_cast<int>(k)]; }
 bool grazes(Beast k) { return k <= Beast::Aurochs; }
+bool swims(Beast k) { return k == Beast::Serpent; }
 bool flies(Beast k) { return k == Beast::Gryphon || k == Beast::Wyrm; }
 size_t ix(int i) { return static_cast<size_t>(i); }
 constexpr int kBlock = 4;
@@ -68,6 +70,7 @@ struct Wildlife {
   }
   bool spot(Beast k, float& x, float& y, bool border) {
     const int n = r.map_.n; float best = 0; bool ok = false;
+    if (swims(k)) { for (int b = 3; b < n - 3; ++b) for (int a = 3; a < n - 3; ++a) if (r.map_.at(a, b) == Land::River) { const float u = static_cast<float>(a) + 0.5f, v = static_cast<float>(b) + 0.5f; float d; nearTown(u, v, d); const float s = static_cast<float>(r.map_.flow[ix(b * n + a)]) + rng.range(0, 40); if (d > 5 && s > best) { best = s; x = u; y = v; ok = true; } } return ok; }  // the deepest water there is
     for (int i = 0; i < 60; ++i) {
       int a = rng.between(3, n - 4), b = rng.between(3, n - 4); if (border) { const int s = rng.below(4); (s < 2 ? a : b) = s % 2 ? n - 4 : 3; }
       const float u = static_cast<float>(a) + 0.5f, v = static_cast<float>(b) + 0.5f; float d; nearTown(u, v, d); if (d < (dangerous(k) ? 9 : 4)) continue;
@@ -110,6 +113,7 @@ struct Wildlife {
       const float x = b.x + dx * t[0] - dy * t[1], y = b.y + dx * t[1] + dy * t[0]; const float hi = static_cast<float>(r.map_.n) - 1.5f;
       if (x < 1.5f || y < 1.5f || x > hi || y > hi) continue;
       if (!flies(b.kind) && land(x, y) == Land::Sea) continue;
+      if (swims(b.kind) && land(x, y) != Land::River) continue;
       float near; const int q = nearTown(x, y, near); if (near < edge(q) && toTown(b.x, b.y, q) > near) continue;  // nothing walks in among the houses
       b.x = x; b.y = y; return;
     }
@@ -117,7 +121,7 @@ struct Wildlife {
   }
   void seek(Band& b, int reach) {  // somewhere better
     const bool eats = grazes(b.kind); float best = -1e9f; b.goX = b.goY = -1;
-    for (int i = 0; i < 9; ++i) {
+    for (int i = 0; i < (swims(b.kind) ? 80 : 9); ++i) {
       const int x = clampi(static_cast<int>(b.x) + rng.between(-reach, reach), 2, r.map_.n - 3), y = clampi(static_cast<int>(b.y) + rng.between(-reach, reach), 2, r.map_.n - 3); const float u = static_cast<float>(x) + 0.5f, v = static_cast<float>(y) + 0.5f;
       const float like = likes(b.kind, land(u, v)); if (like <= 0) continue;
       float d; nearTown(u, v, d); float s = like * 2 + (eats ? grass(u, v) * 0.02f : 0) + rng.range(0, 0.4f);
@@ -155,6 +159,7 @@ struct Wildlife {
     if (b.kind == Beast::Bear && season() == Season::Winter) { b.act = Roam::Den; return; }
     b.fed = std::max(0.0f, b.fed - q.hunger);
     if (b.kind == Beast::Bear && b.fed < 55 && likes(Beast::Bear, land(b.x, b.y)) > 0.4f) b.fed += 0.45f;  // roots, berries and fish
+    if (swims(b.kind) && b.fed < 70) b.fed += 0.35f;  // fish, mostly
     if (b.fed < 60 || b.act == Roam::Hunt) {
       Band* prey = nullptr; float near = b.fed < 25 ? 26.0f : 15.0f;
       for (Band& o : w.bands) if (grazes(o.kind) && o.count > 0 && o.legend < 0 && (o.kind != Beast::Aurochs || b.count > 5 || monstrous(b.kind)) && (o.kind != Beast::Hare || b.kind == Beast::Wolf)) { const float d = apart(o.x, o.y, b.x, b.y); if (d < near) { near = d; prey = &o; } }
@@ -234,7 +239,7 @@ struct Wildlife {
         const float d = apart(at.x, at.y, b.x, b.y); if (d > 3.2f) continue;
         if (b.kind >= Beast::Wolf && rng.chance(0.5f)) report(j.stage == Stage::Out ? j.to : j.from, b);
         if (d > 1.5f) continue;
-        const float p = b.kind == Beast::Wolf ? (b.fed < 40 ? 0.35f : 0.02f) : b.kind == Beast::Bear ? 0.06f : b.kind == Beast::Boar ? (b.legend >= 0 ? 0.3f : 0.012f) : b.kind == Beast::Troll ? 0.4f : b.kind == Beast::Gryphon ? 0.12f : b.kind == Beast::Wight ? (night() ? 0.4f : 0.0f) : 0.45f;
+        const float p = b.kind == Beast::Wolf ? (b.fed < 40 ? 0.35f : 0.02f) : b.kind == Beast::Bear ? 0.06f : b.kind == Beast::Boar ? (b.legend >= 0 ? 0.3f : 0.012f) : b.kind == Beast::Troll ? 0.4f : b.kind == Beast::Gryphon ? 0.12f : b.kind == Beast::Wight ? (night() ? 0.4f : 0.0f) : b.kind == Beast::Serpent ? 0.06f : 0.45f;
         if (rng.chance(p)) { meet(j, b); break; }
       }
     }
@@ -435,6 +440,7 @@ void Region::toldOfBeasts(Journey& j, int t, const std::vector<Id>& here) {
 }
 
 // What the rest of the region needs from it.
+void Region::sweepWilds() { Wildlife(*this).tidy(); }
 std::vector<Id> Region::companions(int t, int want, bool bold) { return Wildlife(*this).volunteers(t, want, bold); }
 void Region::depart(int t, Id who, Why why) { Wildlife(*this).setOut(t, who, why); }
 void Region::homecome(int t, Id who) { Wildlife(*this).bringHome(t, who); }
@@ -449,10 +455,10 @@ float Region::celebrate(int32_t slain, const std::vector<Id>& party) { Wildlife 
 float Region::odds(int32_t band, Way how, int helpers) const {
   const Band* b = wilds_->find(band); if (!b || player_ < 0) return 0;
   const float craft = wilds_->craft; const Person& me = town(player_).P(town(player_).player_);
-  if (!dangerous(b->kind)) return clampf((how == Way::Stalk ? 0.38f : how == Way::Trap ? 0.45f : 0.12f) + craft * 0.0055f + armed() * (how == Way::Trap ? 0.0f : 0.09f) + static_cast<float>(helpers) * 0.06f, 0.05f, 0.95f);
-  const float us = (1.3f + craft * 0.055f + armed()) * (1 - me.injury) * (how == Way::Stalk ? 1.5f : how == Way::Trap ? 1.35f : 1.0f) + static_cast<float>(helpers) * 1.6f, q = us / (nature(b->kind).power * static_cast<float>(b->count) * (b->legend >= 0 ? 1.35f : 1.0f)); return clampf(q * q / (q * q + 1), 0.01f, 0.97f);
+  if (!dangerous(b->kind)) return clampf((how == Way::Stalk ? 0.38f : how == Way::Trap ? 0.45f : 0.12f) + craft * 0.0055f + armed() * (how == Way::Trap ? 0.0f : 0.09f) + static_cast<float>(helpers) * 0.06f + (how == Way::Trap ? 0.0f : 0.14f * noses(Kin::Dog) + (b->kind == Beast::Hare ? 0.25f * noses(Kin::Falcon) : 0.0f)), 0.05f, 0.95f);
+  const float us = (1.3f + craft * 0.055f + armed()) * (1 - me.injury) * (how == Way::Stalk ? 1.5f : how == Way::Trap ? 1.35f : 1.0f) + static_cast<float>(helpers) * 1.6f + beside(false), q = us / (nature(b->kind).power * static_cast<float>(b->count) * (b->legend >= 0 ? 1.35f : 1.0f)); return clampf(q * q / (q * q + 1), 0.01f, 0.97f);
 }
-int Region::huntMinutes(int32_t band, Way how) const { const Band* b = wilds_->find(band); if (!b || player_ < 0) return 0; const Site& s = sites_[ix(player_)]; const float d = Wildlife::apart(b->x, b->y, static_cast<float>(s.x) + 0.5f, static_cast<float>(s.y) + 0.5f); return 2 * (static_cast<int>(d * kCellKm * 19) + 10) + (how == Way::Trap ? 420 : how == Way::Stalk ? 150 : 45); }
+int Region::huntMinutes(int32_t band, Way how) const { const Band* b = wilds_->find(band); if (!b || player_ < 0) return 0; const Site& s = sites_[ix(player_)]; const float d = Wildlife::apart(b->x, b->y, static_cast<float>(s.x) + 0.5f, static_cast<float>(s.y) + 0.5f); return 2 * trek(static_cast<int>(d * kCellKm * 19) + 10) + (how == Way::Trap ? 420 : how == Way::Stalk ? 150 : 45); }
 
 DeedResult Region::hunt(int32_t band, Way how, int helpers) {
   sync(); if (player_ < 0 || !wilds_) return {false, ""};
@@ -489,7 +495,7 @@ DeedResult Region::hunt(int32_t band, Way how, int helpers) {
       else {
         const float hit = g.rng.range(0.25f, 0.6f); text = capital(b->legend >= 0 ? w.legends[ix(b->legend)] : what) + (b->count > 1 ? " turn on you." : " turns on you.");
         if (!party.empty() && g.rng.chance(0.6f)) { const Id v = party[ix(g.rng.below(static_cast<int>(party.size())))]; if (g.rng.chance(nature(b->kind).deadly)) { dead.push_back(v); w.lost.push_back({static_cast<int16_t>(t), v, g.code(*b, true), 0}); ++w.killed; ++b->kills; text += " " + c.fullName(v) + " does not get up again."; } else { g.wound(c.P(v), hit); text += " " + c.P(v).given + " is hurt, and you drag each other out of there."; } }
-        else { g.wound(p, turned(hit)); text += turned(hit) > 0.45f ? " You get away, but badly hurt." : " You get away bleeding."; }
+        else { const float took = shielded(turned(hit), text); g.wound(p, took); text += took > 0.45f ? " You get away, but badly hurt." : " You get away bleeding."; }
         slain = -2;
       }
     }
@@ -515,7 +521,7 @@ bool Region::waylaid(int to) {
   const int hours = static_cast<int>((j.arriveT - j.departT) / 60) + 1; Wildlife g(*this);
   for (int k = 0; k <= hours * 2; ++k) {
     const Vec2 p = where(j, static_cast<double>(j.departT) + k * 30.0); const int hour = static_cast<int>((now_ + k * 30) % kDay) / 60; const bool dark = hour >= 21 || hour < 5;
-    for (const Band& b : w.bands) { if (!hostile(b, dark)) continue; if (Wildlife::apart(p.x, p.y, b.x, b.y) > (b.kind == Beast::Boar ? 2.0f : 6.0f)) continue; if (g.rng.chance(b.kind == Beast::Boar ? 0.05f : 0.16f)) { w.facing = b.id; w.bound = static_cast<int16_t>(to); return true; } }
+    for (const Band& b : w.bands) { if (!hostile(b, dark)) continue; if (Wildlife::apart(p.x, p.y, b.x, b.y) > (b.kind == Beast::Boar || swims(b.kind) ? 2.0f : 6.0f)) continue; if (g.rng.chance(b.kind == Beast::Boar || swims(b.kind) ? 0.05f : 0.16f)) { w.facing = b.id; w.bound = static_cast<int16_t>(to); return true; } }
   }
   return false;
 }
@@ -526,19 +532,19 @@ void Region::noticed(Minute until) {
     if (w.facing >= 0) { const Band* b = w.find(w.facing); if (b) { const Vec2 q = where(*b, static_cast<double>(t)); if (Wildlife::apart(cell_.x, cell_.y, q.x, q.y) <= 9) continue; } w.facing = -1; }  // gone, or left behind
     if (t < wary_) continue;
     const int hour = static_cast<int>(t % kDay) / 60; const bool dark = hour >= 21 || hour < 5;
-    for (const Band& b : w.bands) { if (!hostile(b, dark)) continue; const Vec2 q = where(b, static_cast<double>(t)); if (Wildlife::apart(cell_.x, cell_.y, q.x, q.y) > (b.kind == Beast::Boar ? 2.0f : 6.0f)) continue; if (g.rng.chance((b.kind == Beast::Boar ? 0.05f : 0.16f) / 30)) { w.facing = b.id; w.bound = -1; break; } }
+    for (const Band& b : w.bands) { if (!hostile(b, dark)) continue; const Vec2 q = where(b, static_cast<double>(t)); if (Wildlife::apart(cell_.x, cell_.y, q.x, q.y) > (b.kind == Beast::Boar || swims(b.kind) ? 2.0f : 6.0f)) continue; if (g.rng.chance((b.kind == Beast::Boar || swims(b.kind) ? 0.05f : 0.16f) / 30)) { w.facing = b.id; w.bound = -1; break; } }
   }
 }
 std::string Region::facingText() const {
   const Band* b = wilds_->facing >= 0 ? wilds_->find(wilds_->facing) : nullptr; if (!b) return "";
   const std::string what = b->legend >= 0 ? capital(wilds_->legends[ix(b->legend)]) : capital(beastGroup(b->kind, b->count));
-  static const char* const how[kBeasts] = {"", "", " breaks out of the undergrowth ahead of you, head down.", "", "", " step out onto the road. They are thin, and in no hurry.", " stands up on its hind legs in the middle of the road, and looks at you.", " is sitting on the bridge stones, breaking something open. It has not finished eating, but it has seen you.", " drop out of the sun and land on the road between you and where you are going.", " are standing along both sides of the road, quite still. It has gone very cold.", " lies across the road like a fallen wall. One eye opens."};
-  static const char* const open[kBeasts] = {"", "", " breaks out of the undergrowth, head down.", "", "", " come out of the long grass, spread wide. They are thin, and in no hurry.", " stands up on its hind legs, and looks at you.", " is sitting on a rock, breaking something open. It has not finished eating, but it has seen you.", " drop out of the sun and land in front of you.", " are standing all around you, quite still. It has gone very cold.", " lies along the ground like a fallen wall. One eye opens."};
+  static const char* const how[kBeasts] = {"", "", " breaks out of the undergrowth ahead of you, head down.", "", "", " step out onto the road. They are thin, and in no hurry.", " stands up on its hind legs in the middle of the road, and looks at you.", " is sitting on the bridge stones, breaking something open. It has not finished eating, but it has seen you.", " drop out of the sun and land on the road between you and where you are going.", " are standing along both sides of the road, quite still. It has gone very cold.", " lies across the road like a fallen wall. One eye opens.", " raises its head out of the water beside the road, higher than a house, and looks down at you."};
+  static const char* const open[kBeasts] = {"", "", " breaks out of the undergrowth, head down.", "", "", " come out of the long grass, spread wide. They are thin, and in no hurry.", " stands up on its hind legs, and looks at you.", " is sitting on a rock, breaking something open. It has not finished eating, but it has seen you.", " drop out of the sun and land in front of you.", " are standing all around you, quite still. It has gone very cold.", " lies along the ground like a fallen wall. One eye opens.", " raises its head out of the water, higher than a house, and looks down at you."};
   return what + (outside_ ? open : how)[static_cast<int>(b->kind)];
 }
 static int larder(const Household& h) { for (Good f : {Good::Meat, Good::Fish, Good::Livestock}) if (h.pantry[static_cast<int>(f)] >= 2) return static_cast<int>(f); return -1; }
 static float faceOdds(const Region& r, const Band& b, Stance s) {
-  const Beast k = b.kind; return s == Stance::Fight ? r.odds(b.id, Way::Fight, 0) : s == Stance::Run ? (flies(k) || k == Beast::Wolf ? 0.3f : 0.62f) : s == Stance::Hide ? 0.45f + r.wilds().craft * 0.004f : k == Beast::Wight ? 0.05f : k == Beast::Wyrm ? 0.4f : 0.86f;
+  const Beast k = b.kind; return s == Stance::Fight ? r.odds(b.id, Way::Fight, 0) : s == Stance::Run ? std::min(0.96f, (flies(k) || k == Beast::Wolf ? 0.3f : swims(k) ? 0.8f : 0.62f) + 0.2f * (r.ridePace() - 1)) : s == Stance::Hide ? 0.45f + r.wilds().craft * 0.004f : k == Beast::Wight ? 0.05f : k == Beast::Wyrm ? 0.4f : 0.86f;
 }
 static std::string faceText(Stance s, bool through, bool many) {
   const std::string it = many ? "they" : "it";
@@ -552,7 +558,7 @@ DeedResult Region::faceOutside(Stance s) {
     const float p = faceOdds(*this, *b, s); if (s == Stance::Feed) h.pantry[food] -= 2;
     through = g.rng.chance(p); text = faceText(s, through, many);
     if (through) { w.craft = std::min(100.0f, w.craft + (s == Stance::Fight ? 6.0f : 1.0f)); if (s != Stance::Fight) g.seek(*b, 16); }
-    else { const float hit = g.rng.range(0.25f, 0.6f); g.wound(c.P(me), turned(hit)); mauled_ = g.code(*b, false); b->harm += 2; text += " You get away in the end, bleeding."; if (!monstrous(k) || flies(k)) g.seek(*b, 16); } }
+    else { const float hit = g.rng.range(0.25f, 0.6f); g.wound(c.P(me), shielded(turned(hit), text)); mauled_ = g.code(*b, false); b->harm += 2; text += " You get away in the end, bleeding."; if (!monstrous(k) || flies(k)) g.seek(*b, 16); } }
   if (through && s == Stance::Fight) { const int32_t what = cullBand(w.facing); if (trophies_.size() < 50) trophies_.push_back(what); Wildlife(*this).tidy(); }
   w.facing = -1; w.bound = -1; wary_ = now_ + 90; return {through, text};
 }
@@ -574,7 +580,7 @@ DeedResult Region::face(Stance s) {
     through = g.rng.chance(p); text = faceText(s, through, many);
     if (through && s == Stance::Fight) { const int what = g.code(*b, false); g.cull(*b, b->count); int by = player_; const float coin = g.reward(b->id, true, by); h.coin += coin; w.craft = std::min(100.0f, w.craft + 6); g.triumph(player_, me, what, gate, {}); text += (coin >= 1 ? " There was a price on " + std::string(many ? "their heads" : "its head") + ", and " + coinText(coin) + " are yours." : std::string("")); }
     else if (through) { w.craft = std::min(100.0f, w.craft + 1); g.seek(*b, 16); }
-    else { const float hit = g.rng.range(0.25f, 0.6f); g.wound(c.P(me), turned(hit)); const float drop = std::floor(h.coin * 0.2f); h.coin -= drop; text += std::string(" You crawl back to ") + c.name_ + " bleeding" + (drop >= 1 ? ", and " + coinText(drop) + " lighter" : "") + "."; const int32_t e = g.event(player_, Ev::Mauled, None, me, gate, g.code(*b, false), 2); c.witness(e, gate); g.blame(*b, player_, 2); }
+    else { const float hit = g.rng.range(0.25f, 0.6f); g.wound(c.P(me), shielded(turned(hit), text)); const float drop = std::floor(h.coin * 0.2f); h.coin -= drop; text += std::string(" You crawl back to ") + c.name_ + " bleeding" + (drop >= 1 ? ", and " + coinText(drop) + " lighter" : "") + "."; const int32_t e = g.event(player_, Ev::Mauled, None, me, gate, g.code(*b, false), 2); c.witness(e, gate); g.blame(*b, player_, 2); }
     g.tidy(); }
   w.facing = -1; w.bound = -1;
   if (!through) { advance(90); return {false, text}; }
@@ -606,7 +612,7 @@ bool Region::wildsSound() const {
 std::string Town::beastText(int code, bool sure) const {
   const int c = code & (kFatal - 1), l = c / 16 - 1; const Beast k = static_cast<Beast>(clampi(c % 16, 0, kBeasts - 1));
   if (wilds_ && l >= 0 && l < static_cast<int>(wilds_->legends.size())) return wilds_->legends[static_cast<size_t>(l)];
-  const bool one = k == Beast::Bear || k == Beast::Troll || k == Beast::Wyrm || k == Beast::Boar || k == Beast::Gryphon; return one ? article(beastName(k, false)) : sure ? std::string("the ") + beastName(k, true) : beastName(k, true);
+  const bool one = k == Beast::Bear || k == Beast::Troll || k == Beast::Wyrm || k == Beast::Boar || k == Beast::Gryphon || k == Beast::Serpent; return one ? article(beastName(k, false)) : sure ? std::string("the ") + beastName(k, true) : beastName(k, true);
 }
 
 std::string Town::wildTalk(const Person& p) const {

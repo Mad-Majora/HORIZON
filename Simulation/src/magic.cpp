@@ -324,7 +324,7 @@ DeedResult Region::lesson(int32_t soul, const std::string& given, const std::str
     "They give you two spoons and ask which one is theirs. One of them is humming.", "They draw a line on the floor with a finger and ask you to step over it. You find you would rather not.", "They plant a bean and you both look at it until it is embarrassed into moving.", "They talk to you for an hour, and only afterwards do you notice that their coat is not blue, and never was."};
   advance(240); return {true, scene + (first ? std::string(how[i]) : "It comes more easily than last time, and costs a little less.") + (first ? " You have the beginnings of " + std::string(schoolName(what)) + "." : " " + given + " nods.")};
 }
-int Region::hermitMinutes(int exile) const { const Magic& w = *magic_; if (player_ < 0 || exile < 0 || exile >= static_cast<int>(w.exiles.size()) || w.exiles[ix(exile)].mark < 0) return -1; return delveWalk(player_, w.exiles[ix(exile)].mark); }
+int Region::hermitMinutes(int exile) const { const Magic& w = *magic_; if (player_ < 0 || exile < 0 || exile >= static_cast<int>(w.exiles.size()) || w.exiles[ix(exile)].mark < 0) return -1; return trek(delveWalk(player_, w.exiles[ix(exile)].mark)); }
 DeedResult Region::visitHermit(int exile, bool learn) {
   sync(); Magic& w = *magic_; const int mins = hermitMinutes(exile); if (mins < 0) return {false, "Nobody lives there."};
   if (outside_) return {false, "Set out from a town."};

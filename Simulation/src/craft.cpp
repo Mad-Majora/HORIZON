@@ -107,6 +107,7 @@ DeedResult Region::gather(Ground g, Stuff want) {
   advance(150);
   Craft& w = *craft_; Rng dice; dice.s = w.dice; std::vector<int> got(ix(kStuffs), 0); const int n = 4 + static_cast<int>(w.forage * 0.05f) + dice.below(3); int found = 0;
   for (int i = 0; i < n; ++i) { float r = dice.unit() * sum; size_t k = 0; while (k + 1 < l.size() && r >= chance[k]) { r -= chance[k]; ++k; } const float sure = 0.55f + w.forage * 0.004f + l[k].plenty * 0.3f; if (!dice.chance(sure)) continue; const int many = l[k].plenty > 0.6f ? 2 : 1; got[ix(static_cast<int>(l[k].stuff))] += many; found += many; }
+  if (const float nose = noses(Kin::Pig); nose > 0 && g == Ground::Woods && dice.chance(0.4f + nose * 0.5f)) { got[ix(static_cast<int>(S::Mushroom))] += 2; ++found; }  // from a hand down, under the oaks
   w.dice = dice.s; w.forage = std::min(100.0f, w.forage + 1.6f * (1 - w.forage / 110)); const int32_t day = static_cast<int32_t>(now_ / kDay); std::vector<std::string> names;
   for (int i = 0; i < kStuffs; ++i) if (got[ix(i)] > 0) { Thing t = rawThing(static_cast<S>(i), day); t.count = got[ix(i)]; addTo(w, t); names.push_back((got[ix(i)] > 1 ? std::to_string(got[ix(i)]) + " " : std::string()) + stuffName(static_cast<S>(i))); }
   if (!outside_) { enterTown(player_); watchPlayer(); }
