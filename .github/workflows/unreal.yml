@@ -80,7 +80,7 @@ jobs:
         timeout-minutes: 70
         env:
           SHOTS: ${{ inputs.shots }}
-        run: sudo Unreal/Tools/photos.sh "$ROOT" /tmp/shaders "${SHOTS//[^0-9]/}"
+        run: sudo Unreal/Tools/photos.sh "$ROOT" /tmp/shaders "${SHOTS//[^0-9a-z]/}"
       - name: Keep compiled shaders
         if: always() && steps.token.outputs.ready && inputs.photos
         uses: actions/cache/save@v4
