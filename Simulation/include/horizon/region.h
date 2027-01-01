@@ -363,6 +363,8 @@ class Region {
   void strifeDaily();
   void openCourts(uint64_t seed);
   void courts(int hour);
+  void verdicts();                                      // at twenty to eleven, with the room full
+  Minute nextStop(Minute end) const;                    // the next time something happens to the whole region
   bool justiceSound() const;
   void openCustoms(uint64_t seed);
   void revels(int hour);

@@ -26,7 +26,7 @@ template <class A> void fields(A& ar, Room& r) { all(ar, r.kind, r.floor, r.x, r
 template <class A> void fields(A& ar, Door& d) { all(ar, d.floor, d.x, d.y, d.a, d.b); }
 template <class A> void fields(A& ar, Stair& s) { all(ar, s.lowerFloor, s.x, s.y, s.lower, s.upper); }
 template <class A> void fields(A& ar, Furn& f) { all(ar, f.kind, f.room, f.x, f.y, f.w, f.h); }
-template <class A> void fields(A& ar, Gathering& g) { all(ar, g.kind, g.place, g.start, g.end, g.a, g.b, g.held, g.power); }
+template <class A> void fields(A& ar, Gathering& g) { all(ar, g.kind, g.place, g.start, g.end, g.a, g.b, g.held, g.power, g.ref); }
 template <class A> void fields(A& ar, Weather& w) { all(ar, w.temperature, w.rain, w.wind, w.cloud, w.snow, w.dryness); }
 template <class A> void fields(A& ar, Place& p) { all(ar, p.id, p.kind, p.name, p.tx, p.ty, p.tw, p.th, p.doorX, p.doorY, p.facing, p.floors, p.cellar, p.outdoor, p.built, p.damage, p.fire, p.business, p.household, p.yours, p.grade, p.burns, p.rooms, p.doors, p.stairs, p.furniture, p.occupants); }
 template <class A> void fields(A& ar, Household& h) { all(ar, h.id, h.home, h.guest, h.members, h.coin, h.pantry, h.clothesWear, h.toolWear, h.furnitureWear); }

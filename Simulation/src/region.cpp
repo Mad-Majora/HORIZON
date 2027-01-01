@@ -229,15 +229,17 @@ Region::Region(const RegionConfig& cfg) {
   stirStrife(cfg.seed); openCourts(cfg.seed); openCustoms(cfg.seed); openHands(cfg.seed);
 }
 
+Minute Region::nextStop(Minute end) const { Minute s = (now_ / 60 + 1) * 60; const Minute v = now_ - now_ % kDay + kVerdictAt; if (now_ < v) s = std::min(s, v); return std::min(s, end); }
+
 void Region::advance(int minutes) {
   sync();
   const Minute end = now_ + std::max(0, minutes);
   while (now_ < end) {
-    const Minute stop = std::min(end, (now_ / 60 + 1) * 60);
+    const Minute stop = nextStop(end);
     for (auto& t : towns_) if (t->now() < stop) t->advance(static_cast<int>(stop - t->now()));
     if (outside_ && depths_->inside < 0) noticed(stop);
     now_ = stop;
-    if (now_ % 60 == 0) hourly();
+    if (now_ % 60 == 0) hourly(); else if (now_ % kDay == kVerdictAt) verdicts();
   }
 }
 
@@ -245,11 +247,11 @@ void Region::advance(int minutes) {
 void Region::sync() {
   Minute far = now_; for (const auto& t : towns_) far = std::max(far, t->now());
   while (now_ < far) {
-    const Minute stop = std::min(far, (now_ / 60 + 1) * 60);
+    const Minute stop = nextStop(far);
     for (auto& t : towns_) if (t->now() < stop) t->advance(static_cast<int>(stop - t->now()));
     if (outside_ && depths_->inside < 0) noticed(stop);
     now_ = stop;
-    if (now_ % 60 == 0) hourly();
+    if (now_ % 60 == 0) hourly(); else if (now_ % kDay == kVerdictAt) verdicts();
   }
   watchPlayer();
 }

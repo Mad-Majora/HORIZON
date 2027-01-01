@@ -76,7 +76,7 @@ std::string Town::activityLine(const Activity& a, const Person& p) const {
     case Act::SeeHealer: return a.who >= 0 ? "Being mended by " + with : std::string("Being treated at the apothecary");
     case Act::Court: return "Spending time with " + with + " " + at;
     case Act::Mourn: return a.who >= 0 ? "At " + with + "'s grave" : "At the graveyard";
-    case Act::Attend: return a.why == Why::Meeting ? "At a meeting " + at : a.why == Why::Wedding ? "At a wedding" : a.why == Why::Funeral ? "At " + with + "'s funeral" : a.why == Why::Naming ? "Visiting " + with + ", who is new" : "At the festival " + at;
+    case Act::Attend: return a.why == Why::Meeting ? "At a meeting " + at : a.why == Why::Trial ? (a.who == p.id ? std::string("On trial") : "At the trial of " + with) : a.why == Why::Wedding ? "At a wedding" : a.why == Why::Funeral ? "At " + with + "'s funeral" : a.why == Why::Naming ? "Visiting " + with + ", who is new" : "At the festival " + at;
     case Act::SeekWork: return "Asking for work " + at;
     case Act::Jail: return "Locked in a cell at the Watch House";
     case Act::Build: return std::string(p.id % 3 == 0 ? "Cutting timber for the new " : p.id % 3 == 1 ? "Raising the frame of the new " : "Digging footings for the new ") + lower(placeKindName(L(a.place).kind));
@@ -146,6 +146,7 @@ std::string Town::reasonText(const Person& p) const {
     case Why::Injured: return "Recovering from an injury.";
     case Why::Wedding: return p.act.who == p.id || p.partner == p.act.who ? "It is their own wedding." : "Invited, as a friend or relative of the couple.";
     case Why::Funeral: return "Came to say goodbye to " + who() + ".";
+    case Why::Trial: return p.act.who == p.id ? "There is nowhere else they are allowed to be." : "Somebody is on trial, and nobody wants to be told about it afterwards.";
     case Why::Naming: return "There is a new child, and everyone has to hold it.";
     case Why::Festival: return "Nobody wants to miss the festival.";
     case Why::Jobless: return "Out of work" + std::string(h.coin < 60 ? " and nearly out of money." : ".");

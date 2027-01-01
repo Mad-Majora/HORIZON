@@ -12,6 +12,7 @@ enum class Sentence : uint8_t { None, Fine, Mend, Stocks, Labour, Prison, BloodP
 enum class ClueKind : uint8_t { Hair, Tread, Trade, Habit, Count };
 enum class Answer : uint8_t { Deny, Confess, Bribe, Blame };     // what the player can say for themselves
 constexpr int kHabits = 8;
+constexpr int kVerdictAt = 10 * 60 + 40;                        // the minute of the day when the others hear theirs
 
 struct Clue { ClueKind kind = ClueKind::Hair; uint8_t value = 0; bool found = false, watch = false; };  // found: by the player; watch: by the watch
 struct Statement { Id who = None, named = None; bool saw = false; };  // saw: `who` says it was `named`. Otherwise `who` says they were with `named` at the time, elsewhere
