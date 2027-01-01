@@ -122,7 +122,7 @@ void Town::die(Person& p) {
   for (Id q : {p.mother, p.father}) if (q >= 0 && P(q).alive) noteLife(q, e);
   Household& h = houseOf(p);
   for (Person& q : people_) if (q.id != id && q.alive && q.inTown) { const Rel* r = findRel(q.id, id); if (q.household == p.household || (r && r->affection > 55)) learn(q, e, None, None, 0, 1); }
-  gatherings_.erase(std::remove_if(gatherings_.begin(), gatherings_.end(), [&](const Gathering& g) { return (g.a == id || g.b == id) && g.kind != GatherKind::Funeral; }), gatherings_.end());
+  gatherings_.erase(std::remove_if(gatherings_.begin(), gatherings_.end(), [&](const Gathering& g) { return (g.a == id || (g.b == id && g.kind != GatherKind::Trial)) && g.kind != GatherKind::Funeral; }), gatherings_.end());
   gatherings_.push_back({GatherKind::Funeral, grave, now_ - now_ % kDay + 2 * kDay + hm(10), now_ - now_ % kDay + 2 * kDay + hm(11, 30), id, None, false});
   Id widow = p.partner;
   if (p.business >= 0) leaveJob(id, Ev::Count);
@@ -184,12 +184,12 @@ void Town::rehome(Household& h) {
 void Town::holdGatherings() {
   for (size_t i = 0; i < gatherings_.size(); ++i) {
     Gathering g = gatherings_[i];
-    if (now_ == g.start - 30) for (Person& p : people_) if (p.alive && p.inTown && !p.player && p.act.kind != Act::Sleep && (g.kind == GatherKind::Festival || p.id == g.a || p.id == g.b || (g.kind == GatherKind::Meeting && p.faction == g.power))) interrupt(p, 1 + p.id % 15);
+    if (now_ == g.start - 30) for (Person& p : people_) if (p.alive && p.inTown && !p.player && p.act.kind != Act::Sleep && (g.kind == GatherKind::Festival || p.id == g.a || p.id == g.b || (g.kind == GatherKind::Meeting && p.faction == g.power) || (g.kind == GatherKind::Trial && trialPull(p, g) > 0))) { if (g.kind == GatherKind::Trial && p.id == g.a) scheduleWake(p, std::max(now_ + 10, p.arriveT)); else interrupt(p, 1 + p.id % 15); }
     if (!g.held && now_ >= g.start + 15) {
       gatherings_[i].held = true;
       if (g.kind == GatherKind::Wedding && g.a >= 0 && g.b >= 0 && P(g.a).alive && P(g.b).alive && P(g.a).partner == g.b) { if (P(g.a).player || P(g.b).player) playerWeds(g); else if (!ringCracks(g)) wed(P(g.a), P(g.b)); }
       if (g.kind == GatherKind::Naming && P(g.a).alive) { const int32_t e = happen(Ev::Named, g.a, g.b, g.place, 0, 0); noteLife(g.a, e); witness(e, g.place); }
-      if (g.kind != GatherKind::Festival && g.kind != GatherKind::Meeting) headCount(g);
+      if (g.kind != GatherKind::Festival && g.kind != GatherKind::Meeting && g.kind != GatherKind::Trial) headCount(g);
       if (g.kind == GatherKind::Festival) { int32_t e = happen(Ev::Festival, None, None, g.place, 0, 2); witness(e, g.place); }
     }
   }

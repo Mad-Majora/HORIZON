@@ -64,7 +64,9 @@ struct Court {
     Town& c = T(k.town); k.stage = CaseStage::Charged; k.suspect = who; k.trial = today() + 2; k.word = 0; k.spoken = false; k.verdict = Verdict::None; k.sentence = Sentence::None; k.account.clear();
     Person& p = c.P(who); if (!arrested) { const int32_t e = c.happen(Ev::Arrest, who, None, c.findPlace(PlaceKind::Watch, None), 0, 2); c.noteLife(who, e); c.witness(e, p.act.place); }
     for (Event& e : c.events_) if (e.id == k.event) e.closed = true;
-    if (!p.player) { p.jailUntilDay = k.trial + 1; c.scheduleWake(p, std::max(c.now_ + 3, p.arriveT)); }
+    if (!p.player) {
+      p.jailUntilDay = k.trial + 1; c.scheduleWake(p, std::max(c.now_ + 3, p.arriveT)); const Minute day = k.trial * static_cast<Minute>(kDay); Gathering g{GatherKind::Trial, hall(c), day + hm(9, 45), day + hm(11), who, k.victim, false}; g.ref = k.id; c.gatherings_.push_back(g);
+    }
   }
 
   void look(int t) {
@@ -177,18 +179,19 @@ struct Court {
     k.account = "They read your name out three times. You were not there, and that was taken for an answer. You are not welcome in " + c.name() + ".";
   }
 
+  void sit() { for (size_t i = 0; i < w.list.size(); ++i) { Case& k = w.list[i]; if (k.stage == CaseStage::Charged && k.suspect != T(k.town).player_ && today() >= k.trial) tryNow(k); } }
   void hourly(int hour) {
     for (int t = 0; t < r.size(); ++t) look(t);
     for (size_t i = 0; i < w.list.size(); ++i) {
       Case& k = w.list[i]; if (hour == 9) patrol(k); if (k.stage != CaseStage::Charged) continue; Town& c = T(k.town);
-      if (k.suspect == c.player_) { if (today() > k.trial || (today() == k.trial && hour >= kTrialEnds)) absent(k); continue; }
-      if (hour == kTrialHour && today() >= k.trial) tryNow(k);
+      if (k.suspect == c.player_) { if (today() > k.trial || (today() == k.trial && hour >= kTrialEnds)) absent(k); }
     }
     if (hour == 4) { size_t shut = 0; for (const Case& k : w.list) shut += k.stage == CaseStage::Closed; for (size_t i = 0; i < w.list.size() && shut > 150;) { if (w.list[i].stage == CaseStage::Closed && w.list[i].until <= today()) { w.list.erase(w.list.begin() + static_cast<std::ptrdiff_t>(i)); --shut; } else ++i; } }
   }
 };
 
 void Region::openCourts(uint64_t seed) { justice_ = std::make_unique<Justice>(); justice_->dice = mix64(seed ^ 0x4c4157ULL); justice_->seen.assign(towns_.size(), 0); for (size_t i = 0; i < towns_.size(); ++i) { Town& t = *towns_[i]; t.justice_ = justice_.get(); justice_->seen[i] = t.nextEvent_ - 1; } }
+void Region::verdicts() { Court c(*this); c.sit(); }
 void Region::courts(int hour) { Court c(*this); c.hourly(hour); }
 
 // ---------------------------------------------------------------- what the player can do about it
@@ -288,6 +291,17 @@ DeedResult Region::standTrial(Answer how, Id blame) {
     }
     k = caseOf(*justice_, id); text = k->account; if (k->verdict == Verdict::Guilty) { if (k->sentence == Sentence::Stocks) { away = 7; text += " You stand there until dusk. A child brings you an apple, and then thinks better of it and throws it."; } else if (k->sentence == Sentence::Labour || k->sentence == Sentence::Prison) { away = static_cast<float>(std::min(40, std::max(1, k->until - day))) * 24; text += k->sentence == Sentence::Labour ? " You mend the town's road, with the town walking past on it." : " There is one window, and you learn everything that can be learned from it."; } else if (k->sentence == Sentence::Noose) { life_->dying = day + 1; text += " It will be tomorrow. They let you write a letter."; } } }
   if (away > 0) { if (away > 12) { const Id cell = c.meetingPlace(PlaceKind::Watch); if (c.placed_) c.placePlayer(cell); else c.goTo(cell); } else c.advance(1); sync(); advance(static_cast<int>(away * 60)); } return {true, text};
+}
+
+// Who comes to a trial: whoever has to, whoever minds how it ends, and whoever has nothing better to do.
+float Town::trialPull(const Person& p, const Gathering& g) const {
+  const Case* k = justice_ ? justice_->find(g.ref) : nullptr; if (!k || k->stage != CaseStage::Charged || ageOn(p, today()) < 10) return 0; if (p.id == g.a) return 200; if (p.id == mayor_) return 98; if (p.visitor) return 0;
+  if (p.business >= 0 && B(p.business).kind == BizKind::Watch) { int before = 0; for (Id i : B(p.business).staff) if (i < p.id && i != mayor_) ++before; if (before < 2) return 96; }
+  if (p.id == g.b) return 94;
+  for (const Statement& s : k->said) if (s.who == p.id) return 92;
+  for (const Memory& m : p.memories) if (m.event == k->event && m.firsthand && m.blamed == g.a) return 92;
+  float tie = 0; for (Id who : {g.a, g.b}) if (who >= 0) { if (related(p, P(who))) return 90; if (const Rel* r = findRel(p.id, who)) tie = std::max(tie, r->affection); } if (tie > 64) return 74 + tie * 0.15f;
+  const int idle = (p.business < 0 ? 9 : 3) + static_cast<int>(p.trait[Sociability] * 4) + (k->kind == Ev::Murdered ? 8 : 0); return static_cast<int>(mix64(static_cast<uint64_t>(p.soul) * 131u + static_cast<uint64_t>(k->id)) % 100) < (scale_ > 0.7f ? (idle + 1) / 2 : idle) ? 76.0f : 0.0f;
 }
 
 // ---------------------------------------------------------------- talk

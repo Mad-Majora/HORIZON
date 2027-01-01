@@ -62,7 +62,7 @@ enum class Act : uint8_t { Idle, Sleep, Eat, Work, School, Shop, Drink, Visit, S
 
 enum class Why : uint8_t { None, Night, Exhausted, Hungry, FamilySupper, Shift, PantryLow, NeedGoods, Lonely, Friend,
   Bored, Faith, Grief, Romance, Baby, Ill, Injured, Wedding, Funeral, Festival, Jobless, Desperate, Greedy, Sentence,
-  Alarm, Restless, HouseWork, Lessons, Troubled, Market, Player, Naming, Cart, Kin, Meeting, Hunt, Delve, Exile, Raising, Soldiering, Count };
+  Alarm, Restless, HouseWork, Lessons, Troubled, Market, Player, Naming, Cart, Kin, Meeting, Hunt, Delve, Exile, Raising, Soldiering, Trial, Count };
 
 enum class Hobby : uint8_t { Fishing, Reading, Gardening, Fiddle, Carving, Stargazing, Dice, Sketching, Foraging, Singing, Count };
 enum class Dream : uint8_t { OwnBusiness, FindLove, RaiseFamily, MasterCraft, Wealth, SeeWorld, BeRespected, QuietLife, Count };
@@ -183,8 +183,8 @@ struct Business {
   bool open = true, civic = false; int32_t closedDay = 0, troubledWeeks = 0;
 };
 
-enum class GatherKind : uint8_t { Wedding, Funeral, Festival, Naming, Meeting };
-struct Gathering { GatherKind kind; Id place; Minute start, end; Id a, b; bool held; int16_t power = -1; };
+enum class GatherKind : uint8_t { Wedding, Funeral, Festival, Naming, Meeting, Trial };  // Trial: a is the accused, b the victim or None, and ref the Case
+struct Gathering { GatherKind kind; Id place; Minute start, end; Id a, b; bool held; int16_t power = -1; int32_t ref = -1; };
 
 struct Weather { float temperature = 12, rain = 0, wind = 0.2f, cloud = 0.3f; bool snow = false; float dryness = 0; };
 
