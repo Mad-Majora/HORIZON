@@ -98,6 +98,7 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 			for (int32 Frame = 0; Frame < 30; ++Frame) { ++GFrameCounter; World->Tick(LEVELTICK_All, 1.f / 30.f); }
 			const int32 Up = Folk->GetNearCount() - Folk->GetDoingCount(Doing::Lie), Walkers = Folk->GetDoingCount(Doing::Walk);
 			TestTrue(FString::Printf(TEXT("People are drawn close by (%d, %d of them walking) and far off (%d)"), Folk->GetNearCount(), Walkers, Folk->GetFarCount()), Folk->GetNearCount() > 10 && Folk->GetFarCount() > 10);
+			TestTrue(FString::Printf(TEXT("Some of the people close by are of other peoples (%d)"), Folk->GetOtherCount()), Folk->GetOtherCount() > 0);
 			Sim->SkipToHour(3.f);
 			for (int32 Frame = 0; Frame < 5; ++Frame) { ++GFrameCounter; World->Tick(LEVELTICK_All, 1.f / 30.f); }
 			TestTrue(FString::Printf(TEXT("At noon %d are up. At three in the morning %d of %d are in bed"), Up, Folk->GetDoingCount(Doing::Lie), Folk->GetNearCount()), Up > 5 && Folk->GetDoingCount(Doing::Lie) * 3 > Folk->GetNearCount() * 2);
