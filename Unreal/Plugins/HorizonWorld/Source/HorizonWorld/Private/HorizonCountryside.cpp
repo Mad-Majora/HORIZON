@@ -668,8 +668,8 @@ void AHorizonCountryside::UpdateWeather()
 	for (UMaterialInstanceDynamic* M : Growing) { M->SetVectorParameterValue(TEXT("Wind"), FLinearColor(F(Wind.X), F(Wind.Y), 0.f)); }
 	// It is lit at dusk and goes out at dawn, and nobody has ever been seen to do either.
 	const float Hour = Sim->GetHour(), Dark = FMath::Clamp(FMath::Max(Hour - 18.f, 6.5f - Hour) * 2.f, 0.f, 1.f);
-	if (Lit) { Lit->SetScalarParameterValue(TEXT("Strength"), 0.3f + 60.f * Dark); }
-	if (Shining) { Shining->SetScalarParameterValue(TEXT("Strength"), 0.25f + 5.f * Dark * (1.f - 0.75f * FMath::Min(1.f, FMath::Abs(Sim->GetMana())))); }
+	if (Lit) { Lit->SetScalarParameterValue(TEXT("Strength"), 3.f + 57.f * Dark); }
+	if (Shining) { Shining->SetScalarParameterValue(TEXT("Strength"), 2.5f + 4.f * Dark * (1.f - 0.75f * FMath::Min(1.f, FMath::Abs(Sim->GetMana())))); }
 	for (const TPair<int32, FSight>& S : Sights)
 	{
 		if (UPointLightComponent* Lamp = S.Value.Lamp.Get()) { Lamp->SetVisibility(Dark > 0.f); Lamp->SetIntensity(90000.f * Dark); }

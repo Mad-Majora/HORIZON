@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
 #include "EngineUtils.h"
 #include "HorizonCountry.h"
@@ -123,11 +124,15 @@ bool AHorizonPhotographer::SetUpShot()
 				Company += View.Find == EFind::Peoples && Sim->GetTown()->people()[static_cast<size_t>(Ids[K])].folk != hz::Folk::Human ? 6 : 1;
 			}
 			if (Company <= Most) { continue; }
-			for (int32 Turn = 0; Turn < 360; Turn += 30)
+			for (int32 Turn = 0; Turn < 360; Turn += 15)
 			{
 				const FVector Out = FRotator(0, Turn, 0).Vector(), Stand = At[I] + Out * View.Offset.X + FVector(0, 0, View.Offset.Z);
 				FHitResult Hit;
 				if (GetWorld()->LineTraceSingleByChannel(Hit, At[I] + FVector(0, 0, 140), Stand + Out * 40.0, ECC_Visibility)) { continue; }
+				// Not from inside somebody's house, looking out of the window.
+				if (View.Find != EFind::Indoors && GetWorld()->LineTraceSingleByChannel(Hit, Stand, Stand + FVector(0, 0, 3000), ECC_Visibility)) { continue; }
+				const FVector Aside(-Out.Y * 45.0, Out.X * 45.0, 0);
+				if (GetWorld()->LineTraceSingleByChannel(Hit, At[I] + FVector(0, 0, 90) + Aside, Stand + Aside, ECC_Visibility) || GetWorld()->LineTraceSingleByChannel(Hit, At[I] + FVector(0, 0, 90) - Aside, Stand - Aside, ECC_Visibility)) { continue; }
 				Most = Company;
 				Where = Stand;
 				Subject = At[I];
@@ -176,6 +181,9 @@ bool AHorizonPhotographer::SetUpShot()
 	}
 	else if (View.Find == EFind::Camp)
 	{
+		// It costs money, which a traveller has little of.
+		const hz::Town& Home = Sim->GetRegion()->town(Sim->GetRegion()->playerTown());
+		const_cast<hz::Household&>(Home.households()[static_cast<size_t>(Home.people()[static_cast<size_t>(Home.player())].household)]).coin += 500.f;
 		// Start a settlement at the first spot that will do, and come back when a few people have followed.
 		const int32 New = Sim->GetTownCount();
 		for (int32 I = 0; I < 400 && Sim->GetTownCount() == New; ++I)
@@ -312,6 +320,12 @@ void AHorizonPhotographer::Tick(float DeltaTime)
 		FParse::Value(FCommandLine::Get(), TEXT("HorizonPhotos="), Folder);
 		FParse::Value(FCommandLine::Get(), TEXT("HorizonShots="), Only);
 		Shot = Pick(0);
+		// Light is normally worked out a little at a time. Here a night can follow a day at once, and must not keep its glow.
+		for (const TPair<const TCHAR*, int32>& Set : { TPair<const TCHAR*, int32>(TEXT("r.SkyLight.RealTimeReflectionCapture.TimeSlice"), 0), TPair<const TCHAR*, int32>(TEXT("r.LumenScene.DirectLighting.UpdateFactor"), 1), TPair<const TCHAR*, int32>(TEXT("r.LumenScene.Radiosity.UpdateFactor"), 1) })
+		{
+			if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Set.Key)) { Var->Set(Set.Value); }
+			else { UE_LOG(LogTemp, Display, TEXT("There is no setting called %s"), Set.Key); }
+		}
 		if (Shot < 0 || !SetUpShot()) { FPlatformMisc::RequestExit(false); }
 		return;
 	}
