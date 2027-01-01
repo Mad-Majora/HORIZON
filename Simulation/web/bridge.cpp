@@ -31,7 +31,20 @@ std::string siteOf(int i) { return R->sites()[static_cast<size_t>(i)].name; }
 }  // namespace
 
 extern "C" {
-EMSCRIPTEN_KEEPALIVE void hz_new(double seed, int aging) { RegionConfig c; c.seed = static_cast<uint64_t>(seed); c.aging = aging != 0; T = nullptr; R = std::make_unique<Region>(c); R->addPlayer(0, "Traveller", ""); view = 0; T = &R->at(0); }
+EMSCRIPTEN_KEEPALIVE void hz_new(double seed, int aging) { RegionConfig c; c.seed = static_cast<uint64_t>(seed); c.aging = aging != 0; T = nullptr; R = std::make_unique<Region>(c); view = 0; T = &R->at(0); }
+// Everything there is to choose from before a life begins, and then the life.
+EMSCRIPTEN_KEEPALIVE const char* hz_starts() {
+  Arr o, t, k; for (int i = 0; i < static_cast<int>(Origin::Count); ++i) o.add("[" + q(originName(static_cast<Origin>(i))) + "," + q(originText(static_cast<Origin>(i))) + "]");
+  for (int i = 0; i < R->size(); ++i) { const Town& c = R->town(i); int empty = 0; for (const Place& p : c.places()) empty += p.kind == PlaceKind::House && p.usable() && p.household < 0 && !p.yours; t.add("[" + q(c.name()) + "," + n(static_cast<int>(c.kind())) + "," + n(empty) + "," + n(c.stats().population) + "]"); }
+  for (int i = 0; i < kBizKinds; ++i) k.add(q(placeKindName(static_cast<PlaceKind>(i))));
+  return done("{\"o\":" + o.end() + ",\"t\":" + t.end() + ",\"k\":" + k.end() + "}");
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_begin(int really, int origin, int folk, int female, int loves, int age, int town, int trade, const char* given, const char* family) {
+  Start s; s.origin = static_cast<Origin>(clampi(origin, 0, static_cast<int>(Origin::Count) - 1)); s.folk = static_cast<Folk>(clampi(folk, 0, static_cast<int>(Folk::Count) - 1)); s.female = female != 0; s.loves = loves != 0; s.age = clampi(age, 0, 200); s.town = static_cast<int16_t>(clampi(town, 0, R->size() - 1)); s.trade = static_cast<BizKind>(trade < 0 ? static_cast<int>(BizKind::Count) : clampi(trade, 0, kBizKinds - 1)); s.given = given; s.family = family;
+  if (!really) return done(q(R->beginRefusal(s)));
+  const DeedResult r = R->begin(s); if (r.ok) { view = R->playerTown(); T = &R->at(view); } return done("{\"ok\":" + std::string(r.ok ? "1" : "0") + ",\"t\":" + q(r.text) + ",\"odd\":" + q(R->life().odd) + "}");
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_began() { const Life& l = R->life(); return done("[" + n(l.origin < Origin::Count ? static_cast<int>(l.origin) : -1) + "," + q(originName(l.origin)) + "," + q(l.opening) + "," + q(l.odd) + "]"); }
 EMSCRIPTEN_KEEPALIVE int hz_dry_market() { return dateOf(T->now()).weekday == kMarketDay && T->weather().rain <= 0; }
 EMSCRIPTEN_KEEPALIVE void hz_view(int i) { view = clampi(i, 0, R->size() - 1); T = &R->at(view); }
 EMSCRIPTEN_KEEPALIVE int hz_viewing() { return view; }

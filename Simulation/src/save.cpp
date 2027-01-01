@@ -6,7 +6,7 @@
 
 namespace hz {
 namespace {
-constexpr uint32_t kMagic = 0x315a4f48, kVersion = 22;
+constexpr uint32_t kMagic = 0x315a4f48, kVersion = 23;
 
 struct Writer { std::vector<uint8_t>& out; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); out.insert(out.end(), b, b + n); } };
 struct Hasher { uint64_t h = 1469598103934665603ULL; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ULL; } };
@@ -122,7 +122,7 @@ template <class A> void fields(A& ar, Hold& q) { all(ar, q.banner, q.by, q.shut,
 template <class A> void fields(A& ar, Clash& c) { all(ar, c.town, c.storm, c.side, c.at, c.edge); }
 template <class A> void fields(A& ar, Campaign& w) { all(ar, w.hosts, w.holds, w.clashes, w.next, w.fought, w.taken, w.stormed, w.sieges, w.lifted, w.folk, w.raised, w.last.day, w.last.town, w.last.won, w.last.dead, w.last.folk, w.last.storm, w.dice, w.sworn, w.rank, w.missed, w.battles, w.saved, w.part, w.partSide, w.done); }
 template <class A> void fields(A& ar, Strife& w) { all(ar, w.reign, w.ending, w.heir, w.queen, w.heat, w.arms, w.since, w.nextBattle, w.battles, w.pew, w.gone, w.words, w.dead, w.home, w.levied, w.regard, w.spoke, w.dice); }
-template <class A> void fields(A& ar, Life& l) { all(ar, l.dying, l.chosen, l.line, l.dice); }
+template <class A> void fields(A& ar, Life& l) { all(ar, l.origin, l.began, l.tie, l.where, l.opening, l.odd, l.dying, l.chosen, l.line, l.dice); }
 
 template <class T> struct IsList : std::false_type {};
 template <class T> struct IsList<std::vector<T>> : std::true_type {};

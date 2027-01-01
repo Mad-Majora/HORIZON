@@ -623,6 +623,25 @@ void crownSheet(Region& region, std::vector<Sheet>& all)
 	keep(all, std::move(crown));
 }
 
+/** Who they were before this, for somebody who has done nothing yet. */
+void startSheet(Region& region, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	const int here = region.playerTown();
+	if (region.life().origin != Origin::Count || here < 0) { return; }
+	const Town& town = region.town(here);
+	const Person& me = town.people()[static_cast<size_t>(town.player())];
+	Sheet past{"Who were you?", "Everybody here has a life already. Choose what yours has been.", {}};
+	for (int k = 0; k < static_cast<int>(Origin::Count) && past.list.size() < 9; ++k)
+	{
+		Start s;
+		s.origin = static_cast<Origin>(k); s.folk = me.folk; s.female = me.female; s.loves = !me.female; s.town = static_cast<int16_t>(here);
+		s.age = k == static_cast<int>(Origin::Household) ? 32 : std::clamp(town.age(me), 22, 30);
+		if (region.beginRefusal(s).empty()) { past.list.push_back({originName(s.origin), [r, s] { const DeedResult done = r->begin(s); return done.ok ? said(done.text + " " + r->life().odd) : done; }}); }
+	}
+	keep(all, std::move(past));
+}
+
 /** The war, when it has come to where they are. */
 void warSheet(Region& region, std::vector<Sheet>& all)
 {
@@ -877,7 +896,7 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 	keep(all, std::move(self));
 	spoilSheet(region, all);
 	powerSheets(region, all);
-	if (!outside) { huntSheets(region, all); warSheet(region, all); crownSheet(region, all); }
+	if (!outside) { startSheet(region, all); huntSheets(region, all); warSheet(region, all); crownSheet(region, all); }
 	if (const int32_t call = region.summons(); call >= 0)
 	{
 		Sheet trial{"Your trial", region.caseText(call) + " They will hear you between ten and six.", {}};
