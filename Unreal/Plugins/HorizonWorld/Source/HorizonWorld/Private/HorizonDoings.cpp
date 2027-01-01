@@ -642,7 +642,7 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 
 	keep(all, {"Ask about the world", "", {{"This town", ask(Topic::Town, None)}, {"Who runs things here?", ask(Topic::Power, None)}, {"Anything dangerous out there?", ask(Topic::Wilds, None)}, {"Any old places near here?", ask(Topic::Depths, None)},
 		{"Do you believe in magic?", ask(Topic::Magic, None)}, {"What should I go and see?", ask(Topic::Sights, None)}, {"Tell me an old story", ask(Topic::Past, 0)}, {"Tell me another old story", ask(Topic::Past, 1)}}});
-	keep(all, {"Ask what they think", "", {{"Will there be a war?", ask(Topic::Crown, None)}, {"Who do you pray to?", ask(Topic::Faith, None)}, {"Tell me about your people", ask(Topic::Peoples, None)}, {"Is there much crime here?", ask(Topic::Law, None)}, {"How do you do things here?", ask(Topic::Customs, None)}, {"What do you like?", ask(Topic::Tastes, None)}}});
+	keep(all, {"Ask what they think", "", {{"Will there be a war?", ask(Topic::Crown, None)}, {"Who do you pray to?", ask(Topic::Faith, None)}, {"Tell me about your people", ask(Topic::Peoples, None)}, {"Is there much crime here?", ask(Topic::Law, None)}, {"How do you do things here?", ask(Topic::Customs, None)}, {"What do you like?", ask(Topic::Tastes, None)}, {"What of the Five Hands?", ask(Topic::Hands, None)}}});
 
 	Sheet kind{"Be kind", "", {}};
 	kind.list = {{"Pay a compliment", deed(Deed::Compliment)}, {"Tell a joke", deed(Deed::Joke)}, {"Give 10 coins", deed(Deed::Gift, None, 10)}, {"Give 50 coins", deed(Deed::Gift, None, 50)}, {"Help with their work", deed(Deed::HelpWork)}, {"Ask for a job", deed(Deed::AskWork)}};
@@ -672,6 +672,13 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 		if (p.business == shop) { close.list.push_back({"Let them go from your shop", [r, here, who] { return r->at(here).dismiss(who); }, true}); }
 		else { close.list.push_back({"Offer them work in your shop", [r, here, who] { return r->at(here).offerWork(who); }}); }
 	}
+	for (int32_t id : region.jobsHere())
+	{
+		const Job& j = *region.guilds().find(id);
+		const Id shop = j.kind == JobKind::Steal && j.town == here && j.place >= 0 ? town.places()[static_cast<size_t>(j.place)].business : None;
+		if (close.list.size() < 6 && ((j.target == p.soul && (j.kind == JobKind::Kill || j.kind == JobKind::Curse)) || (shop >= 0 && town.businesses()[static_cast<size_t>(shop)].owner == who))) { close.list.push_back({"Warn them about the contract", [r, id] { return r->warnOf(id); }}); }
+	}
+	if (const HandMember* m = region.guilds().member(p.soul); m && hiddenHand(m->hand) && !region.handPeople(m->hand).empty() && close.list.size() < 7) { close.list.push_back({std::string("Tell the watch they belong to ") + handName(m->hand), [r, who] { return r->turnIn(who); }, true}); }
 	if (p.faction >= 0 && adult)
 	{
 		if (region.powers().mine == p.faction) { close.list.push_back({"What needs doing?", [r, who] { return r->askTask(who); }}); }
@@ -869,6 +876,46 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 		}
 	}
 	keep(all, std::move(crimes));
+	// Contracts. The Hands that hide have to be found in the tavern first.
+	const Guilds& guilds = region.guilds();
+	Sheet mine{"Your contracts", "What you have promised to do.", {}}, offers{"Contracts here", "Choose one to take it on.", {}};
+	for (int32_t id : region.jobsHere())
+	{
+		const Job& j = *guilds.find(id);
+		const bool dark = j.kind == JobKind::Kill || j.kind == JobKind::Steal;
+		if (j.state == JobState::Taken)
+		{
+			const std::vector<std::string> ways = region.jobWays(id);
+			for (size_t i = 0; i < ways.size() && mine.list.size() < 7; ++i)
+			{
+				const int way = static_cast<int>(i);
+				if (region.jobRefusal(id, way).empty()) { mine.list.push_back({region.jobTitle(id) + ": " + ways[i], [r, id, way] { return r->workJob(id, way); }, dark}); }
+			}
+			if (mine.list.size() < 9) { mine.list.push_back({"Read it again: " + region.jobTitle(id), [r, id] { return said(r->jobText(id)); }}); }
+		}
+		else if (offers.list.size() < 8 && !outside)
+		{
+			const float pay = region.jobPay(id);
+			offers.list.push_back({region.jobTitle(id) + (pay >= 1 ? ", for " + coins(pay) : std::string()), [r, id] { const std::string what = r->jobText(id); const DeedResult got = r->takeJob(id); return DeedResult{got.ok, got.ok ? what + " " + got.text : got.text}; }, dark});
+		}
+	}
+	keep(all, std::move(mine));
+	keep(all, std::move(offers));
+	Sheet hands{"The Five Hands", "Thieves, assassins, mercenaries, mages and merchants.", {}};
+	if (!outside)
+	{
+		if (!guilds.notes.empty()) { hands.list.push_back({"What you last heard", [r] { return r->guilds().notes.empty() ? said("Nothing.") : said(r->guilds().notes.back().text); }}); }
+		const int hour = static_cast<int>(region.now() % kDay) / 60;
+		for (int h = 0; h < kHands; ++h)
+		{
+			const Hand hand = static_cast<Hand>(h);
+			const std::vector<Id> who = region.handPeople(hand);
+			if (who.empty()) { if (hiddenHand(hand) && hour >= 18 && hour <= 22) { hands.list.push_back({std::string("Ask in the tavern about ") + handName(hand), [r, hand] { return r->seekHand(hand); }}); } }
+			else if (!guilds.rank[h]) { const Id first = who[0]; hands.list.push_back({"Ask " + town.fullName(first) + " to let you into " + handName(hand), [r, first] { return r->joinHand(first); }}); }
+			else { hands.list.push_back({std::string("Leave ") + handName(hand), [r, hand] { return r->leaveHand(hand); }, true}); }
+		}
+	}
+	keep(all, std::move(hands));
 	Sheet feast{"What's on", "Festivals, other people's great days, and an evening in the tavern.", {}};
 	if (region.festivalNow(here) && !outside)
 	{

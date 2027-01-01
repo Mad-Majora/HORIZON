@@ -6,7 +6,7 @@ namespace hz {
 namespace {
 size_t ix(int i) { return static_cast<size_t>(i); }
 constexpr int kTrialHour = 10, kTrialEnds = 18, kLooking = 30;
-int kindOf(const Case& c) { return c.kind == Ev::Murdered ? 3 : c.kind == Ev::Fire ? 2 : c.kind == Ev::Theft ? 1 : 0; }
+int kindOf(const Case& c) { return c.kind == Ev::Murdered ? 3 : c.kind == Ev::Fire || c.kind == Ev::Attempted ? 2 : c.kind == Ev::Theft ? 1 : 0; }
 std::string nth(const std::vector<std::string>& v, uint64_t s) { return v[static_cast<size_t>(s % v.size())]; }
 bool barefaced(Folk f) { return f == Folk::Lizardfolk || f == Folk::Goblin; }
 }  // namespace
@@ -73,10 +73,10 @@ struct Court {
       const Event e = c.events_[i]; last = e.id; if (e.origin >= 0) continue;
       if (e.kind == Ev::Theft && e.a >= 0) open(t, e, e.a);
       else if (e.kind == Ev::Fire && e.a >= 0) open(t, e, e.a);
-      else if (e.kind == Ev::Murdered && e.b >= 0) { const Id by = e.a >= 0 ? e.a : static_cast<Id>(e.amount) - 1; if (by < static_cast<Id>(c.people_.size())) open(t, e, by >= 0 ? by : None); }
+      else if ((e.kind == Ev::Murdered || e.kind == Ev::Attempted) && e.b >= 0) { const Id by = e.a >= 0 ? e.a : static_cast<Id>(e.amount) - 1; if (by < static_cast<Id>(c.people_.size())) open(t, e, by >= 0 ? by : None); }
       else if (e.kind == Ev::Arrest && e.a >= 0 && e.amount > 0) {
-        const Event* was = c.findEvent(static_cast<int32_t>(e.amount)); if (!was) continue; const Event f = *was; if (f.kind != Ev::Theft && f.kind != Ev::Fire && f.kind != Ev::Fight && f.kind != Ev::Threat && f.kind != Ev::Murdered && f.kind != Ev::Extorted) continue;
-        Case* k = open(t, f, f.a >= 0 ? f.a : f.kind == Ev::Murdered ? static_cast<Id>(f.amount) - 1 : None); if (k && k->stage == CaseStage::Open) charge(*k, e.a, true);
+        const Event* was = c.findEvent(static_cast<int32_t>(e.amount)); if (!was) continue; const Event f = *was; if (f.kind != Ev::Theft && f.kind != Ev::Fire && f.kind != Ev::Fight && f.kind != Ev::Threat && f.kind != Ev::Murdered && f.kind != Ev::Attempted && f.kind != Ev::Extorted) continue;
+        Case* k = open(t, f, f.a >= 0 ? f.a : f.kind == Ev::Murdered || f.kind == Ev::Attempted ? static_cast<Id>(f.amount) - 1 : None); if (k && k->stage == CaseStage::Open) charge(*k, e.a, true);
       }
     }
   }
@@ -86,7 +86,7 @@ struct Court {
     Town& c = T(k.town); if (k.stage != CaseStage::Open) return;
     if (today() - k.opened > kLooking) { k.stage = CaseStage::Closed; k.verdict = Verdict::Cold; k.closed = today(); return; }
     if (k.culprit >= 0 && k.culprit != c.player_ && !c.P(k.culprit).alive) { k.stage = CaseStage::Closed; k.verdict = Verdict::Cold; k.closed = today(); return; }
-    const float keen = k.kind == Ev::Murdered ? 0.5f : 0.2f; if (!rng.chance(keen)) return;
+    const float keen = kindOf(k) > 1 && k.kind != Ev::Fire ? 0.5f : 0.2f; if (!rng.chance(keen)) return;
     int known = 0; for (Clue& q : k.clues) { if (q.watch) ++known; else if (rng.chance(0.5f)) { q.watch = true; ++known; break; } }
     if (known < std::min<int>(3, static_cast<int>(k.clues.size())) || today() - k.opened < 3 || !rng.chance(0.4f)) return;
     Id best = None; float top = 0.5f; for (const Person& p : c.people_) {

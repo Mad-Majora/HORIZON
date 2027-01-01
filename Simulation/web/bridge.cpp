@@ -153,11 +153,22 @@ EMSCRIPTEN_KEEPALIVE const char* hz_revel(int what, int a, int b) {
   DeedResult r; switch (what) { case 0: r = R->attend(a); break; case 1: r = R->compete(static_cast<Contest>(clampi(a, 0, kContests - 1))); break; case 2: r = R->perform(a ? Contest::Music : Contest::Story); break; case 3: r = R->dice(a, b != 0); break; default: r = R->swearKin(a); break; }
   R->sync(); return done(result(r));
 }
+EMSCRIPTEN_KEEPALIVE const char* hz_five() {
+  const Guilds& w = R->guilds(); const int mt = R->playerTown(); const Town& c = R->town(mt); const int day = static_cast<int>(R->now() / kDay); Arr hands, jobs, notes;
+  for (int h = 0; h < kHands; ++h) { const Hand x = static_cast<Hand>(h); Arr who; for (Id i : R->handPeople(x)) who.add("[" + n(int(i)) + "," + q(c.fullName(i)) + "," + q(c.jobTitle(c.people()[static_cast<size_t>(i)])) + "]"); hands.add("[" + n(h) + "," + q(handName(x)) + "," + q(handTrade(x)) + "," + n(int(w.rank[h])) + "," + q(handRank(w.rank[h])) + "," + n(w.standing[h]) + "," + n(hiddenHand(x) ? 1 : 0) + "," + who.end() + "," + n(int(w.mine[h])) + "," + q(w.rank[h] ? "" : R->joinRefusal(x)) + "]"); }
+  for (int32_t id : R->jobsHere()) { const Job& j = *w.find(id); const bool mine = j.state == JobState::Taken; Arr ways; if (mine) { const std::vector<std::string> all = R->jobWays(id); for (size_t i = 0; i < all.size(); ++i) ways.add("[" + q(all[i]) + "," + q(R->jobRefusal(id, static_cast<int>(i))) + "]"); } const bool warn = (j.kind == JobKind::Kill || j.kind == JobKind::Steal || j.kind == JobKind::Curse) && j.town == mt; jobs.add("[" + n(int(id)) + "," + n(int(handOf(j.kind))) + "," + n(mine ? 1 : 0) + "," + n(R->jobPay(id)) + "," + n(int(j.due) - day) + "," + q(R->jobText(id)) + "," + ways.end() + "," + n(warn ? 1 : 0) + "," + n(j.kind == JobKind::Find && j.town == mt ? int(j.ref) : -1) + "," + n(int(j.kind)) + "]"); }
+  for (size_t i = w.notes.size(), k = 0; i-- > 0 && k < 8; ++k) notes.add("[" + n(day - int(w.notes[i].day)) + "," + q(w.notes[i].text) + "]");
+  return done(Obj().raw("hands", hands.end()).raw("jobs", jobs.end()).raw("notes", notes.end()).str("town", c.name()).end());
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_five_do(int what, int a, int b) {
+  DeedResult r; switch (what) { case 0: r = R->takeJob(a); break; case 1: r = R->workJob(a, b); break; case 2: r = R->dropJob(a); break; case 3: r = R->warnOf(a); break; case 4: r = R->seekHand(static_cast<Hand>(clampi(a, 0, kHands - 1))); break; case 5: r = R->joinHand(a); break; case 6: r = R->leaveHand(static_cast<Hand>(clampi(a, 0, kHands - 1))); break; default: r = R->turnIn(a); break; }
+  R->sync(); return done(result(r));
+}
 EMSCRIPTEN_KEEPALIVE const char* hz_news(int max) {
   Arr a; const auto& ev = T->events(); int k = 0; for (size_t i = ev.size(); i-- > 0 && k < max;) { const Event& e = ev[i]; bool mine = T->player() >= 0 && (e.a == T->player() || e.b == T->player()); if (e.weight < 1 && !mine) continue; ++k; const Id by = blamedFor(view, e); const bool secret = by != e.a;  /* an unsolved crime stays unsolved */ a.add("[" + n(int(e.id)) + "," + q(when(e.t)) + "," + q(secret ? T->describe(e, by) : T->describe(e)) + "," + n(secret ? by : e.a >= 0 ? e.a : e.b) + "," + n(e.place) + "," + n(int(e.weight)) + "," + n(int(e.kind)) + "]"); }
   return done(a.end());
 }
-EMSCRIPTEN_KEEPALIVE const char* hz_talk(int id, int topic, int about) { if (!okP(id) || view != R->playerTown()) return done("\"\""); std::string s = T->talk(id, static_cast<Topic>(clampi(topic, 0, 21)), about); R->sync(); return done(q(s)); }
+EMSCRIPTEN_KEEPALIVE const char* hz_talk(int id, int topic, int about) { if (!okP(id) || view != R->playerTown()) return done("\"\""); std::string s = T->talk(id, static_cast<Topic>(clampi(topic, 0, 22)), about); R->sync(); return done(q(s)); }
 EMSCRIPTEN_KEEPALIVE const char* hz_deed(int d, int target, int about, int amount) { if (view != R->playerTown()) return done(result({false, "You are not there."})); DeedResult r = T->deed(static_cast<Deed>(clampi(d, 0, 12)), target, about, amount); R->sync(); return done(result(r)); }
 EMSCRIPTEN_KEEPALIVE const char* hz_goto(int place) { if (view != R->playerTown()) return done(result({false, "You are not there."})); DeedResult r = T->goTo(place); R->sync(); return done(result(r)); }
 EMSCRIPTEN_KEEPALIVE void hz_fate(int k, int place) { if (k == 0) T->igniteBuilding(place); else if (k == 1) T->failHarvest(); else T->startFever(); }
