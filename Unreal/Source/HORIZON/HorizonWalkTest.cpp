@@ -372,13 +372,21 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 					Wait(0.4f);
 					Me->AddMovementInput(Ahead, 1.f);
 					Me->Leap();
+					FString Trail;
+					int32 Count = 0;
 					Pass(12.f, [&]
 					{
+						if (Count++ % 12 == 0)
+						{
+							const FVector Gone = Me->GetActorLocation() - FVector(0, 0, Half) - Feet;
+							Trail += FString::Printf(TEXT("%.0f up, %.0f in, %.0f aside, %s%s. "), Gone.Z, Gone | Ahead, Gone | Aside, *Me->GetCharacterMovement()->GetMovementName(), Me->GetClimb()->IsHolding() ? TEXT(", holding") : Me->GetClimb()->IsBusy() ? TEXT(", pulling up") : TEXT(""));
+						}
 						Best = FMath::Max(Best, Me->GetActorLocation().Z - Half - Feet.Z);
 						bUpThere |= Me->GetActorLocation().Z - Half - Feet.Z > 290.0 && Me->GetCharacterMovement()->IsMovingOnGround();
 						if (!bUpThere) { Me->AddMovementInput(Ahead, 1.f); }
 					});
 					Me->EndLeap();
+					AddInfo(Trail);
 				}
 				TestTrue(FString::Printf(TEXT("The player climbs onto a roof (%.0f cm up)"), Best), bUpThere);
 				Me->TeleportTo(Feet + FVector(0, 0, Half + 5.f), Facing, false, true);
@@ -513,6 +521,7 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 						Wait(0.1f);
 						Hosts->Use(Fallen);
 						Wait(2.6f);
+						AddInfo(FString::Printf(TEXT("Helping: %d up again, %.0f cm from them, %d blows"), Hosts->GetSaved(), FVector::Dist2D(Me->GetActorLocation(), Lies), Hosts->GetBlows()));
 						TestTrue(TEXT("Somebody who is down can be helped"), Hosts->GetSaved() > 0);
 					}
 					War.part = static_cast<int8_t>(hz::WarDeed::Bow);

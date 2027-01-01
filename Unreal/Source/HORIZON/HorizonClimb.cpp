@@ -104,7 +104,7 @@ bool UHorizonClimb::Reach(const FVector& Toward)
 	// Something in the way, at the height of the knees, the chest or the head.
 	FHitResult Hit;
 	bool bWall = false;
-	for (const double Up : { -50.0, 20.0, 70.0 }) { if (!bWall) { bWall = FindHold(At + FVector(0, 0, Up), Flat, 85.f, Hit); } }
+	for (const double Up : { -50.0, 20.0, 70.0 }) { if (!bWall) { bWall = FindHold(At + FVector(0, 0, Up), Flat, 85.f, Hit) && !Me()->GetCharacterMovement()->IsWalkable(Hit); } }
 	if (!bWall || FVector::DotProduct(Flat, Hit.ImpactNormal) > -0.35) { return false; }
 	if (TArray<FVector> Way; FindEdge(At, Hit.ImpactNormal, Arms, Way))
 	{

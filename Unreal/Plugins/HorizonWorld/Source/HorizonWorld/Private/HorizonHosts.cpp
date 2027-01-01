@@ -747,6 +747,7 @@ FString AHorizonHosts::Use(int32 Key)
 FVector AHorizonHosts::Shove(const FVector& Feet) const
 {
 	FVector Push = FVector::ZeroVector;
+	if (Tending >= 0) { return Push; }  // soldiers step around somebody who is kneeling by the fallen
 	for (const FSpot& S : Spots)
 	{
 		if (S.Way == hz::host::Way::Fallen || S.Way == hz::host::Way::Sit || S.Way == hz::host::Way::Eat || S.Way == hz::host::Way::Climb || FMath::Abs(S.At.Z - Feet.Z) > 120.0) { continue; }
@@ -755,7 +756,7 @@ FVector AHorizonHosts::Shove(const FVector& Feet) const
 		const double Far = Off.Size();
 		if (Far < Room && Far > 0.1) { Push += Off / Far * (Room - Far); }
 	}
-	return Push.GetClampedToMaxSize(12.0);
+	return Push.GetClampedToMaxSize(7.0);
 }
 
 void AHorizonHosts::Fell(const FSpot& Who)
