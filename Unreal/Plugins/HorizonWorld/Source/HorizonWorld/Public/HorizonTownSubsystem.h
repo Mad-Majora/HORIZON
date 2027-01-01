@@ -5,7 +5,7 @@
 #include "Templates/UniquePtr.h"
 #include "HorizonTownSubsystem.generated.h"
 
-namespace hz { class Town; class Region; class Country; struct DeedResult; namespace depths { struct Plan; } }
+namespace hz { class Town; class Region; class Country; struct DeedResult; namespace depths { struct Plan; } namespace feast { struct Ground; } }
 
 UENUM(BlueprintType)
 enum class EHorizonTopic : uint8 { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell };
@@ -37,10 +37,21 @@ struct HORIZONWORLD_API FHorizonResident
 };
 
 /** Someone alive and in town, and where. */
-struct FHorizonStanding { int32 Id = -1; FVector Location = FVector::ZeroVector; bool bWalking = false; };
+struct FHorizonStanding
+{
+	int32 Id = -1;
+	FVector Location = FVector::ZeroVector;
+	bool bWalking = false;
+	/** What they do at a festival, in the order of hz::feast::Part, or at a trial, in the order of hz::court::Way, and which way they look. Below zero is anywhere else. */
+	int32 Feasting = -1, Trying = -1;
+	float Yaw = 0.f;
+};
 
 /** One list of things the player can do now, numbered from 0. */
 struct FHorizonSheet { FString Title, Note; TArray<FString> Labels; TArray<bool> Dark; bool bNext = false; };  // bNext: the last choice led here
+
+/** Where the player works. Refusal says why there is nothing to do there just now. */
+struct FHorizonPost { int32 Place = -1, Trade = 0; float Skill = 0.f; FString Refusal; };
 
 /** The last magic that the player tried. Serial goes up each time. Schools are in the order of hz::School. */
 struct FHorizonSpell { int32 Serial = 0, School = 0, Other = 0; bool bWorked = false; TOptional<FVector> On; };
@@ -175,6 +186,12 @@ public:
 
 	/** The same, with who is walking. Worked out once for each moment, however often it is asked for. */
 	const TArray<FHorizonStanding>& GetStanding(int32 Index = -1) const;
+	/** The hall where a trial is being heard just now, or -1. */
+	int32 GetCourt(int32 Index = -1) const;
+	/** Until the next festival, in the square or in the temple. */
+	int32 GetDaysToFestival() const;
+	/** The square, if it is dressed for a festival today. */
+	bool GetFeast(hz::feast::Ground& Out, int32 Index = -1) const;
 
 	UFUNCTION(BlueprintCallable, Category = "Horizon") FString Talk(int32 Id, EHorizonTopic Topic, int32 About = -1);
 	/** What stands in the player's way out in the country, or empty. */
@@ -189,6 +206,10 @@ public:
 	TArray<FHorizonSheet> GetDoings(int32 Id, int32 Other, const FVector& At);
 	/** Does one of the things last listed, and says how it went. It may take hours. */
 	FString DoThis(int32 Sheet, int32 Which);
+	/** True when somebody standing here could start on their own trade. */
+	bool GetPost(const FVector& Feet, FHorizonPost& Out) const;
+	/** One piece of work is done, with care from 0 to 1. Says what came of it. */
+	FString WorkByHand(int32 Minutes, float Care);
 	/** The empty building plot the player stands on, or -1. */
 	int32 GetPlot(const FVector& At) const;
 	/** Goes up when the country itself has changed: a new settlement, or a new road. */
@@ -229,12 +250,15 @@ private:
 	int32 Lives = 0;  // how many people the player has been
 	int32 PlayerPlace = -1;
 	FString Notice;
-	struct FGlance { double When = -1.0; int64 Changes = -1; TArray<FHorizonStanding> People; };
+	TMap<int32, int32> Heard;  // how much of each trial the player has been told: 1 the charge, 2 the verdict
+	struct FGlance;
 	mutable TMap<int32, TUniquePtr<FGlance>> Glances;
 	int64 Changes = 0;  // counts whatever may move people without the clock moving
 	TOptional<FHorizonWeather> Forced;
 	float GroundWet = 0.f, SnowCover = 0.f;
 
+	/** Tells a player who is in the hall what the case is, and how it ends. */
+	void Listen();
 	/** Notices that the player has gone in or out, or is in another hall. */
 	void Attend(bool bMove = true);
 	/** Just inside the front door of a building of this town, or the middle of an open place. */

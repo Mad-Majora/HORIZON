@@ -5,6 +5,7 @@
 #include "HorizonTownPreview.generated.h"
 
 namespace hz { class Town; }
+class UBoxComponent;
 class UHorizonCloth;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
@@ -44,6 +45,8 @@ public:
 	/** Buildings that are going up, or pegged out, and tents. */
 	int32 GetSiteCount() const { return SitesShown; }
 	int32 GetTentCount() const { return TentsShown; }
+	/** Tables and the like that were put out for a festival. */
+	int32 GetFeastCount() const { return Laid.Num(); }
 	const TArray<TObjectPtr<UHorizonCloth>>& GetCloths() const { return Cloths; }
 
 protected:
@@ -53,7 +56,7 @@ protected:
 private:
 	/** Open to the sky, sheltered from it, or standing where the wind sways it. */
 	enum class EFinish : uint8 { Open, Sheltered, Swaying, Water, Smooth };
-	struct FFlame { FVector Where; bool bLantern; };
+	struct FFlame { FVector Where; bool bLantern; float Strong = 1.f; };
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Cube;
 	UPROPERTY() TObjectPtr<UStaticMesh> Cylinder;
@@ -87,6 +90,7 @@ private:
 	TMultiMap<int32, TWeakObjectPtr<AActor>> Loose;
 	int32 Stocking = -1, SitesShown = 0, TentsShown = 0, SteadyFlames = 0;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Works;
+	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> Laid;
 	float UntilRelight = 0.f, LitHour = 0.f;
 
 	const hz::Town* GetTown() const;

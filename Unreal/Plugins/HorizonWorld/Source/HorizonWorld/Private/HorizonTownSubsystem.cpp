@@ -1,14 +1,32 @@
 #include "HorizonTownSubsystem.h"
 
+#include "Algo/BinarySearch.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonCountry.h"
+#include "HorizonCourt.h"
 #include "HorizonDepths.h"
 #include "HorizonDoings.h"
+#include "HorizonFeast.h"
 #include "Stats/Stats.h"
+#include "horizon/justice.h"
 #include "horizon/region.h"
 
+struct UHorizonTownSubsystem::FGlance
+{
+	double When = -1.0, Seconds = 0.0;
+	int64 Changes = -1;
+	TArray<FHorizonStanding> People;
+	// At a festival: whose place is whose, and how far everybody is from where they would be otherwise.
+	std::vector<hz::figure::V3> Room;
+	TMap<int32, int32> Places;
+	// And at a trial, which starts again with every session.
+	hz::court::Room Court;
+	int64 Session = -1;
+	TMap<int32, int32> Benches;
+	TMap<int32, FVector> Aside;
+};
 struct UHorizonTownSubsystem::FOffered { std::vector<hz::Sheet> Sheets; hz::Bench Bench; };
 
 // The generated code destroys the TUniquePtr members, so it has to be compiled here, where their types are complete.
@@ -383,6 +401,10 @@ FHorizonResident UHorizonTownSubsystem::GetResident(int32 Id) const
 	Out.Personality = ToF(Town->personality(P));
 	Out.Mood = P.mood;
 	Out.Location = GetTownOrigin(Here) + ToUnreal(V);
+	// At a festival they are not quite where the simulation has them.
+	const TArray<FHorizonStanding>& Everyone = GetStanding();
+	const int32 Row = Algo::BinarySearchBy(Everyone, Id, &FHorizonStanding::Id);
+	if (Row != INDEX_NONE) { Out.Location = Everyone[Row].Location; }
 	Out.bWalking = V.walking;
 	Out.bAsleep = !V.walking && P.act.kind == hz::Act::Sleep;
 	return Out;
@@ -399,6 +421,50 @@ void UHorizonTownSubsystem::GetResidentLocations(TArray<int32>& OutIds, TArray<F
 	}
 }
 
+int32 UHorizonTownSubsystem::GetCourt(int32 Index) const
+{
+	const hz::Town* Town = GetTown(Index < 0 ? Here : Index);
+	if (!Town) { return -1; }
+	for (const hz::Gathering& G : Town->gatherings()) { if (G.kind == hz::GatherKind::Trial && Town->now() >= G.start && Town->now() <= G.end) { return G.place; } }
+	return -1;
+}
+
+void UHorizonTownSubsystem::Listen()
+{
+	const hz::Town* Town = Local();
+	if (!Town || Town->player() < 0 || GetCourt() < 0 || Region->playerTown() != Here || Region->playerOutside() || IsInside() || Town->people()[static_cast<size_t>(Town->player())].act.place != GetCourt()) { return; }
+	for (const hz::Gathering& G : Town->gatherings())
+	{
+		const hz::Case* Case = G.kind == hz::GatherKind::Trial && Town->now() >= G.start && Town->now() <= G.end ? Region->justice().find(G.ref) : nullptr;
+		if (!Case) { continue; }
+		int32& Told = Heard.FindOrAdd(G.ref);
+		if (Told < 2 && Case->stage == hz::CaseStage::Closed && !Case->account.empty()) { Told = 2; Notice = ToF(Case->account); return; }
+		if (Told < 1 && Case->stage == hz::CaseStage::Charged) { Told = 1; Notice = ToF(Region->caseText(G.ref)); return; }
+	}
+}
+
+int32 UHorizonTownSubsystem::GetDaysToFestival() const { return Region ? FMath::Max(0, Region->festivalDays()) : 0; }
+
+bool UHorizonTownSubsystem::GetFeast(hz::feast::Ground& Out, int32 Index) const
+{
+	const hz::Town* Town = GetTown(Index < 0 ? Here : Index);
+	if (!Town) { return false; }
+	for (const hz::Gathering& G : Town->gatherings())
+	{
+		if (G.kind != hz::GatherKind::Festival || G.place < 0 || Town->now() / hz::kDay != G.start / hz::kDay) { continue; }
+		const hz::Place& Pl = Town->places()[static_cast<size_t>(G.place)];
+		if (!Pl.outdoor) { continue; }  // in the winter it is in the temple
+		Out.x = (Pl.tx + Pl.tw / 2.f) * hz::kTile;
+		Out.y = (Pl.ty + Pl.th / 2.f) * hz::kTile;
+		Out.w = Pl.tw * hz::kTile;
+		Out.h = Pl.th * hz::kTile;
+		Out.season = static_cast<int>(hz::dateOf(G.start).season);
+		Out.seed = static_cast<uint32_t>(Index < 0 ? Here : Index) * 31u + static_cast<uint32_t>(G.start / hz::kDay);
+		return true;
+	}
+	return false;
+}
+
 const TArray<FHorizonStanding>& UHorizonTownSubsystem::GetStanding(int32 Index) const
 {
 	const int32 Which = Index < 0 ? Here : Index;
@@ -408,15 +474,97 @@ const TArray<FHorizonStanding>& UHorizonTownSubsystem::GetStanding(int32 Index) 
 	if (!Town) { Kept->People.Reset(); return Kept->People; }
 	const double Now = static_cast<double>(Town->now()) + Fraction;
 	if (Kept->When == Now && Kept->Changes == Changes) { return Kept->People; }
+	const double Seconds = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	const bool bJumped = FMath::Abs(Now - Kept->When) > 3.0;
+	const double Steps = bJumped ? 1e9 : FMath::Clamp(Seconds - Kept->Seconds, 0.0, 1.0) * 190.0;
+	Kept->Seconds = Seconds;
 	Kept->When = Now;
 	Kept->Changes = Changes;
 	Kept->People.Reset();
 	const FVector Origin = GetTownOrigin(Which);
+	hz::feast::Ground Square;
+	const bool bFeast = GetFeast(Square, Which);
+	if (!bFeast) { Kept->Places.Reset(); Kept->Room.clear(); }
+	else if (Kept->Room.empty()) { Kept->Room = hz::feast::spots(Square); }
+	// Everybody who came to court, by the case they came for.
+	struct FHearing { const hz::Gathering* Of; const hz::Case* About; int32 Count[6] = {}; };
+	TArray<FHearing> Hearings;
+	for (const hz::Gathering& G : Town->gatherings())
+	{
+		const hz::Case* About = G.kind == hz::GatherKind::Trial && Town->now() >= G.start && Town->now() <= G.end ? Region->justice().find(G.ref) : nullptr;
+		if (About && Hearings.Num() < 2 && (Hearings.IsEmpty() || Hearings[0].Of->place == G.place)) { Hearings.Add({ &G, About }); }
+	}
+	if (Hearings.IsEmpty()) { Kept->Session = -1; }
+	else if (const int64 Session = Hearings[0].Of->start * 4 + Hearings.Num(); Session != Kept->Session)
+	{
+		Kept->Session = Session;
+		Kept->Benches.Reset();
+		Kept->Court = hz::court::room(Town->places()[static_cast<size_t>(Hearings[0].Of->place)], Hearings.Num());
+	}
+	TSet<int32> Taken;
+	for (const TPair<int32, int32>& Each : Kept->Places) { Taken.Add(Each.Value); }
+	int32 Free = 0;
 	for (const hz::Person& P : Town->people())
 	{
 		if (!P.alive || !P.inTown || P.player) { continue; }
 		const hz::PersonView V = Town->view(P.id, Now);
-		Kept->People.Add({ P.id, Origin + ToUnreal(V), V.walking });
+		FHorizonStanding Stands{ P.id, Origin + ToUnreal(V), V.walking };
+		// The simulation only knows that they are in the square. Who dances, who eats and who looks on is settled here.
+		FVector Aside = FVector::ZeroVector;
+		FVector* Was = Kept->Aside.Find(P.id);
+		const bool bThere = bFeast && P.act.kind == hz::Act::Attend && !V.walking && !V.indoors && FMath::Abs(V.pos.x - Square.x) <= Square.w / 2 + 1 && FMath::Abs(V.pos.y - Square.y) <= Square.h / 2 + 1;
+		if (bThere)
+		{
+			int32* Place = Kept->Places.Find(P.id);
+			if (!Place)
+			{
+				while (Taken.Contains(Free)) { ++Free; }
+				Taken.Add(Free);
+				Place = &Kept->Places.Add(P.id, Free);
+			}
+			const hz::feast::Guest Guest = hz::feast::guest(Square, Kept->Room, *Place, static_cast<float>(FMath::Fmod(Seconds, 36000.0)));
+			Aside = Origin + FVector(Guest.at.x, Guest.at.y, Guest.at.z) * 100.0 - Stands.Location;
+			Stands.Feasting = static_cast<int32>(Guest.part);
+			Stands.Yaw = FMath::RadiansToDegrees(Guest.yaw);
+		}
+		else if (!V.walking) { Kept->Places.Remove(P.id); }
+		const hz::court::Room& Court = Kept->Court;
+		const bool bHall = !Hearings.IsEmpty() && Court.good && V.indoors && V.floor == 0 && V.pos.x >= Court.x && V.pos.y >= Court.y && V.pos.x <= Court.x + Court.w && V.pos.y <= Court.y + Court.h;
+		const bool bTried = bHall && !V.walking && P.act.kind == hz::Act::Attend && P.act.place == Hearings[0].Of->place;
+		if (bTried)
+		{
+			int32 Of = 0;
+			hz::court::Part Part = hz::court::Part::Watch;
+			for (int32 I = 0; I < Hearings.Num() && Part == hz::court::Part::Watch; ++I) { Part = hz::court::part(*Town, *Hearings[I].About, P.id); if (Part != hz::court::Part::Watch) { Of = I; } }
+			int32 Number = 0;
+			if (Part == hz::court::Part::Watch)
+			{
+				// They keep the place that they found.
+				const int32* Bench = Kept->Benches.Find(P.id);
+				Number = Bench ? *Bench : Kept->Benches.Add(P.id, Kept->Benches.Num());
+				Of = Number % Hearings.Num();
+			}
+			else
+			{
+				// Two hearings share the watch between them.
+				if (Part == hz::court::Part::Guard && Hearings.Num() > 1 && Hearings[1].Count[2] < Hearings[0].Count[2]) { Of = 1; }
+				Number = Hearings[Of].Count[static_cast<int32>(Part)]++;
+			}
+			const double Minutes = static_cast<double>(Town->now() % hz::kDay) + Fraction - 10 * 60;
+			const hz::court::Guest Guest = hz::court::guest(Court, Part, Number, Of, Hearings.Num(), static_cast<float>(Minutes), static_cast<float>(hz::kVerdictAt - 10 * 60));
+			Aside = Origin + FVector(Guest.at.x, Guest.at.y, Guest.at.z) * 100.0 - Stands.Location;
+			Stands.Trying = static_cast<int32>(Guest.way);
+			Stands.Yaw = FMath::RadiansToDegrees(Guest.yaw);
+		}
+		if (bThere || bTried || Was)
+		{
+			// They walk over to it, and back.
+			const FVector Before = Was ? *Was : FVector::ZeroVector, After = V.indoors && !bHall ? Aside : FMath::VInterpConstantTo(Before, Aside, 1.f, static_cast<float>(Steps));
+			if (!After.Equals(Aside, 40.0)) { Stands.bWalking = true; Stands.Feasting = Stands.Trying = -1; }
+			Stands.Location += After;
+			if (!bThere && !bTried && After.IsNearlyZero(1.0)) { Kept->Aside.Remove(P.id); } else { Kept->Aside.Add(P.id, After); }
+		}
+		Kept->People.Add(Stands);
 	}
 	return Kept->People;
 }
@@ -605,6 +753,49 @@ FString UHorizonTownSubsystem::Reach(const FVector& Eye, const FVector& Directio
 	return Best;
 }
 
+bool UHorizonTownSubsystem::GetPost(const FVector& Feet, FHorizonPost& Out) const
+{
+	Out = FHorizonPost();
+	const hz::Town* Town = GetTown();
+	if (!Town || Town->player() < 0 || Region->playerTown() != Here || Region->playerOutside() || IsInside()) { return false; }
+	const hz::Person& Me = Town->people()[static_cast<size_t>(Town->player())];
+	if (Me.business < 0) { return false; }
+	const hz::Business& Shop = Town->businesses()[static_cast<size_t>(Me.business)];
+	const FVector At = (Feet - GetTownOrigin(Here)) / 100.0;
+	for (const hz::Id Each : { Shop.workplace, Shop.place })
+	{
+		if (Each < 0) { continue; }
+		const hz::Place& Pl = Town->places()[static_cast<size_t>(Each)];
+		const double Rim = Pl.outdoor ? 6.0 : Shop.kind == hz::BizKind::Farm ? 10.0 : 1.5;
+		if (At.X < Pl.tx * hz::kTile - Rim || At.Y < Pl.ty * hz::kTile - Rim || At.X > (Pl.tx + Pl.tw) * hz::kTile + Rim || At.Y > (Pl.ty + Pl.th) * hz::kTile + Rim) { continue; }
+		Out.Place = Shop.workplace >= 0 ? Shop.workplace : Shop.place;
+		Out.Trade = static_cast<int32>(Shop.kind);
+		Out.Skill = Me.skill[static_cast<size_t>(Shop.kind)];
+		Out.Refusal = ToF(Town->workRefusal());
+		return Out.Refusal.IsEmpty();
+	}
+	return false;
+}
+
+FString UHorizonTownSubsystem::WorkByHand(int32 Minutes, float Care)
+{
+	hz::Town* Town = Local();
+	if (!Town || Town->player() < 0) { return FString(); }
+	++Changes;
+	// They may be standing in the yard, or between two rows, which the simulation calls somewhere else.
+	const hz::Id Shop = Town->people()[static_cast<size_t>(Town->player())].business;
+	if (Shop >= 0)
+	{
+		const hz::Business& At = Town->businesses()[static_cast<size_t>(Shop)];
+		Town->placePlayer(At.workplace >= 0 ? At.workplace : At.place);
+	}
+	const FString Said = ToF(Town->workByHand(Minutes, Care).text);
+	Region->sync();
+	Survey();
+	WeatherGround(static_cast<float>(Minutes) / 60.f);
+	return Said;
+}
+
 FString UHorizonTownSubsystem::GetAtHand(const FVector& Eye, const FVector& Direction) const { return Reach(Eye, Direction, nullptr); }
 
 FString UHorizonTownSubsystem::UseAtHand(const FVector& Eye, const FVector& Direction)
@@ -781,6 +972,7 @@ void UHorizonTownSubsystem::Tick(float DeltaTime)
 		Region->advance(Whole);
 		Survey();
 		Attend();
+		Listen();
 		Fraction = FMath::Frac(Fraction);
 		WeatherGround(static_cast<float>(Whole) / 60.f);
 	}

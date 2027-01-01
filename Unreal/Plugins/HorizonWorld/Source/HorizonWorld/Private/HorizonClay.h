@@ -115,7 +115,7 @@ inline void cloud(Mesh& m, Dice& d, V3 middle, V3 size, int leaves, float leafSi
 }
 
 /** One dressed stone, a little out of true. Turn is about the upright. */
-inline void block(Mesh& m, Dice& d, V3 middle, V3 half, float turn, V3 colour, float worn = 0.07f, V3 lean = {0, 0, 1})
+inline void block(Mesh& m, Dice& d, V3 middle, V3 half, float turn, V3 colour, float worn = 0.07f, V3 lean = {0, 0, 1}, float moss = 0.45f)
 {
 	const V3 z = unit(lean), x = unit(cross(V3{-std::sin(turn), std::cos(turn), 0}, z)), y = cross(z, x);
 	V3 c[8];
@@ -127,6 +127,6 @@ inline void block(Mesh& m, Dice& d, V3 middle, V3 half, float turn, V3 colour, f
 	const V3 paint = colour * d(0.78f, 1.18f);
 	const int sides[6][4] = {{0, 2, 6, 4}, {1, 3, 7, 5}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 1, 3, 2}, {4, 5, 7, 6}};
 	const V3 outs[6] = {x * -1, x, y * -1, y, z * -1, z};
-	for (int s = 0; s < 6; ++s) { quad(m, c[sides[s][0]], c[sides[s][1]], c[sides[s][2]], c[sides[s][3]], outs[s], s == 5 ? mix(paint, {0.12f, 0.17f, 0.06f}, 0.45f) : paint * (s == 4 ? 0.7f : 1.0f)); }
+	for (int s = 0; s < 6; ++s) { quad(m, c[sides[s][0]], c[sides[s][1]], c[sides[s][2]], c[sides[s][3]], outs[s], s == 5 ? mix(paint, {0.12f, 0.17f, 0.06f}, moss) : paint * (s == 4 ? 0.7f : 1.0f)); }
 }
 }  // namespace hz::clay

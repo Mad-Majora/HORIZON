@@ -8,13 +8,16 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HorizonCloth.h"
+#include "HorizonFeast.h"
 #include "HorizonFire.h"
 #include "HorizonCountry.h"
+#include "HorizonCourt.h"
 #include "HorizonFolk.h"
 #include "HorizonRainfall.h"
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
 #include "Materials/MaterialInterface.h"
+#include "horizon/region.h"
 #include "horizon/town.h"
 
 // Starts the project's own game mode in an empty Unreal world with no window, the way pressing Play does.
@@ -256,6 +259,64 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("After %d days %d buildings stand, and are drawn (%d)"), Days, Built(), Camp->GetDressedCount()), Built() > 0 && Camp->GetDressedCount() == Built());
 			AddInfo(FString::Printf(TEXT("The first town had %d roofs and %d loose things, and now has %d and %d"), Roofs, Things, Preview->GetDressedCount(), Preview->GetPropCount()));
 			Camp->Destroy();
+		}
+
+		// The next festival that is held out in the square: dressed for the day, and danced in the evening.
+		Sim->PlacePlayer(Feet);  // back from the new settlement, where there are too few for a dance
+		TestEqual(TEXT("The player is back in the first town"), Sim->GetTownIndex(), Preview->TownIndex);
+		hz::feast::Ground Square;
+		TestEqual(TEXT("There are no tables in the square on an ordinary day"), Preview->GetFeastCount(), 0);
+		for (int32 Try = 0; Try < 3 && !Sim->GetFeast(Square); ++Try)
+		{
+			Sim->SkipToHour(6.f);
+			Sim->SkipDays(FMath::Max(Sim->GetDaysToFestival(), Try > 0 ? 1 : 0));
+		}
+		if (TestTrue(TEXT("There is a festival to go to"), Sim->GetFeast(Square)))
+		{
+			const FVector Middle = Sim->GetTownOrigin(Sim->GetTownIndex()) + FVector(Square.x, Square.y, 0) * 100.0;
+			if (Folk) { Folk->SetActorLocation(Middle); }
+			Sim->MinutesPerSecond = 0.2f;
+			Sim->SkipToHour(18.f);
+			Pass(60);
+			TestTrue(FString::Printf(TEXT("The square is dressed for the festival (%d tables and such)"), Preview->GetFeastCount()), Preview->GetFeastCount() > 3);
+			int32 Part[3] = {}, Away = 0;
+			for (const FHorizonStanding& S : Sim->GetStanding())
+			{
+				if (S.Feasting < 0 || S.Feasting > 2) { continue; }
+				++Part[S.Feasting];
+				Away += FMath::Abs(S.Location.X - Middle.X) > Square.w * 50.0 || FMath::Abs(S.Location.Y - Middle.Y) > Square.h * 50.0;
+			}
+			TestTrue(FString::Printf(TEXT("People dance (%d), sit down to eat (%d) and look on (%d)"), Part[0], Part[1], Part[2]), Part[0] > 5 && Part[1] > 5 && Part[2] > 0);
+			TestEqual(TEXT("All of them are in the square"), Away, 0);
+			if (Folk) { TestTrue(FString::Printf(TEXT("The dancers are drawn (%d)"), Folk->GetDoingCount(hz::figure::Doing::Dance)), Folk->GetDoingCount(hz::figure::Doing::Dance) > 5); }
+			Sim->SkipToHour(9.f);
+			Pass(30);
+			TestEqual(TEXT("The tables are gone in the morning"), Preview->GetFeastCount(), 0);
+		}
+
+		// The next trial in town: everybody has a place in the hall, and somebody speaks.
+		int32 Court = -1, Waited = 0;
+		for (; Waited < 60 && Court < 0; ++Waited) { Sim->SkipToHour(10.25f); Court = Sim->GetCourt(); }
+		if (TestTrue(FString::Printf(TEXT("There is a trial to go to, after %d days"), Waited), Court >= 0))
+		{
+			const hz::Place& Hall = Sim->GetTown()->places()[static_cast<size_t>(Court)];
+			const FVector Corner = Sim->GetTownOrigin(Sim->GetTownIndex()) + FVector(Hall.tx, Hall.ty, 0) * hz::kTile * 100.0, Size = FVector(Hall.tw, Hall.th, 0) * hz::kTile * 100.0;
+			if (Folk) { Folk->SetActorLocation(Corner + Size / 2.0); }
+			Sim->MinutesPerSecond = 0.2f;
+			Pass(60);
+			int32 Ways[4] = {}, Outside = 0, Close = 0;
+			TArray<FVector> Stood;
+			for (const FHorizonStanding& S : Sim->GetStanding())
+			{
+				if (S.Trying < 0 || S.Trying > 3) { continue; }
+				++Ways[S.Trying];
+				Outside += S.Location.X < Corner.X || S.Location.Y < Corner.Y || S.Location.X > Corner.X + Size.X || S.Location.Y > Corner.Y + Size.Y;
+				for (const FVector& Other : Stood) { Close += FVector::Dist2D(Other, S.Location) < 40.0; }
+				Stood.Add(S.Location);
+			}
+			TestTrue(FString::Printf(TEXT("People are in court (%d seated, %d speaking, %d listening, %d looking at the floor)"), Ways[0], Ways[1], Ways[2], Ways[3]), Ways[0] + Ways[1] > 0 && Ways[2] > 3);
+			TestEqual(TEXT("All of them are in the hall"), Outside, 0);
+			TestTrue(FString::Printf(TEXT("Hardly anybody stands on anybody's feet (%d)"), Close), Close <= Stood.Num() / 10);
 		}
 
 		TArray<uint8> Saved, Again;

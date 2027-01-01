@@ -11,7 +11,9 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/PlayerController.h"
+#include "EngineUtils.h"
 #include "HAL/FileManager.h"
+#include "HorizonWork.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/MemoryReader.h"
@@ -67,6 +69,7 @@ void AHorizonWalker::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::LeftShift, IE_Pressed, this, &AHorizonWalker::Run);
 	Input->BindKey(EKeys::LeftShift, IE_Released, this, &AHorizonWalker::Walk);
 	Input->BindKey(EKeys::E, IE_Pressed, this, &AHorizonWalker::Use);
+	Input->BindKey(EKeys::E, IE_Released, this, &AHorizonWalker::StopUsing);
 	Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AHorizonWalker::Throw);
 	Input->BindKey(EKeys::F, IE_Pressed, this, &AHorizonWalker::ToggleLantern);
 	Input->BindKey(EKeys::T, IE_Pressed, this, &AHorizonWalker::HurryTime);
@@ -181,6 +184,7 @@ void AHorizonWalker::Wade()
 void AHorizonWalker::Use()
 {
 	if (IsHolding()) { Hands->ReleaseComponent(); return; }
+	if (Work.IsValid() && (Work->IsBusy() || (Facing < 0 && Page < 0)) && Work->Press()) { return; }
 
 	const FVector From = Eyes->GetComponentLocation(), Ahead = GetViewRotation().Vector();
 	FHitResult Hit;
@@ -206,6 +210,9 @@ void AHorizonWalker::Use()
 		GetCharacterMovement()->StopMovementImmediately();
 	}
 }
+
+const AHorizonWork* AHorizonWalker::GetWork() const { return Work.Get(); }
+void AHorizonWalker::StopUsing() { if (Work.IsValid()) { Work->Release(); } }
 
 void AHorizonWalker::Throw()
 {
@@ -383,6 +390,8 @@ void AHorizonWalker::Tick(float DeltaTime)
 		Threat = Town->GetThreat();
 		const FString Notice = Town->TakeNotice();
 		if (!Notice.IsEmpty()) { Say(Notice); }
+		if (!Work.IsValid()) { if (const TActorIterator<AHorizonWork> Found(GetWorld()); Found) { Work = *Found; } }
+		if (Work.IsValid()) { if (const FString Told = Work->TakeWord(); !Told.IsEmpty()) { Say(Told); } }
 		const FVector From = Eyes->GetComponentLocation();
 		const int32 Id = Town->FindResident(From, GetViewRotation().Vector(), 350.f);
 		if (Id >= 0)
