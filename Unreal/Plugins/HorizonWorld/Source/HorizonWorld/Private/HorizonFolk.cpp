@@ -54,6 +54,7 @@ Doing DoingOf(const hz::Town& Town, const hz::Person& P, int32 Age)
 	case A::Play: return Age < 14 ? Doing::Play : Doing::Talk;
 	case A::Chores: return P.id % 2 ? Doing::Sweep : Doing::Knead;
 	case A::FightFire: return Doing::Throw;
+	case A::Build: return Doing::Hammer;
 	case A::Hobby:
 		switch (P.hobby)
 		{

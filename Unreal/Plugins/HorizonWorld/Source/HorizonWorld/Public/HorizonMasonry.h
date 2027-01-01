@@ -23,6 +23,13 @@ constexpr float Eaves = 0.4f;   // how far it stands out
 
 /** A building of the Vale: heavy walls by people, slender towers and pointed arches by elves, a lamp in every window. */
 Work dress(const Place& place);
+/** Somewhere that a building will stand: pegged out with string at first, and a whole frame with its rafters up when far is 1. */
+Mesh site(const Place& place, float far);
+/** Canvas over a pole, for a household that has no roof. It stands on `at`. */
+Mesh tent(V3 at, float turn, uint32_t seed);
+/** A ring of stones with a fire in it, and logs to sit on. */
+void campfire(Work& to, V3 at);
+void join(Mesh& to, const Mesh& from);
 /** The town wall, where there is one. */
 Work ramparts(const TownMap& map);
 /** A lamp hung in a tree, for finding the way home by. */

@@ -79,12 +79,15 @@ private:
 	TMap<int64, FBeast> Beasts;
 	TMap<int32, FSight> Sights;
 	TMap<int32, TSharedPtr<hz::plants::Plant>> SightShapes;
-	int32 Drawn = 0;
+	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> Laid;  // water and bridges
+	int32 Drawn = 0, Lay = 0;
 	FVector LastEye = FVector(UE_BIG_NUMBER);
 	float ShownWet = -1.f, ShownSnow = -1.f, UntilLook = 0.f;
 
 	UMaterialInstanceDynamic* Coat(UMaterialInterface* Base, const FLinearColor& Color, float Grain, float Sway = 0.f);
 	UInstancedStaticMeshComponent* Part(UStaticMesh* Mesh, bool bSolid);
+	/** Takes down everything that stands on the land, and puts it up again as the land is now. */
+	void Anew(const FVector& Eye);
 	void BuildWater();
 	void BuildBridges();
 	void BuildBeasts();

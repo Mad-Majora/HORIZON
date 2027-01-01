@@ -160,6 +160,10 @@ public:
 	TArray<FHorizonSheet> GetDoings(int32 Id, int32 Other, const FVector& At);
 	/** Does one of the things last listed, and says how it went. It may take hours. */
 	FString DoThis(int32 Sheet, int32 Which);
+	/** The empty building plot the player stands on, or -1. */
+	int32 GetPlot(const FVector& At) const;
+	/** Goes up when the country itself has changed: a new settlement, or a new road. */
+	int32 GetLay() const { return Lay; }
 	/** The great landmark the player stands at, or -1. */
 	int32 GetLandmark(const FVector& At) const;
 	/** Newest first. */
@@ -186,7 +190,7 @@ public:
 private:
 	TUniquePtr<hz::Region> Region;
 	TUniquePtr<hz::Country> Country;
-	int32 Home = 0, Here = 0;
+	int32 Home = 0, Here = 0, Lay = 0, Roads = -1;
 	double Fraction = 0.0;
 	struct FOffered;
 	TUniquePtr<FOffered> Offered;
@@ -201,6 +205,7 @@ private:
 
 	void SettleGround();
 	void LayOut();
+	void Survey();
 	hz::Town* Local() const;
 	FVector ToLocal(const FVector& At) const { return At - GetTownOrigin(Here); }
 	/** Metres walked per simulated minute, so that people look natural at this day length. */

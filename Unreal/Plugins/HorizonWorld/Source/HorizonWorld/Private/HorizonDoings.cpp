@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <utility>
 
 namespace hz
@@ -24,6 +25,247 @@ void keep(std::vector<Sheet>& all, Sheet sheet)
 DeedResult said(std::string text) { return {true, std::move(text)}; }
 
 const Person& person(const Town& town, Id id) { return town.people()[static_cast<size_t>(id)]; }
+
+std::string kindOf(const Place& p)
+{
+	std::string s = placeKindName(p.kind);
+	for (char& c : s) { if (c >= 'A' && c <= 'Z') { c = static_cast<char>(c + 32); } }
+	return s;
+}
+
+const char* floorName(bool up) { return up ? "upstairs" : "downstairs"; }
+
+Chamber after(Chamber c) { return static_cast<Chamber>((static_cast<int>(c) + 1) % kChambers); }
+
+std::string listRooms(const std::vector<Chamber>& all)
+{
+	std::string s;
+	for (size_t i = 0; i < all.size(); ++i) { s += (i == 0 ? "a " : i + 1 == all.size() ? " and a " : ", a ") + std::string(chamberName(all[i])); }
+	return s;
+}
+
+/** An empty plot, from buying it until the house on it is finished. */
+void plotSheets(Region& region, Id plot, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	const int here = region.playerTown(), house = region.houseAt(here, plot);
+	if (house < 0)
+	{
+		const std::string no = region.whyNoPlot(plot);
+		Sheet sale{"An empty plot", "It is pegged out with string, and waits for somebody to build on it. " + (no.empty() ? std::string("It could be yours.") : no), {}};
+		if (no.empty()) { sale.list.push_back({"Buy it, for " + coins(region.plotPrice(plot)), [r, plot] { return r->buyPlot(plot); }}); }
+		else { sale.list.push_back({"Look it over", [r, plot] { return said("There is room for " + std::to_string(r->roomsAcross(plot)) + " side by side behind the main room, and an upstairs if anybody wanted one."); }}); }
+		keep(all, std::move(sale));
+		return;
+	}
+	const Dwelling& h = region.homestead().houses[static_cast<size_t>(house)];
+	if (h.done) { return; }
+	const Plan plan = h.plan;
+	const std::string made = std::string("Walls of ") + stuffName(plan.walls) + " and a roof of " + stuffName(plan.roof) + ". Behind the main room, " + (plan.ground.empty() ? "nothing" : listRooms(plan.ground)) + ". " + (plan.upper.empty() ? "No upstairs" : "Upstairs, " + listRooms(plan.upper)) + (plan.cellar ? ", and a cellar." : ".");
+
+	Sheet work{"Your plot", "", {}};
+	const Need stage = region.houseStage(house);
+	const int left = static_cast<int>(std::ceil(region.houseHours(house) - h.work));
+	work.note = (h.work <= 0 ? "Nothing stands on it yet." : stage == Need::Walls ? "The walls are going up." : stage == Need::Roof ? "The roof is going on." : "It wants floors and doors.") + std::string(" There are about ") + std::to_string(left) + " hours of work left in it.";
+	const std::string no = region.whyNotBuild(plot);
+	if (no.empty()) { work.list.push_back({"Work on it for four hours", [r, plot] { return r->buildShift(plot); }}); }
+	else { work.note += " " + no; }
+	const std::pair<Need, std::string> needs[] = {{Need::Walls, std::string(stuffName(plan.walls)) + " for the walls"}, {Need::Roof, std::string(stuffName(plan.roof)) + " for the roof"}, {Need::Inside, "timber for floors and doors"}};
+	for (const auto& [need, what] : needs)
+	{
+		const Need n = need;
+		const float price = region.haulPrice(house, n);
+		if (price > 0) { work.list.push_back({"Have the " + what + " carted in, for " + coins(price), [r, plot, n] { return r->haulStuff(plot, n); }}); }
+	}
+	for (const auto& [need, what] : needs)
+	{
+		const Need n = need;
+		if (region.houseNeeds(house, n) <= h.have[static_cast<int>(n)]) { continue; }
+		work.list.push_back({"Stack what you carry of the " + what, [r, plot, n] { return r->bringStuff(plot, n); }});
+		break;  // in the order they are used
+	}
+	const int hands = h.hands;
+	if (hands < 6) { work.list.push_back({(hands ? "Hire another helper, besides the " + std::to_string(hands) + " you have," : std::string("Hire a helper")) + " at 9 coins a day", [r, plot, hands] { return r->hireHands(plot, hands + 1); }}); }
+	if (hands > 0) { work.list.push_back({"Send the helpers home", [r, plot] { return r->hireHands(plot, 0); }}); }
+	if (!h.diary.empty()) { work.list.push_back({"Think back over the work", [line = h.diary.back()] { return said(line); }}); }
+	keep(all, std::move(work));
+
+	if (h.work > 0) { return; }
+	Sheet draw{"The plan of your house", made, {}};
+	auto offer = [&](const std::string& label, const Plan& p) { if (draw.list.size() < 9 && region.whyNotPlan(plot, p).empty()) { draw.list.push_back({label, [r, plot, p] { return r->planHouse(plot, p); }}); } };
+	for (const Need n : {Need::Walls, Need::Roof})
+	{
+		// The next thing it could be made of that somebody sells.
+		const std::vector<Stuff> could = Region::buildingStuff(n);
+		const Stuff now = n == Need::Walls ? plan.walls : plan.roof;
+		const auto at = std::find(could.begin(), could.end(), now);
+		size_t i = at == could.end() ? 0 : static_cast<size_t>(at - could.begin());
+		for (size_t k = 0; k < could.size(); ++k)
+		{
+			i = (i + 1) % could.size();
+			if (rareStuff(could[i]) || could[i] == Stuff::Bone || could[i] == Stuff::Feather) { continue; }
+			Plan p = plan;
+			(n == Need::Walls ? p.walls : p.roof) = could[i];
+			offer(std::string(n == Need::Walls ? "Make the walls of " : "Make the roof of ") + stuffName(could[i]), p);
+			break;
+		}
+	}
+	if (static_cast<int>(plan.ground.size()) < region.roomsAcross(plot)) { Plan p = plan; p.ground.push_back(Chamber::Storeroom); offer("Add a room downstairs", p); }
+	if (plan.upper.empty()) { Plan p = plan; p.upper = {Chamber::Bedroom}; offer("Add an upstairs", p); }
+	else
+	{
+		if (static_cast<int>(plan.upper.size()) < region.roomsAcross(plot)) { Plan p = plan; p.upper.push_back(Chamber::GuestRoom); offer("Add a room upstairs", p); }
+		Plan p = plan;
+		p.upper.pop_back();
+		offer(p.upper.empty() ? "Leave out the upstairs" : "Take away a room upstairs", p);
+	}
+	{ Plan p = plan; p.cellar = !p.cellar; offer(p.cellar ? "Dig a cellar" : "Leave out the cellar", p); }
+	if (plan.ground.size() > 1) { Plan p = plan; p.ground.pop_back(); offer("Take away a room downstairs", p); }
+	for (const bool up : {false, true})
+	{
+		const std::vector<Chamber>& rooms = up ? plan.upper : plan.ground;
+		for (size_t i = rooms.size(); i-- > 0;)
+		{
+			Plan p = plan;
+			Chamber& c = (up ? p.upper : p.ground)[i];
+			do { c = after(c); } while (up && c == Chamber::Forge);
+			offer(std::string("Make the ") + chamberName(rooms[i]) + " " + floorName(up) + " a " + chamberName(c), p);
+		}
+	}
+	keep(all, std::move(draw));
+}
+
+/** What a finished house of the player's own can still be turned into. */
+void roomSheet(Region& region, Id place, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	const int house = region.houseAt(region.playerTown(), place);
+	if (house < 0) { return; }
+	const Dwelling& h = region.homestead().houses[static_cast<size_t>(house)];
+	if (!h.done) { return; }
+	Sheet rooms{"The rooms you built", "Each change takes an afternoon and 25 coins.", {}};
+	for (const bool up : {false, true})
+	{
+		const std::vector<Chamber>& list = up ? h.plan.upper : h.plan.ground;
+		for (size_t i = 0; i < list.size(); ++i)
+		{
+			Chamber to = after(list[i]);
+			if (up && to == Chamber::Forge) { to = after(to); }
+			const int n = static_cast<int>(i);
+			rooms.list.push_back({std::string("Make the ") + chamberName(list[i]) + " " + floorName(up) + " a " + chamberName(to), [r, place, up, n, to] { return r->changeRoom(place, up, n, to); }});
+		}
+	}
+	keep(all, std::move(rooms));
+}
+
+/** Names nobody uses yet, the same ones each time for the same spot. */
+std::vector<std::string> newNames(const Region& region, Vec2 cell, size_t many)
+{
+	static const char* const first[] = {"Thorn", "Ash", "Amber", "Copper", "Stone", "Fern", "Mist", "Oaken", "Hollow", "Bright", "Wren", "Cinder", "Long", "Hazel", "Frost", "Harrow"};
+	static const char* const last[] = {"wick", "holt", "brook", "stead", "ford", "moor", "field", "watch", "hearth", "dale", "well", "reach"};
+	std::vector<std::string> names;
+	uint32_t s = static_cast<uint32_t>(cell.x) * 7919u + static_cast<uint32_t>(cell.y) * 104729u + 17u;
+	for (int tries = 0; tries < 200 && names.size() < many; ++tries)
+	{
+		s = s * 1664525u + 1013904223u;
+		const std::string name = std::string(first[(s >> 24) % 16]) + last[(s >> 16) % 12];
+		bool taken = std::find(names.begin(), names.end(), name) != names.end();
+		for (const Site& site : region.sites()) { taken |= site.name == name; }
+		for (const OldPlace& old : region.history().places) { taken |= old.name == name; }
+		if (!taken) { names.push_back(name); }
+	}
+	return names;
+}
+
+/** Out in the country, where nobody lives yet. */
+void foundSheet(Region& region, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	const Vec2 cell = region.playerCell();
+	if (!region.playerOutside() || !region.whyNotFound(cell).empty()) { return; }
+	static const char* const by[] = {"trade", "farming", "fishing", "mining", "felling timber", "herding"};
+	Sheet start{"Start a settlement here", region.groundText(cell) + " It takes 100 coins for tools, rope, seed and canvas.", {}};
+	const std::vector<Living> livings = region.livingsAt(cell);
+	const std::vector<std::string> names = newNames(region, cell, 3);
+	for (size_t l = 0; l < livings.size() && l < 3; ++l)
+	{
+		for (const std::string& name : names)
+		{
+			const Living living = livings[l];
+			if (static_cast<size_t>(living) >= std::size(by)) { continue; }
+			start.list.push_back({"Call it " + name + ", and live by " + by[static_cast<size_t>(living)], [r, name, living] { return r->found(r->playerCell(), name, living); }});
+		}
+	}
+	keep(all, std::move(start));
+}
+
+/** In a settlement the player started. */
+void colonySheets(Region& region, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	const int here = region.playerTown(), colony = region.colonyOf(here);
+	if (region.playerOutside()) { return; }
+	const Town& town = region.town(here);
+	if (colony < 0)
+	{
+		// Somewhere else, where people could hear about it.
+		Sheet far{"Your settlements", "", {}};
+		for (const Colony& c : region.realm().list)
+		{
+			const int n = region.colonyOf(c.town);
+			const std::string& name = region.sites()[static_cast<size_t>(c.town)].name;
+			if (far.list.size() > 7) { break; }
+			if (!c.diary.empty()) { far.list.push_back({"What is the news from " + name + "?", [line = c.diary.back()] { return said(line); }}); }
+			far.list.push_back({"Tell everybody here about " + name + ", for 30 coins", [r, n] { return r->callSettlers(n); }});
+		}
+		keep(all, std::move(far));
+		return;
+	}
+	const Colony& c = region.realm().list[static_cast<size_t>(colony)];
+	int people = 0;
+	for (const Person& p : town.people()) { people += p.alive && p.inTown && !p.visitor; }
+	const int canvas = region.underCanvas(here) - region.journeysTo(here), coming = region.journeysTo(here);
+	Sheet own{town.name(), "", {}};
+	own.note = std::string("A ") + colonyStage(c.stage) + " of " + std::to_string(people) + (people == 1 ? " person" : " people") + ".";
+	if (canvas > 0) { own.note += " " + std::to_string(canvas) + (canvas == 1 ? " household sleeps" : " households sleep") + " under canvas."; }
+	if (coming > 0) { own.note += " " + std::to_string(coming) + (coming == 1 ? " more is" : " more are") + " on the road here."; }
+	own.note += " There are " + coins(town.treasury()) + " in the common chest.";
+	if (c.hungry > 0) { own.note += " There is not enough to eat."; }
+	if (people > 1) { const float think = region.regardIn(c); own.note += think > 40 ? " They think the world of you." : think > 10 ? " They are glad of you." : think > -10 ? " They have not made up their minds about you." : " They are losing patience with you."; }
+	if (c.project >= 0)
+	{
+		const std::string what = kindOf(town.places()[static_cast<size_t>(c.project)]);
+		own.note += " The next thing to go up is a " + what + ", with about " + std::to_string(std::max(1, static_cast<int>(std::ceil(c.hours - c.done)))) + " hours of work left in it.";
+		own.list.push_back({"Work on the " + what + " for four hours", [r] { return r->lendHand(); }});
+	}
+	own.list.push_back({"Put 50 coins in the common chest", [r] { return r->chest(50); }});
+	if (c.led)
+	{
+		own.list.push_back({"Take 50 coins out of it", [r] { return r->chest(-50); }, true});
+		static const char* const tax[] = {"no tax", "a light tax", "a heavy tax"};
+		const int now = c.tax, next = (now + 1) % 3;
+		const bool open = c.open, pot = c.pot;
+		own.list.push_back({std::string("Ask for ") + tax[next] + " instead of " + tax[now], [r, colony, next, open, pot] { return r->setLaw(colony, next, open, pot); }});
+		own.list.push_back({open ? "Let only those come who are asked" : "Let anybody come who wants to", [r, colony, now, open, pot] { return r->setLaw(colony, now, !open, pot); }});
+		own.list.push_back({pot ? "Stop feeding the hungry from the chest" : "Feed the hungry from the chest", [r, colony, now, open, pot] { return r->setLaw(colony, now, open, !pot); }});
+	}
+	if (!c.diary.empty())
+	{
+		own.list.push_back({"Think back over how it has gone", [lines = c.diary] {
+			std::string text;
+			for (size_t i = lines.size() > 3 ? lines.size() - 3 : 0; i < lines.size(); ++i) { text += (text.empty() ? "" : " ") + lines[i]; }
+			return said(text); }});
+	}
+	keep(all, std::move(own));
+	if (!c.led) { return; }
+	Sheet next{"What to build next", "They will build what you ask for. Anything the chest can't pay for takes longer.", {}};
+	for (const Id id : region.couldRaise(colony))
+	{
+		if (id == c.project || next.list.size() > 8) { continue; }
+		next.list.push_back({"A " + kindOf(town.places()[static_cast<size_t>(id)]) + ", for " + coins(region.raiseCost(c, id)), [r, id] { return r->raiseNext(id); }});
+	}
+	keep(all, std::move(next));
+}
 }
 
 std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
@@ -86,6 +328,12 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 		// Outlaws keep it quiet until they like somebody.
 		else if (const Rel* k = town.findRel(who, town.player()); region.powers().list[static_cast<size_t>(p.faction)].kind != PowerKind::Outlaw || (k && k->affection * 0.7f + k->trust * 0.5f > 6)) { close.list.push_back({"Ask to join " + region.powers().list[static_cast<size_t>(p.faction)].name, [r, who] { return r->askToJoin(who); }}); }
 	}
+	for (const Colony& c : region.realm().list)
+	{
+		if (c.town == here || !adult || p.visitor || close.list.size() > 5) { continue; }
+		const int n = region.colonyOf(c.town);
+		close.list.push_back({"Ask them to come and live in " + region.sites()[static_cast<size_t>(c.town)].name, [r, n, who] { return r->invite(n, who); }});
+	}
 	const Magic& magic = region.magic();
 	const Rel* thinks = town.findRel(who, town.player());
 	if (const Mage* g = magic.find(p.soul); g && (g->renown == Renown::Known || (thinks && thinks->affection * 0.6f + thinks->trust * 0.6f > 38))) { close.list.push_back({"Ask to be taught magic", [r, who] { return r->learnFrom(who); }}); }
@@ -99,7 +347,7 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 	return all;
 }
 
-std::vector<Sheet> doingsHere(Region& region, int landmark)
+std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot)
 {
 	std::vector<Sheet> all;
 	Region* r = &region;
@@ -115,6 +363,11 @@ std::vector<Sheet> doingsHere(Region& region, int landmark)
 		if (!region.landmarkPast(landmark).empty()) { sight.list.push_back({"Remember what is said of it", [r, landmark] { return said(r->landmarkPast(landmark)); }}); }
 		keep(all, std::move(sight));
 	}
+
+	if (!outside && plot >= 0 && plot < static_cast<Id>(town.places().size()) && !town.places()[static_cast<size_t>(plot)].built) { plotSheets(region, plot, all); }
+	else if (!outside && me.act.place >= 0) { roomSheet(region, me.act.place, all); }
+	if (outside) { foundSheet(region, all); }
+	colonySheets(region, all);
 
 	if (!outside && me.act.place >= 0 && me.act.place < static_cast<Id>(town.places().size()))
 	{

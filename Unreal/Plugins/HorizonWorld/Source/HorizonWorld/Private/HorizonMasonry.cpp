@@ -356,6 +356,129 @@ Work dress(const Place& p)
 	return to;
 }
 
+Mesh site(const Place& p, float far)
+{
+	Mesh m;
+	float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+	for (const Room& r : p.rooms) { if (r.floor < 0) { continue; } x0 = std::min(x0, r.x); y0 = std::min(y0, r.y); x1 = std::max(x1, r.x + r.w); y1 = std::max(y1, r.y + r.h); }
+	if (x1 <= x0) { x0 = f(p.tx) * kTile + 0.5f; y0 = f(p.ty) * kTile + 0.5f; x1 = f(p.tx + p.tw) * kTile - 0.5f; y1 = f(p.ty + p.th) * kTile - 0.5f; }
+	Dice d(static_cast<uint32_t>(p.id) * 977u + 5u);
+	const V3 raw{0.36f, 0.22f, 0.1f}, string{0.5f, 0.44f, 0.32f}, corner[4] = {{x0, y1, Street}, {x0, y0, Street}, {x1, y0, Street}, {x1, y1, Street}};
+	for (int s = 0; s < 4; ++s)
+	{
+		const V3 a = corner[s], b = corner[(s + 1) % 4], out = unit(a - V3{(x0 + x1) / 2, (y0 + y1) / 2, Street});
+		limb(m, a + out * 0.25f - V3{0, 0, 0.2f}, a + out * 0.25f + V3{0, 0, 0.75f}, 0.045f, 0.035f, 4, raw);
+		const V3 from = corner[s] + out * 0.25f + V3{0, 0, 0.55f}, to = b + unit(b - V3{(x0 + x1) / 2, (y0 + y1) / 2, Street}) * 0.25f + V3{0, 0, 0.55f};
+		limb(m, from, to, 0.012f, 0.012f, 3, string);
+	}
+	if (far <= 0) { return m; }
+	// What it is being made of, stacked in the middle of the floor until it is used.
+	const V3 mid{(x0 + x1) / 2, (y0 + y1) / 2, Street};
+	const int beams = static_cast<int>(14 * (1 - far) + 2);
+	for (int k = 0; k < beams; ++k) { const int row = k < 6 ? 0 : k < 11 ? 1 : 2, at = k < 6 ? k : k < 11 ? k - 6 : k - 11; block(m, d, mid + V3{d(-0.15f, 0.15f), (f(at) + f(row) * 0.5f) * 0.24f - 0.6f, 0.1f + f(row) * 0.2f}, {1.5f, 0.1f, 0.09f}, d(-0.03f, 0.03f), raw * d(0.8f, 1.2f), 0.02f); }
+	for (int k = 0; k < 9; ++k) { block(m, d, mid + V3{d(-1.2f, 1.2f), d(1.1f, 1.9f), 0.12f}, {d(0.16f, 0.26f), d(0.14f, 0.2f), 0.14f}, d(0, Tau), rubble * d(0.8f, 1.2f), 0.06f); }
+
+	const float top = f(p.floors) * Storey, up = std::min(1.0f, far / 0.7f) * top;
+	const Front sides[4] = {{{x0, y1, 0}, {1, 0, 0}, {0, 1, 0}, x1 - x0}, {{x0, y0, 0}, {0, 1, 0}, {-1, 0, 0}, y1 - y0}, {{x1, y0, 0}, {-1, 0, 0}, {0, -1, 0}, x1 - x0}, {{x1, y1, 0}, {0, -1, 0}, {1, 0, 0}, y1 - y0}};
+	for (const Front& w : sides)
+	{
+		std::vector<float> gaps;
+		for (const Opening& o : openings(p, w)) { if (o.door && o.floor == 0) { gaps.push_back(o.a); } }
+		auto clear = [&](float a) { for (const float g : gaps) { if (std::fabs(g - a) < 0.75f) { return false; } } return true; };
+		for (float a = 0.25f; a < w.wide; a += 0.55f)  // the foot of the wall comes first
+		{
+			if (clear(a) && far > 0.05f) { block(m, d, w.at(a, Street + 0.22f), {0.27f, 0.17f, 0.24f}, std::atan2(w.across.y, w.across.x), rubble * d(0.8f, 1.25f), 0.04f); }
+		}
+		const int bays = std::max(2, static_cast<int>(w.wide / 1.35f));
+		for (int b = 0; b <= bays; ++b)
+		{
+			const float a = std::clamp(w.wide * f(b) / f(bays), 0.08f, w.wide - 0.08f);
+			if (up > 0.5f && clear(a)) { limb(m, w.at(a, Street), w.at(a, std::max(up, 0.9f)), 0.1f, 0.09f, 4, raw * d(0.8f, 1.1f)); }
+			if (b < bays && (b * 5 + static_cast<int>(p.id)) % 3 == 0 && up >= Storey && clear(a + w.wide / f(bays) / 2)) { limb(m, w.at(a, 0.3f), w.at(w.wide * f(b + 1) / f(bays), Storey - 0.2f), 0.06f, 0.06f, 4, raw * 0.9f); }
+		}
+		for (int floor = 1; floor <= p.floors; ++floor) { if (up >= f(floor) * Storey - 0.01f) { limb(m, w.at(-0.1f, f(floor) * Storey - 0.1f), w.at(w.wide + 0.1f, f(floor) * Storey - 0.1f), 0.12f, 0.12f, 4, raw); } }
+		// Poles and a plank to stand on.
+		if (up > 1.5f && up < top && &w != &sides[p.facing])
+		{
+			for (int k = 0; k < 3; ++k) { limb(m, w.at(w.wide * (0.1f + 0.4f * f(k)), Street, 1.1f), w.at(w.wide * (0.1f + 0.4f * f(k)), up + 1, 1.1f), 0.05f, 0.04f, 5, oak * 2); }
+			const V3 plank = w.at(w.wide / 2, up - 1.1f, 0.75f);
+			block(m, d, plank, {w.wide * 0.46f, 0.3f, 0.03f}, std::atan2(w.across.y, w.across.x), raw * 1.1f, 0.01f);
+		}
+	}
+	if (far <= 0.7f) { return m; }
+	const bool along = x1 - x0 >= y1 - y0;
+	const V3 ridge = along ? V3{1, 0, 0} : V3{0, 1, 0}, down = along ? V3{0, 1, 0} : V3{1, 0, 0}, high{mid.x, mid.y, top};
+	const float half = (along ? y1 - y0 : x1 - x0) / 2 + Eaves, length = (along ? x1 - x0 : y1 - y0) / 2, rise = half * Pitch, share = (far - 0.7f) / 0.3f;
+	const int pairs = std::max(3, static_cast<int>(length * 2 / 0.9f)), stand = std::max(1, static_cast<int>(share * f(pairs + 1)));
+	for (int k = 0; k < stand && k <= pairs; ++k)
+	{
+		const V3 at = high + ridge * (length * (2 * f(k) / f(pairs) - 1)), peak = at + V3{0, 0, rise};
+		for (int s = -1; s <= 1; s += 2) { limb(m, at + down * (f(s) * half), peak, 0.085f, 0.07f, 4, raw * d(0.85f, 1.15f)); }
+		limb(m, at + down * (half * 0.45f) + V3{0, 0, rise * 0.55f}, at - down * (half * 0.45f) + V3{0, 0, rise * 0.55f}, 0.06f, 0.06f, 4, raw);
+	}
+	limb(m, high - ridge * length + V3{0, 0, rise}, high + ridge * (length * std::min(1.0f, 2 * share - 1 + 0.1f)) + V3{0, 0, rise}, 0.08f, 0.08f, 4, raw);
+	return m;
+}
+
+Mesh tent(V3 at, float turn, uint32_t seed)
+{
+	Mesh m;
+	Dice d(seed);
+	const V3 canvases[] = {{0.5f, 0.44f, 0.33f}, {0.44f, 0.36f, 0.24f}, {0.4f, 0.4f, 0.35f}, {0.46f, 0.3f, 0.2f}}, canvas = canvases[d.next() % 4];
+	const V3 long_{std::cos(turn), std::sin(turn), 0}, side{-long_.y, long_.x, 0};
+	const float deep = d(1.5f, 1.8f), wide = d(1.15f, 1.4f), tall = d(1.75f, 2.0f);
+	constexpr int Rows = 5, Cols = 5;
+	// The ridge sags between its poles, and each side is a little hollow.
+	auto sheet = [&](int s, int r, int c)
+	{
+		const float u = 2 * f(c) / Cols - 1, v = f(r) / Rows, sag = 0.14f * (1 - u * u) * (1 - v), hollow = 0.16f * std::sin(v * Tau / 2);
+		return at + long_ * (u * deep * (1 + 0.06f * v)) + side * (f(s) * (wide * v - hollow)) + V3{0, 0, tall * (1 - v) - sag - hollow * 0.3f + 0.02f};
+	};
+	for (int s = -1; s <= 1; s += 2)
+	{
+		const V3 out = unit(side * (f(s) * tall) + V3{0, 0, wide});
+		for (int r = 0; r < Rows; ++r)
+		{
+			for (int c = 0; c < Cols; ++c)
+			{
+				const V3 tint = (r * 7 + c * 3 + static_cast<int>(seed)) % 17 == 0 ? V3{0.3f, 0.16f, 0.1f} : canvas * d(0.9f, 1.1f);  // patched
+				quad(m, sheet(s, r, c), sheet(s, r, c + 1), sheet(s, r + 1, c + 1), sheet(s, r + 1, c), out, tint);
+				const V3 in = out * -0.02f;
+				quad(m, sheet(s, r, c) + in, sheet(s, r, c + 1) + in, sheet(s, r + 1, c + 1) + in, sheet(s, r + 1, c) + in, out * -1, tint * 0.45f);
+			}
+		}
+		// The back is closed, and the front hangs half open.
+		const V3 top = at - long_ * deep + V3{0, 0, tall}, foot = at - long_ * (deep * 1.06f);
+		const int32_t i = put(m, top, long_ * -1, canvas * 0.9f), j = put(m, foot, long_ * -1, canvas * 0.8f), k = put(m, foot + side * (f(s) * wide), long_ * -1, canvas * 0.85f);
+		face(m, i, j, k);
+		const V3 head = at + long_ * deep + V3{0, 0, tall}, end = at + long_ * (deep * 1.06f) + side * (f(s) * wide), flap = at + long_ * (deep + 0.45f) + side * (f(s) * wide * 0.72f) + V3{0, 0, 0.05f};
+		for (const float way : {1.0f, -1.0f}) { const int32_t a = put(m, head, long_ * way, canvas), b = put(m, end, long_ * way, canvas * 0.85f), c = put(m, flap, long_ * way, canvas * 0.95f); face(m, a, b, c); }
+		for (const float e : {-1.0f, 0.0f, 1.0f}) { const V3 low = at + long_ * (e * deep) + side * (f(s) * wide), peg = low + side * (f(s) * 0.5f); limb(m, low + V3{0, 0, 0.25f}, peg, 0.01f, 0.01f, 3, {0.4f, 0.35f, 0.25f}); limb(m, peg - V3{0, 0, 0.1f}, peg + V3{0, 0, 0.14f}, 0.025f, 0.02f, 4, oak * 2); }
+	}
+	for (const float e : {-1.0f, 1.0f}) { limb(m, at + long_ * (e * deep), at + long_ * (e * deep) + V3{0, 0, tall + 0.18f}, 0.045f, 0.035f, 5, oak * 2); }
+	block(m, d, at + side * 0.45f + V3{0, 0, 0.08f}, {deep * 0.55f, 0.32f, 0.07f}, turn, {0.25f, 0.1f, 0.07f}, 0.03f);
+	block(m, d, at + long_ * (deep + 0.7f) - side * (wide * 0.9f) + V3{0, 0, 0.2f}, {0.3f, 0.2f, 0.2f}, turn + 0.4f, oak * 2, 0.02f);
+	return m;
+}
+
+void campfire(Work& to, V3 at)
+{
+	Dice d(static_cast<uint32_t>(at.x * 13 + at.y * 7));
+	for (int k = 0; k < 11; ++k) { const float a = Tau * f(k) / 11; block(to.walls, d, at + round(a, 0.85f, 0.1f), {d(0.14f, 0.2f), d(0.16f, 0.24f), 0.15f}, a, rubble * d(0.7f, 1.2f), 0.05f); }
+	for (int k = 0; k < 6; ++k) { const float a = Tau * f(k) / 6 + 0.3f; limb(to.walls, at + round(a, 0.6f, 0.05f), at + round(a + 2.9f, 0.08f, 0.55f), 0.07f, 0.05f, 5, oak * 0.7f); }
+	for (int k = 0; k < 7; ++k) { const float a = Tau * f(k) / 7; blob(to.glow, d, at + round(a, 0.22f, d(0.3f, 0.45f)), {0.13f, 0.13f, d(0.25f, 0.5f)}, 4, 5, k % 2 ? flame : V3{1, 0.35f, 0.08f}, 0.1f, 1.1f); }
+	for (int k = 0; k < 4; ++k) { const float a = Tau * f(k) / 4 + 0.6f; const V3 mid = at + round(a, 2.5f, 0.2f), along = round(a + Tau / 4, 0.8f); limb(to.walls, mid - along, mid + along, 0.2f, 0.18f, 7, oak * 1.6f); }
+}
+
+void join(Mesh& to, const Mesh& from)
+{
+	const int32_t first = static_cast<int32_t>(to.at.size());
+	to.at.insert(to.at.end(), from.at.begin(), from.at.end());
+	to.out.insert(to.out.end(), from.out.begin(), from.out.end());
+	to.colour.insert(to.colour.end(), from.colour.begin(), from.colour.end());
+	for (const int32_t i : from.faces) { to.faces.push_back(first + i); }
+}
+
 Work ramparts(const TownMap& map)
 {
 	Work to;

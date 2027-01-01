@@ -232,10 +232,17 @@ void AHorizonWalker::Choose(int32 Number)
 	// The list may have changed since it was last drawn. Never do something other than what was read.
 	if (!Pages.IsValidIndex(On) || !Pages[On].Labels.IsValidIndex(Number) || (Page >= 0 && (Pages[On].Title != Title || Pages[On].Labels[Number] != Label))) { return; }
 	const double Began = Town->GetMinutes();
-	const int32 With = Facing;
+	const int32 With = Facing, Lay = Town->GetLay();
 	Say(Town->DoThis(On, Number));
 	Meet(With);
 	Placed = FVector(UE_BIG_NUMBER);
+	if (Town->GetLay() != Lay)
+	{
+		// The ground was levelled for a new settlement.
+		const FVector At = GetActorLocation();
+		SetActorLocation(FVector(At.X, At.Y, Town->GetLandHeight(At) + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 20.f));
+		GetCharacterMovement()->StopMovementImmediately();
+	}
 	if (Town->GetMinutes() - Began > 45.0)
 	{
 		// Hours went by.

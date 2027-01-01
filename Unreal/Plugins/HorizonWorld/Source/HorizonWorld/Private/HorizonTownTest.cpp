@@ -9,6 +9,7 @@
 #include "EngineUtils.h"
 #include "HorizonCloth.h"
 #include "HorizonFire.h"
+#include "HorizonCountry.h"
 #include "HorizonFolk.h"
 #include "HorizonRainfall.h"
 #include "HorizonTownPreview.h"
@@ -219,6 +220,42 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 			TestFalse(TEXT("People have names"), Someone.Name.IsEmpty());
 			TestFalse(TEXT("People answer a greeting"), Sim->Talk(Ids[0], EHorizonTopic::Greeting).IsEmpty());
 			AddInfo(FString::Printf(TEXT("%s, %d people. %s is %d: %s"), *Sim->GetTownName(), Ids.Num(), *Someone.Name, Someone.Age, *Someone.Doing));
+		}
+
+		// Start a settlement out in the country, and see a camp there.
+		const int32 Towns = Sim->GetTownCount(), Lay = Sim->GetLay();
+		FString Founded;
+		for (int32 I = 0; I < 400 && Founded.IsEmpty(); ++I)
+		{
+			const double Turn = I * 2.4, Reach = 60000.0 + I * 500.0;
+			const FVector Spot = Sim->KeepInside(FVector(FMath::Cos(Turn) * Reach, FMath::Sin(Turn) * Reach, 0));
+			if (Sim->GetDistanceToTown(Spot) < 2000.f) { continue; }
+			Sim->PlacePlayer(Spot);
+			const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Spot);
+			const int32 Start = Sheets.IndexOfByPredicate([](const FHorizonSheet& S) { return S.Title.StartsWith(TEXT("Start a settlement")); });
+			if (Start != INDEX_NONE) { Founded = Sheets[Start].Labels[0] + TEXT(": ") + Sim->DoThis(Start, 0); }
+		}
+		AddInfo(Founded);
+		if (TestEqual(TEXT("A settlement can be started"), Sim->GetTownCount(), Towns + 1))
+		{
+			TestTrue(TEXT("The map is drawn again with it"), Sim->GetLay() > Lay && Sim->GetCountry()->settlements.size() == static_cast<size_t>(Towns + 1));
+			auto Camp = [&]
+			{
+				AHorizonTownPreview* New = World->SpawnActorDeferred<AHorizonTownPreview>(AHorizonTownPreview::StaticClass(), FTransform::Identity);
+				New->TownIndex = Towns;
+				New->FinishSpawning(FTransform::Identity);
+				return New;
+			}();
+			TestTrue(FString::Printf(TEXT("There are tents (%d) and something going up (%d)"), Camp->GetTentCount(), Camp->GetSiteCount()), Camp->GetTentCount() > 0 && Camp->GetSiteCount() > 0);
+			TestEqual(TEXT("Nothing has a roof yet"), Camp->GetDressedCount(), 0);
+			const int32 Roofs = Preview->GetDressedCount(), Things = Preview->GetPropCount();
+			int32 Days = 0;
+			auto Built = [&] { int32 N = 0; for (const hz::Place& Pl : Sim->GetTown(Towns)->places()) { N += Pl.built && !Pl.outdoor; } return N; };
+			for (; Days < 60 && Built() == 0; Days += 5) { Sim->SkipDays(5); }
+			Pass(30);
+			TestTrue(FString::Printf(TEXT("After %d days %d buildings stand, and are drawn (%d)"), Days, Built(), Camp->GetDressedCount()), Built() > 0 && Camp->GetDressedCount() == Built());
+			AddInfo(FString::Printf(TEXT("The first town had %d roofs and %d loose things, and now has %d and %d"), Roofs, Things, Preview->GetDressedCount(), Preview->GetPropCount()));
+			Camp->Destroy();
 		}
 
 		TArray<uint8> Saved, Again;

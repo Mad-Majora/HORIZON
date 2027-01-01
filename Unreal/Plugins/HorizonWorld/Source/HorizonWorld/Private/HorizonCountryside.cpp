@@ -4,6 +4,7 @@
 #include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "HAL/PlatformTime.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonCountry.h"
@@ -99,6 +100,7 @@ void AHorizonCountryside::BeginPlay()
 	}
 	for (int32 I = 0; I < hz::plants::Herbs * hz::plants::Shapes; ++I) { HerbShapes.Add(HorizonShapes::Planted(this, hz::plants::herb(static_cast<hz::plants::Herb>(I / hz::plants::Shapes), I % hz::plants::Shapes))); }
 	BoulderShape = HorizonShapes::Boulder(this);
+	Lay = Sim->GetLay();
 	BuildWater();
 	BuildBridges();
 	BuildBeasts();
@@ -115,18 +117,21 @@ void AHorizonCountryside::BuildWater()
 	Sea->SetMaterial(0, Water);
 	Sea->SetCastShadow(false);
 	Sea->RegisterComponent();
+	Laid.Add(Sea);
 	const double Middle = Land.size / 2.0;
 	UInstancedStaticMeshComponent* Pools = Part(Cylinder, false);
 	Pools->SetMaterial(0, Water);
 	Pools->SetCastShadow(false);
 	Pools->RegisterComponent();
+	Laid.Add(Pools);
 	for (const hz::Country::Landmark& L : Land.landmarks)
 	{
 		if (L.pool > 0.f) { Pools->AddInstance(FTransform(FQuat::Identity, FVector(L.x, L.y, hz::Country::poolLevel(L) - 0.05) * 100.0, FVector(L.pool * 2, L.pool * 2, 0.1))); }
 	}
 	Sea->AddInstance(FTransform(FQuat::Identity, FVector(Land.left + Middle, Land.top + Middle, Land.sea) * 100.0, FVector(Land.size + 30000.0, Land.size + 30000.0, 1.0)));
 
-	UProceduralMeshComponent* Rivers = NewObject<UProceduralMeshComponent>(this, TEXT("Rivers"));
+	UProceduralMeshComponent* Rivers = NewObject<UProceduralMeshComponent>(this);
+	Laid.Add(Rivers);
 	Rivers->SetupAttachment(RootComponent);
 	Rivers->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Rivers->SetCastShadow(false);
@@ -168,6 +173,7 @@ void AHorizonCountryside::BuildBridges()
 	UInstancedStaticMeshComponent* Planks = Part(Cube, true);
 	Planks->SetMaterial(0, Timber);
 	Planks->RegisterComponent();
+	Laid.Add(Planks);
 	for (const hz::Country::Bridge& B : Land.bridges)
 	{
 		const FTransform Whole(FRotator(0, FMath::RadiansToDegrees(B.turn), 0), FVector(B.x, B.y, B.z) * 100.0);
@@ -689,6 +695,32 @@ void AHorizonCountryside::Settle(const FVector& Eye)
 	UpdateTowns(Eye);
 }
 
+void AHorizonCountryside::Anew(const FVector& Eye)
+{
+	const double Began = FPlatformTime::Seconds();
+	for (const TPair<FPatchKey, TWeakObjectPtr<UProceduralMeshComponent>>& P : Patches) { if (UProceduralMeshComponent* Mesh = P.Value.Get()) { Mesh->DestroyComponent(); } }
+	Patches.Reset();
+	for (TMap<FIntPoint, FGrove>* Plots : { &Groves, &Swards })
+	{
+		for (TPair<FIntPoint, FGrove>& P : *Plots) { Fell(P.Value); }
+		Plots->Reset();
+	}
+	for (const TPair<int32, FSight>& S : Sights)
+	{
+		if (UPointLightComponent* Lamp = S.Value.Lamp.Get()) { Lamp->DestroyComponent(); }
+		if (UProceduralMeshComponent* Mesh = S.Value.Mesh.Get()) { Mesh->DestroyComponent(); }
+	}
+	Sights.Reset();
+	for (const TPair<int32, TObjectPtr<AHorizonTownPreview>>& T : Towns) { if (T.Value) { T.Value->Destroy(); } }
+	Towns.Reset();
+	for (UPrimitiveComponent* C : Laid) { if (C) { C->DestroyComponent(); } }
+	Laid.Reset();
+	BuildWater();
+	BuildBridges();
+	Settle(Eye);
+	UE_LOG(LogTemp, Display, TEXT("Drew the country again in %.0f ms"), (FPlatformTime::Seconds() - Began) * 1000.0);
+}
+
 void AHorizonCountryside::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -701,7 +733,12 @@ void AHorizonCountryside::Tick(float DeltaTime)
 		Player->GetPlayerViewPoint(Eye, Unused);
 	}
 	UntilLook -= DeltaTime;
-	if (FVector::DistSquared2D(Eye, LastEye) > FMath::Square(15000.0)) { Settle(Eye); }  // carried off somewhere else
+	if (Lay != Sim->GetLay())
+	{
+		Lay = Sim->GetLay();
+		Anew(Eye);
+	}
+	else if (FVector::DistSquared2D(Eye, LastEye) > FMath::Square(15000.0)) { Settle(Eye); }  // carried off somewhere else
 	else if (UntilLook <= 0.f)
 	{
 		UntilLook = 0.03f;

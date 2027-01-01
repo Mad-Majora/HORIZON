@@ -6,6 +6,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
+#include "HAL/PlatformTime.h"
 #include "HorizonCloth.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -16,6 +17,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
+#include "horizon/region.h"
 #include "horizon/town.h"
 
 #include <algorithm>
@@ -74,9 +76,153 @@ void AHorizonTownPreview::BeginPlay()
 		Light->RegisterComponent();
 		Lights.Add(Light);
 	}
+	Build();
+}
+
+void AHorizonTownPreview::Build()
+{
+	Stands = WhatStands();
 	BuildGround();
 	BuildTown();
 	Adorn();
+	SteadyFlames = Flames.Num();
+	BuildWorks();
+}
+
+void AHorizonTownPreview::Raze()
+{
+	TInlineComponentArray<UMeshComponent*> Meshes(this);
+	for (UMeshComponent* C : Meshes)
+	{
+		C->DestroyComponent();
+		C->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);  // so that the new ones can have their names
+	}
+	Parts.Reset();
+	Cloths.Reset();
+	Exposed.Reset();
+	Swaying.Reset();
+	Flames.Reset();
+	RoofHalves.Reset();
+	RoofCrowns.Reset();
+	Grown.Reset();
+	LitFlames.Reset();
+	Crowns = nullptr;
+	Works = nullptr;
+	ShownWet = ShownSnow = ShownAutumn = -1.f;
+	for (AActor* Prop : Props)
+	{
+		// Their paint has to hear about the rain again.
+		const AStaticMeshActor* Still = Cast<AStaticMeshActor>(Prop);
+		if (UMaterialInstanceDynamic* Coat = Still ? Cast<UMaterialInstanceDynamic>(Still->GetStaticMeshComponent()->GetMaterial(0)) : nullptr; Coat && Prop->ActorHasTag(TEXT("Outside"))) { Exposed.Add(Coat); }
+	}
+}
+
+int32 AHorizonTownPreview::GetStage() const
+{
+	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
+	const hz::Region* Region = Sim ? Sim->GetRegion() : nullptr;
+	const int32 Colony = Region ? Region->colonyOf(TownIndex) : -1;
+	return Colony < 0 ? -1 : Region->realm().list[static_cast<size_t>(Colony)].stage;
+}
+
+namespace
+{
+uint32 RoomsOf(const hz::Place& Pl)
+{
+	uint32 H = GetTypeHash(static_cast<int32>(Pl.rooms.size()));
+	for (const hz::Room& R : Pl.rooms) { H = HashCombine(H, HashCombine(GetTypeHash(R.x + 100.f * R.w), GetTypeHash(R.y + 100.f * R.h + 1000.f * R.floor))); }
+	for (const hz::Furn& F : Pl.furniture) { H = HashCombine(H, HashCombine(GetTypeHash(static_cast<int32>(F.kind)), GetTypeHash(F.x * 31.f + F.y))); }
+	return H;
+}
+}
+
+uint32 AHorizonTownPreview::WhatStands() const
+{
+	const hz::Town* Town = GetTown();
+	if (!Town) { return 0; }
+	uint32 H = GetTypeHash(GetStage());
+	for (const hz::Place& Pl : Town->places()) { if (Pl.built && !Pl.outdoor) { H = HashCombine(H, HashCombine(GetTypeHash(Pl.id), RoomsOf(Pl))); } }
+	return H;
+}
+
+uint32 AHorizonTownPreview::WhatRises() const
+{
+	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
+	const hz::Town* Town = GetTown();
+	if (!Town) { return 0; }
+	const hz::Region& Region = *Sim->GetRegion();
+	uint32 H = 1;
+	for (const hz::Dwelling& D : Region.homestead().houses) { if (D.town == TownIndex && !D.done) { H = HashCombine(H, GetTypeHash(D.place * 1000 + FMath::CeilToInt32(D.work / 8.f))); } }
+	if (const int32 I = Region.colonyOf(TownIndex); I >= 0)
+	{
+		const hz::Colony& C = Region.realm().list[static_cast<size_t>(I)];
+		H = HashCombine(H, GetTypeHash(C.project * 1000 + FMath::CeilToInt32(C.done / 8.f)));
+		H = HashCombine(H, GetTypeHash(Region.underCanvas(TownIndex) - Region.journeysTo(TownIndex)));
+		H = HashCombine(H, GetTypeHash(Region.homeTown()));
+	}
+	return H;
+}
+
+// What is not finished yet: plots, frames going up, and a camp round its fire.
+void AHorizonTownPreview::BuildWorks()
+{
+	Rises = WhatRises();
+	SitesShown = TentsShown = 0;
+	Flames.SetNum(SteadyFlames);
+	if (Works) { Works->DestroyComponent(); }
+	Works = nullptr;
+	const hz::Town* Town = GetTown();
+	if (!Town || !Masonry) { return; }
+	const hz::Region& Region = *GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetRegion();
+	const int32 Colony = Region.colonyOf(TownIndex);
+	hz::masonry::Work All;
+	for (const hz::Place& Pl : Town->places())
+	{
+		if (Pl.built || Pl.outdoor) { continue; }
+		float Far = 0.f;
+		bool bShown = Colony < 0;
+		if (const int32 House = Region.houseAt(TownIndex, Pl.id); House >= 0)
+		{
+			const hz::Dwelling& D = Region.homestead().houses[static_cast<size_t>(House)];
+			bShown = true;
+			Far = FMath::Clamp(D.work / FMath::Max(1.f, Region.houseHours(House)), D.have[0] > 0.f ? 0.03f : 0.f, 1.f);
+		}
+		else if (Colony >= 0)
+		{
+			const hz::Colony& C = Region.realm().list[static_cast<size_t>(Colony)];
+			if (C.project == Pl.id) { bShown = true; Far = FMath::Clamp(C.done / FMath::Max(1.f, C.hours), 0.03f, 1.f); }
+		}
+		if (!bShown) { continue; }
+		hz::masonry::join(All.walls, hz::masonry::site(Pl, Far));
+		++SitesShown;
+	}
+	if (Colony >= 0 && Region.realm().list[static_cast<size_t>(Colony)].stage < 2)
+	{
+		for (const hz::Place& Pl : Town->places())
+		{
+			if (Pl.kind != hz::PlaceKind::Square) { continue; }
+			const FVector2D Middle((Pl.tx + Pl.tw / 2.0) * hz::kTile, (Pl.ty + Pl.th / 2.0) * hz::kTile);
+			auto At = [&](double X, double Y) { return hz::figure::V3{ static_cast<float>(Middle.X + X), static_cast<float>(Middle.Y + Y), static_cast<float>(Street) }; };
+			hz::masonry::campfire(All, At(0, 0));
+			Flames.Add({ GetActorLocation() + FVector(Middle.X, Middle.Y, Street + 0.9) * 100.0, false });
+			// One for each household without a roof, and one for the founder until they have a home here. They all face the fire.
+			TentsShown = FMath::Clamp(Region.underCanvas(TownIndex) - Region.journeysTo(TownIndex) + (Region.homeTown() != TownIndex ? 1 : 0), 0, 22);
+			for (int32 I = 0; I < TentsShown; ++I)
+			{
+				const bool bInner = I < 9;
+				const double Turn = (bInner ? I * 4 % 9 : (I - 9) + 0.5) * UE_DOUBLE_TWO_PI / (bInner ? 9 : 13) + 0.35, Reach = bInner ? 7.2 : 12.2;
+				hz::masonry::join(All.walls, hz::masonry::tent(At(FMath::Cos(Turn) * Reach, FMath::Sin(Turn) * Reach), static_cast<float>(Turn + UE_DOUBLE_PI + 0.3 * FMath::Sin(I * 2.1)), static_cast<uint32>(I * 7 + TownIndex)));
+			}
+			break;
+		}
+	}
+	if (All.walls.faces.empty()) { return; }
+	Works = NewObject<UProceduralMeshComponent>(this);
+	Works->SetupAttachment(RootComponent);
+	Works->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Works->RegisterComponent();
+	HorizonShapes::Lay(Works, All.walls, Masonry, false);
+	if (LampLight && !All.glow.faces.empty()) { HorizonShapes::Lay(Works, All.glow, LampLight, false); }
 }
 
 void AHorizonTownPreview::EndPlay(const EEndPlayReason::Type Reason)
@@ -133,6 +279,7 @@ void AHorizonTownPreview::AddBox(UInstancedStaticMeshComponent* To, double X, do
 
 void AHorizonTownPreview::AddProp(UStaticMesh* Mesh, const FVector& Metres, const FVector& Size, const FLinearColor& Color, float Kilograms, bool bOutside)
 {
+	if (Stocking < 0) { return; }
 	const FTransform Where(FRotator::ZeroRotator, GetActorLocation() + (Metres + FVector(0, 0, Size.Z / 2 + 0.01)) * 100.0, Size);
 	AStaticMeshActor* Prop = GetWorld()->SpawnActorDeferred<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Where, this);
 	if (!Prop) { return; }
@@ -140,7 +287,7 @@ void AHorizonTownPreview::AddProp(UStaticMesh* Mesh, const FVector& Metres, cons
 	Body->SetMobility(EComponentMobility::Movable);
 	Body->SetStaticMesh(Mesh);
 	UMaterialInstanceDynamic* Coat = Mix(Prop, Paint, Color, EFinish::Smooth);
-	if (bOutside) { Exposed.Add(Coat); }
+	if (bOutside) { Exposed.Add(Coat); Prop->Tags.Add(TEXT("Outside")); }
 	Body->SetMaterial(0, Coat);
 	Body->SetCollisionProfileName(TEXT("PhysicsActor"));
 	Body->BodyInstance.bStartAwake = false;  // hundreds of these rest until something touches them
@@ -148,6 +295,7 @@ void AHorizonTownPreview::AddProp(UStaticMesh* Mesh, const FVector& Metres, cons
 	Body->SetSimulatePhysics(true);
 	Prop->FinishSpawning(Where);
 	Props.Add(Prop);
+	Loose.Add(Stocking, Prop);
 }
 
 void AHorizonTownPreview::BuildGround()
@@ -171,14 +319,29 @@ void AHorizonTownPreview::BuildGround()
 	}
 	UInstancedStaticMeshComponent* Rock = Part(TEXT("Rocks"), HorizonShapes::Boulder(this), FLinearColor(0.2f, 0.19f, 0.18f));
 
-	auto Surface = [&](hz::Tile T) -> UInstancedStaticMeshComponent*
+	// Where a settlement has only just been started, nobody has walked the grass away yet except between the houses.
+	const int32 Stage = GetStage();
+	TArray<FIntRect> Trodden;
+	bool bFarm = Stage < 0;
+	if (Stage >= 0)
 	{
-		switch (T)
+		for (const hz::Place& Pl : Town->places())
+		{
+			bFarm |= Pl.built && Pl.kind == hz::PlaceKind::Farm;
+			if (Pl.built && (!Pl.outdoor || Pl.kind == hz::PlaceKind::Square)) { Trodden.Add(FIntRect(Pl.tx - 9, Pl.ty - 9, Pl.tx + Pl.tw + 9, Pl.ty + Pl.th + 9)); }
+		}
+	}
+	auto Surface = [&](int32 X, int32 Y) -> UInstancedStaticMeshComponent*
+	{
+		switch (Map.at(X, Y))
 		{
 		case hz::Tile::Water: return Water;
-		case hz::Tile::Road: return Road;
-		case hz::Tile::Paving: case hz::Tile::Bridge: return Paving;
-		case hz::Tile::Crop: return Crop;
+		case hz::Tile::Road:
+			if (Stage >= 0 && Stage < 2 && !Trodden.ContainsByPredicate([&](const FIntRect& R) { return R.Contains(FIntPoint(X, Y)); })) { return Grass; }
+			return Road;
+		case hz::Tile::Paving: return Stage == 0 ? Grass : Stage == 1 ? Road : Paving;
+		case hz::Tile::Bridge: return Paving;
+		case hz::Tile::Crop: return bFarm ? Crop : Grass;
 		default: return Grass;
 		}
 	};
@@ -188,9 +351,9 @@ void AHorizonTownPreview::BuildGround()
 		for (int32 X = 0; X < Map.w;)
 		{
 			// One long slab for each stretch of the same surface.
-			UInstancedStaticMeshComponent* Kind = Surface(Map.at(X, Y));
+			UInstancedStaticMeshComponent* Kind = Surface(X, Y);
 			int32 End = X + 1;
-			while (End < Map.w && Surface(Map.at(End, Y)) == Kind) { ++End; }
+			while (End < Map.w && Surface(End, Y) == Kind) { ++End; }
 			const double W = (End - X) * Side;
 			if (Kind == Water)
 			{
@@ -247,6 +410,17 @@ void AHorizonTownPreview::BuildTown()
 	for (const hz::Place& Pl : Town->places())
 	{
 		if (Pl.outdoor || !Pl.built) { continue; }
+		const uint32 Rooms = RoomsOf(Pl);
+		const uint32* Before = Stocked.Find(Pl.id);
+		Stocking = Before && *Before == Rooms ? -1 : Pl.id;
+		if (Before && Stocking >= 0)
+		{
+			TArray<TWeakObjectPtr<AActor>> Old;
+			Loose.MultiFind(Pl.id, Old);
+			for (const TWeakObjectPtr<AActor>& Each : Old) { if (AActor* Prop = Each.Get()) { Props.Remove(Prop); Prop->Destroy(); } }
+			Loose.Remove(Pl.id);
+		}
+		Stocked.Add(Pl.id, Rooms);
 		FBox2D Top(ForceInit);
 		for (const hz::Room& R : Pl.rooms)
 		{
@@ -391,7 +565,7 @@ void AHorizonTownPreview::BuildTown()
 		}
 	}
 
-	UProceduralMeshComponent* Gables = NewObject<UProceduralMeshComponent>(this, TEXT("Gables"));
+	UProceduralMeshComponent* Gables = NewObject<UProceduralMeshComponent>(this);
 	Gables->SetupAttachment(RootComponent);
 	Gables->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Gables->RegisterComponent();
@@ -440,14 +614,7 @@ void AHorizonTownPreview::Adorn()
 		LampLight = UMaterialInstanceDynamic::Create(Glow, this);
 		LampLight->SetScalarParameterValue(TEXT("Flat"), 1.f);
 	}
-	auto Join = [](hz::figure::Mesh& To, const hz::figure::Mesh& From)
-	{
-		const int32 First = static_cast<int32>(To.at.size());
-		To.at.insert(To.at.end(), From.at.begin(), From.at.end());
-		To.out.insert(To.out.end(), From.out.begin(), From.out.end());
-		To.colour.insert(To.colour.end(), From.colour.begin(), From.colour.end());
-		for (const int32 F : From.faces) { To.faces.push_back(First + F); }
-	};
+	using hz::masonry::join;
 	auto Make = [this](bool bShadow)
 	{
 		UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this);
@@ -467,14 +634,15 @@ void AHorizonTownPreview::Adorn()
 		if (Pl.outdoor || !Pl.built) { continue; }
 		const hz::masonry::Work Whole = hz::masonry::dress(Pl);
 		hz::masonry::Work& Here = In(Pl.tx, Pl.ty);
-		Join(Here.walls, Whole.walls);
-		Join(Here.glow, Whole.glow);
+		join(Here.walls, Whole.walls);
+		join(Here.glow, Whole.glow);
 		if (!bDrawRoofs || Whole.crown.faces.empty()) { continue; }
 		RoofCrowns.Add({ Pl.id, Crowns->GetNumSections() });
 		HorizonShapes::Lay(Crowns, Whole.crown, Masonry, false);
 	}
 	const hz::TownMap& Map = Town->map();
-	for (int32 Y = 0; Y < Map.h; ++Y)
+	const int32 Stage = GetStage();
+	for (int32 Y = 0; Y < Map.h && (Stage < 0 || Stage > 1); ++Y)  // nobody has hung any in a camp
 	{
 		for (int32 X = 0; X < Map.w; ++X)
 		{
@@ -499,9 +667,9 @@ void AHorizonTownPreview::Adorn()
 	}
 	const hz::masonry::Work Wall = hz::masonry::ramparts(Map);
 	hz::masonry::Work& First = In(0, 0);
-	Join(First.walls, Wall.walls);
-	Join(First.walls, Wall.crown);
-	Join(First.glow, Wall.glow);
+	join(First.walls, Wall.walls);
+	join(First.walls, Wall.crown);
+	join(First.glow, Wall.glow);
 	for (const TPair<FIntPoint, hz::masonry::Work>& Q : Quarters)
 	{
 		UProceduralMeshComponent* C = Make(false);
@@ -617,6 +785,14 @@ void AHorizonTownPreview::UpdateLights(float DeltaTime, float Hour)
 	if (UntilRelight <= 0.f)
 	{
 		UntilRelight = 0.5f;
+		if (WhatStands() != Stands)
+		{
+			const double Began = FPlatformTime::Seconds();
+			Raze();
+			Build();
+			UE_LOG(LogTemp, Display, TEXT("Drew town %d again in %.0f ms"), TownIndex, (FPlatformTime::Seconds() - Began) * 1000.0);
+		}
+		else if (WhatRises() != Rises) { BuildWorks(); }
 		UpdateRoofs();
 		DyeTrees();
 		// A lamp in every window, from dusk until dawn.
