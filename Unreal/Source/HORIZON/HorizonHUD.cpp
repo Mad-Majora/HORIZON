@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.h"
+#include "HorizonWork.h"
 
 void AHorizonHUD::Line(const FString& Text, float Y, const FLinearColor& Color, float Size, float Left)
 {
@@ -70,6 +71,30 @@ void AHorizonHUD::DrawHUD()
 		Line(FString::Printf(TEXT("Page %d of %d   Tab for the next, Q to go back"), Walker->GetPage() + 1, Pages.Num()), Y + 12.f * Unit, Dim, 1.f * Unit, Left);
 	}
 	if (!Walker->GetAtHand().IsEmpty() && Walker->GetPage() < 0) { Line(TEXT("E   ") + Walker->GetAtHand(), H * 0.6f, Pale, 1.4f * Unit); }
+	if (const AHorizonWork* Work = Walker->GetWork(); Work && Walker->GetPage() < 0)
+	{
+		const hz::labour::Bout& Bout = Work->GetBout();
+		if (Work->IsBusy())
+		{
+			// A bar with the right stretch marked on it, and a light for every stroke.
+			const bool bHold = Bout.step.move == hz::labour::Move::Hold;
+			const float Wide = 420.f * Unit, Tall = 16.f * Unit, Left = (Canvas->ClipX - Wide) / 2.f, Top = H * 0.63f;
+			float Low = 0.f, High = 0.f;
+			Work->GetAim(Low, High);
+			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.55f), Left - 4.f * Unit, Top - 4.f * Unit, Wide + 8.f * Unit, Tall + 8.f * Unit);
+			if (bHold) { DrawRect(FLinearColor(0.85f, 0.45f, 0.15f, 0.8f), Left, Top, Wide * Work->GetMark(), Tall); }
+			DrawRect(FLinearColor(0.95f, 0.8f, 0.45f, 0.55f), Left + Wide * Low, Top, Wide * (High - Low), Tall);
+			DrawRect(FLinearColor::White, Left + Wide * Work->GetMark() - 2.f * Unit, Top - 6.f * Unit, 4.f * Unit, Tall + 12.f * Unit);
+			for (int32 I = 0; I < Bout.step.times; ++I)
+			{
+				DrawRect(I < Bout.done ? FLinearColor(1.f, 0.75f, 0.35f, 0.9f) : FLinearColor(1.f, 1.f, 1.f, 0.2f), Canvas->ClipX / 2.f + (I - (Bout.step.times - 1) / 2.f) * 22.f * Unit - 6.f * Unit, Top + 32.f * Unit, 12.f * Unit, 12.f * Unit);
+			}
+			Line(Work->GetPrompt(), Top - 46.f * Unit, Pale, 1.4f * Unit);
+			Line(bHold ? TEXT("Hold E, and let go inside the light part") : TEXT("E as the mark crosses the light part"), Top + 54.f * Unit, Dim, 1.1f * Unit);
+		}
+		else if (!Work->GetPrompt().IsEmpty() && Walker->GetFacing() < 0) { Line(TEXT("E   ") + Work->GetPrompt(), H * 0.6f, Pale, 1.4f * Unit); }
+		else if (!Work->GetNext().IsEmpty()) { Line(Work->GetNext(), 60.f * Unit, FLinearColor(1.f, 0.8f, 0.5f), 1.3f * Unit); }
+	}
 	Tell(Walker->GetHeard(), H * 0.72f, FLinearColor::White);
 	if (!Walker->GetThreat().IsEmpty())
 	{

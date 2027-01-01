@@ -5,6 +5,7 @@
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.generated.h"
 
+class AHorizonWork;
 class UCameraComponent;
 class UPhysicsHandleComponent;
 class UPointLightComponent;
@@ -22,6 +23,7 @@ public:
 
 	/** Climb stairs in reach, else pick up or put down, else greet whoever is in view. */
 	void Use();
+	void StopUsing();
 	void Throw();
 	void Ask(EHorizonTopic Topic);
 	/** What the number keys do: choose how to meet a beast, else do that thing on the open page, or on the first page. */
@@ -40,6 +42,8 @@ public:
 	const FString& GetThreat() const { return Threat; }
 	/** What E would do here, inside an old place. */
 	const FString& GetAtHand() const { return AtHand; }
+	/** Their trade, or nothing where it is not to be had. */
+	const AHorizonWork* GetWork() const;
 	/** The open page, or -1. */
 	int32 GetPage() const { return Page; }
 	const TArray<FHorizonSheet>& GetPages() const { return Pages; }
@@ -54,6 +58,7 @@ private:
 	TArray<FHorizonSheet> Pages;
 	float PagesOld = 0.f;
 	FVector Placed = FVector(UE_BIG_NUMBER);
+	TWeakObjectPtr<AHorizonWork> Work;
 	FString Heard, Threat, AtHand;
 	float HeardFor = 0.f;
 	float NormalClock = 0.2f;

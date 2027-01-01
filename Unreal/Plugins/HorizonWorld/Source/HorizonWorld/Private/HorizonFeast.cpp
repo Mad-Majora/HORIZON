@@ -18,6 +18,8 @@ constexpr int Seats = 6;
 const V3 oak{0.1f, 0.062f, 0.036f}, pale{0.24f, 0.16f, 0.09f}, flame{1.0f, 0.62f, 0.25f}, linen{0.6f, 0.55f, 0.45f}, leaf{0.1f, 0.2f, 0.05f}, crust{0.42f, 0.22f, 0.08f};
 const V3 dyes[] = {{0.5f, 0.07f, 0.05f}, {0.62f, 0.4f, 0.07f}, {0.08f, 0.17f, 0.42f}, {0.55f, 0.5f, 0.42f}, {0.12f, 0.3f, 0.12f}};
 float f(int v) { return static_cast<float>(v); }
+/** A block without moss on it. */
+void plank(Mesh& m, Dice& d, V3 middle, V3 half, V3 colour, float worn) { block(m, d, middle, half, 0, colour, worn, {0, 0, 1}, 0); }
 
 int boards(const Ground& g) { return std::max(1, static_cast<int>((g.w - 5) / Apart)); }  // along each long side
 int rows(const Ground& g) { return g.h > 30 ? 2 : 1; }
@@ -64,15 +66,15 @@ void rope(Work& to, Dice& d, V3 from, V3 end, bool lamps)
 
 void spread(Work& to, Dice& d, V3 mid)
 {
-	block(to.walls, d, mid + V3{0, 0, 0.76f}, {Board / 2, 0.42f, 0.035f}, 0, pale, 0.02f);
+	plank(to.walls, d, mid + V3{0, 0, 0.76f}, {Board / 2, 0.42f, 0.035f}, pale, 0.02f);
 	for (const float x : {-1.2f, 1.2f}) { for (const float y : {-0.28f, 0.28f}) { limb(to.walls, mid + V3{x, y * 1.2f, 0}, mid + V3{x, y * 0.5f, 0.74f}, 0.04f, 0.04f, 4, oak); } }
 	for (const float y : {-0.85f, 0.85f})
 	{
-		block(to.walls, d, mid + V3{0, y, 0.43f}, {Board / 2, 0.15f, 0.03f}, 0, pale * 0.8f, 0.02f);
-		for (const float x : {-1.25f, 1.25f}) { block(to.walls, d, mid + V3{x, y, 0.2f}, {0.04f, 0.12f, 0.2f}, 0, oak, 0.01f); }
+		plank(to.walls, d, mid + V3{0, y, 0.43f}, {Board / 2, 0.15f, 0.03f}, pale * 0.8f, 0.02f);
+		for (const float x : {-1.25f, 1.25f}) { plank(to.walls, d, mid + V3{x, y, 0.2f}, {0.04f, 0.12f, 0.2f}, oak, 0.01f); }
 	}
 	// A cloth down the middle, and too much to eat on it.
-	block(to.walls, d, mid + V3{0, 0, 0.8f}, {Board / 2 - 0.1f, 0.2f, 0.006f}, 0, linen, 0.0f);
+	plank(to.walls, d, mid + V3{0, 0, 0.8f}, {Board / 2 - 0.1f, 0.2f, 0.006f}, linen, 0.0f);
 	for (int k = 0; k < 7; ++k)
 	{
 		const V3 p = mid + V3{-1.35f + 0.45f * f(k), d(-0.12f, 0.12f), 0.8f};

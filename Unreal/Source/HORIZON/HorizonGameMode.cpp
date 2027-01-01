@@ -14,6 +14,7 @@
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.h"
+#include "HorizonWork.h"
 
 AHorizonGameMode::AHorizonGameMode()
 {
@@ -31,6 +32,7 @@ void AHorizonGameMode::StartPlay()
 	if (!TActorIterator<AHorizonRainfall>(World)) { World->SpawnActor<AHorizonRainfall>(); }
 	if (!TActorIterator<AHorizonFire>(World)) { World->SpawnActor<AHorizonFire>(); }
 	if (!TActorIterator<AHorizonSpell>(World)) { World->SpawnActor<AHorizonSpell>(); }
+	if (!TActorIterator<AHorizonWork>(World)) { World->SpawnActor<AHorizonWork>(); }
 	if (!TActorIterator<AHorizonOldPlace>(World)) { World->SpawnActor<AHorizonOldPlace>(); }
 	if (AHorizonPhotographer::Wanted()) { World->SpawnActor<AHorizonPhotographer>(); }
 	Super::StartPlay();

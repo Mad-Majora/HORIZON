@@ -50,6 +50,9 @@ struct FHorizonStanding
 /** One list of things the player can do now, numbered from 0. */
 struct FHorizonSheet { FString Title, Note; TArray<FString> Labels; TArray<bool> Dark; bool bNext = false; };  // bNext: the last choice led here
 
+/** Where the player works. Refusal says why there is nothing to do there just now. */
+struct FHorizonPost { int32 Place = -1, Trade = 0; float Skill = 0.f; FString Refusal; };
+
 /** The last magic that the player tried. Serial goes up each time. Schools are in the order of hz::School. */
 struct FHorizonSpell { int32 Serial = 0, School = 0, Other = 0; bool bWorked = false; TOptional<FVector> On; };
 
@@ -201,6 +204,10 @@ public:
 	TArray<FHorizonSheet> GetDoings(int32 Id, int32 Other, const FVector& At);
 	/** Does one of the things last listed, and says how it went. It may take hours. */
 	FString DoThis(int32 Sheet, int32 Which);
+	/** True when somebody standing here could start on their own trade. */
+	bool GetPost(const FVector& Feet, FHorizonPost& Out) const;
+	/** One piece of work is done, with care from 0 to 1. Says what came of it. */
+	FString WorkByHand(int32 Minutes, float Care);
 	/** The empty building plot the player stands on, or -1. */
 	int32 GetPlot(const FVector& At) const;
 	/** Goes up when the country itself has changed: a new settlement, or a new road. */

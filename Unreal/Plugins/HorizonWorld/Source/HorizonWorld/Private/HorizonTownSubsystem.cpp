@@ -682,6 +682,42 @@ FString UHorizonTownSubsystem::Reach(const FVector& Eye, const FVector& Directio
 	return Best;
 }
 
+bool UHorizonTownSubsystem::GetPost(const FVector& Feet, FHorizonPost& Out) const
+{
+	Out = FHorizonPost();
+	const hz::Town* Town = GetTown();
+	if (!Town || Town->player() < 0 || Region->playerTown() != Here || Region->playerOutside() || IsInside()) { return false; }
+	const hz::Person& Me = Town->people()[static_cast<size_t>(Town->player())];
+	if (Me.business < 0) { return false; }
+	const hz::Business& Shop = Town->businesses()[static_cast<size_t>(Me.business)];
+	const FVector At = (Feet - GetTownOrigin(Here)) / 100.0;
+	for (const hz::Id Each : { Shop.workplace, Shop.place })
+	{
+		if (Each < 0) { continue; }
+		const hz::Place& Pl = Town->places()[static_cast<size_t>(Each)];
+		const double Rim = Pl.outdoor ? 6.0 : Shop.kind == hz::BizKind::Farm ? 10.0 : 1.5;
+		if (At.X < Pl.tx * hz::kTile - Rim || At.Y < Pl.ty * hz::kTile - Rim || At.X > (Pl.tx + Pl.tw) * hz::kTile + Rim || At.Y > (Pl.ty + Pl.th) * hz::kTile + Rim) { continue; }
+		Out.Place = Shop.workplace >= 0 ? Shop.workplace : Shop.place;
+		Out.Trade = static_cast<int32>(Shop.kind);
+		Out.Skill = Me.skill[static_cast<size_t>(Shop.kind)];
+		Out.Refusal = ToF(Town->workRefusal());
+		return Out.Refusal.IsEmpty();
+	}
+	return false;
+}
+
+FString UHorizonTownSubsystem::WorkByHand(int32 Minutes, float Care)
+{
+	hz::Town* Town = Local();
+	if (!Town) { return FString(); }
+	++Changes;
+	const FString Said = ToF(Town->workByHand(Minutes, Care).text);
+	Region->sync();
+	Survey();
+	WeatherGround(static_cast<float>(Minutes) / 60.f);
+	return Said;
+}
+
 FString UHorizonTownSubsystem::GetAtHand(const FVector& Eye, const FVector& Direction) const { return Reach(Eye, Direction, nullptr); }
 
 FString UHorizonTownSubsystem::UseAtHand(const FVector& Eye, const FVector& Direction)
