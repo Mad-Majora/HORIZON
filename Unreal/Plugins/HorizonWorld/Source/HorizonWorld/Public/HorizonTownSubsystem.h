@@ -42,8 +42,8 @@ struct FHorizonStanding
 	int32 Id = -1;
 	FVector Location = FVector::ZeroVector;
 	bool bWalking = false;
-	/** What they do at a festival, in the order of hz::feast::Part, and which way they look. Below zero is anywhere else. */
-	int32 Feasting = -1;
+	/** What they do at a festival, in the order of hz::feast::Part, or at a trial, in the order of hz::court::Way, and which way they look. Below zero is anywhere else. */
+	int32 Feasting = -1, Trying = -1;
 	float Yaw = 0.f;
 };
 
@@ -186,6 +186,8 @@ public:
 
 	/** The same, with who is walking. Worked out once for each moment, however often it is asked for. */
 	const TArray<FHorizonStanding>& GetStanding(int32 Index = -1) const;
+	/** The hall where a trial is being heard just now, or -1. */
+	int32 GetCourt(int32 Index = -1) const;
 	/** Until the next festival, in the square or in the temple. */
 	int32 GetDaysToFestival() const;
 	/** The square, if it is dressed for a festival today. */
@@ -248,12 +250,15 @@ private:
 	int32 Lives = 0;  // how many people the player has been
 	int32 PlayerPlace = -1;
 	FString Notice;
+	TMap<int32, int32> Heard;  // how much of each trial the player has been told: 1 the charge, 2 the verdict
 	struct FGlance;
 	mutable TMap<int32, TUniquePtr<FGlance>> Glances;
 	int64 Changes = 0;  // counts whatever may move people without the clock moving
 	TOptional<FHorizonWeather> Forced;
 	float GroundWet = 0.f, SnowCover = 0.f;
 
+	/** Tells a player who is in the hall what the case is, and how it ends. */
+	void Listen();
 	/** Notices that the player has gone in or out, or is in another hall. */
 	void Attend(bool bMove = true);
 	/** Just inside the front door of a building of this town, or the middle of an open place. */

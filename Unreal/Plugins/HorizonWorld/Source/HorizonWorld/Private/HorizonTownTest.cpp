@@ -11,6 +11,7 @@
 #include "HorizonFeast.h"
 #include "HorizonFire.h"
 #include "HorizonCountry.h"
+#include "HorizonCourt.h"
 #include "HorizonFolk.h"
 #include "HorizonRainfall.h"
 #include "HorizonTownPreview.h"
@@ -289,6 +290,31 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 			Sim->SkipToHour(9.f);
 			Pass(30);
 			TestEqual(TEXT("The tables are gone in the morning"), Preview->GetFeastCount(), 0);
+		}
+
+		// The next trial in town: everybody has a place in the hall, and somebody speaks.
+		int32 Court = -1, Waited = 0;
+		for (; Waited < 60 && Court < 0; ++Waited) { Sim->SkipToHour(10.25f); Court = Sim->GetCourt(); }
+		if (TestTrue(FString::Printf(TEXT("There is a trial to go to, after %d days"), Waited), Court >= 0))
+		{
+			const hz::Place& Hall = Sim->GetTown()->places()[static_cast<size_t>(Court)];
+			const FVector Corner = Sim->GetTownOrigin(Sim->GetTownIndex()) + FVector(Hall.tx, Hall.ty, 0) * hz::kTile * 100.0, Size = FVector(Hall.tw, Hall.th, 0) * hz::kTile * 100.0;
+			if (Folk) { Folk->SetActorLocation(Corner + Size / 2.0); }
+			Sim->MinutesPerSecond = 0.2f;
+			Pass(60);
+			int32 Ways[4] = {}, Outside = 0, Close = 0;
+			TArray<FVector> Stood;
+			for (const FHorizonStanding& S : Sim->GetStanding())
+			{
+				if (S.Trying < 0 || S.Trying > 3) { continue; }
+				++Ways[S.Trying];
+				Outside += S.Location.X < Corner.X || S.Location.Y < Corner.Y || S.Location.X > Corner.X + Size.X || S.Location.Y > Corner.Y + Size.Y;
+				for (const FVector& Other : Stood) { Close += FVector::Dist2D(Other, S.Location) < 40.0; }
+				Stood.Add(S.Location);
+			}
+			TestTrue(FString::Printf(TEXT("People are in court (%d seated, %d speaking, %d listening, %d looking at the floor)"), Ways[0], Ways[1], Ways[2], Ways[3]), Ways[0] + Ways[1] > 0 && Ways[2] > 3);
+			TestEqual(TEXT("All of them are in the hall"), Outside, 0);
+			TestTrue(FString::Printf(TEXT("Hardly anybody stands on anybody's feet (%d)"), Close), Close <= Stood.Num() / 10);
 		}
 
 		TArray<uint8> Saved, Again;

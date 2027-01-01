@@ -31,7 +31,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; float Mana = 0.f; int32 Spell = -1; float Moment = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -64,6 +64,8 @@ const FView Views[] = {
 	{ TEXT("f-dark-mana"), 7.6f, FVector(-250, 150, 4200), -4.f, 0.f, Sky(0.25f, 0.2f), false, true, 8.f, EFind::Nothing, 0.f, -0.9f },
 	// Work done by hand, in the middle of a stroke.
 	{ TEXT("h-at-the-anvil"), 17.5f, FVector(95, 0, 160), -38.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Anvil },
+	// The next trial, from just inside the door of the hall.
+	{ TEXT("i-trial"), 10.3f, FVector(0, 0, 215), -14.f, 0.f, Sky(0.35f, 0.2f), false, false, 0.f, EFind::Trial },
 	// The next festival in the square, with dusk coming on.
 	{ TEXT("g-festival"), 18.7f, FVector(1250, 0, 430), -11.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Feast },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
@@ -209,6 +211,26 @@ bool AHorizonPhotographer::SetUpShot()
 			}
 			if (Most > 0.0) { Sim->PlacePlayer(Where - FVector(0, 0, View.Offset.Z)); Place = B.place; break; }
 		}
+	}
+	else if (View.Find == EFind::Trial)
+	{
+		for (int32 Day = 0; Day < 60 && Sim->GetCourt() < 0; ++Day) { Sim->SkipToHour(View.Hour); }
+		if (const int32 Court = Sim->GetCourt(); Court >= 0)
+		{
+			const hz::Place& Hall = Sim->GetTown()->places()[static_cast<size_t>(Court)];
+			for (const hz::Door& Door : Hall.doors)
+			{
+				if (Door.b != hz::None) { continue; }
+				const FVector In = Hall.facing == 0 ? FVector(0, -1, 0) : Hall.facing == 1 ? FVector(1, 0, 0) : Hall.facing == 2 ? FVector(0, 1, 0) : FVector(-1, 0, 0);
+				const FVector Aside(-In.Y, In.X, 0), Step = Sim->GetTownOrigin(Sim->GetTownIndex()) + FVector(Door.x, Door.y, 0) * 100.0;
+				Sim->PlacePlayer(Step + In * 100.0);
+				// From the side of the door, looking across to the judge.
+				Where = Step + In * 45.0 + Aside * 430.0 + FVector(0, 0, View.Offset.Z);
+				Aim.Yaw = (Step + In * 430.0 - Aside * 60.0 - Where).Rotation().Yaw;
+				break;
+			}
+		}
+		Sim->ForceWeather(View.Weather);
 	}
 	else if (View.Find == EFind::Feast)
 	{

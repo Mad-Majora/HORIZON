@@ -127,6 +127,13 @@ void AHorizonFolk::Tick(float DeltaTime)
 			Soul.Rest = Now.Yaw;
 			Soul.Arrived = P.arriveT;
 		}
+		if (Now.Trying >= 0)
+		{
+			constexpr Doing Ways[] = { Doing::Sit, Doing::Talk, Doing::Stand, Doing::Mourn };
+			Does = Ways[Now.Trying];
+			Soul.Rest = Now.Yaw;
+			Soul.Arrived = P.arriveT;
+		}
 		if (Age < 1) { Does = Doing::Lie; }
 		FVector At = Now.Location;
 		// Some of those at play chase around in a ring.
