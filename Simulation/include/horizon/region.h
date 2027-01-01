@@ -93,6 +93,9 @@ class Region {
   bool playerOutside() const { return outside_; }       // then playerTown() is the town they last left
   Vec2 playerCell() const;                              // where they are on the map, in town or out
   void renamePlayer(const std::string& given, const std::string& family);
+  // Who they were before this. Brings the player into the world, or settles the past of one who has done nothing yet. origin.cpp
+  std::string beginRefusal(const Start& s) const;       // why it can't be, or empty
+  DeedResult begin(const Start& s);                     // the text is their first morning
   void setPlayerFolk(Folk f);                  // which people the player belongs to
 
   // Joining a power, working for it, rising in it, leading it, or selling it out. power.cpp
@@ -329,6 +332,7 @@ class Region {
   bool load(const std::vector<uint8_t>& bytes);
 
  private:
+  std::string companion(int town, int32_t daysOld);     // a dog that has been theirs for years; its name. kept.cpp
   void shapeLand(Rng& rng);
   void settle(Rng& rng, int towns, int villages);
   void layRoads();

@@ -289,7 +289,7 @@ void Town::seedRelationships() {
   }
 }
 
-Id Town::addPlayer(const std::string& given, const std::string& family) {
+Id Town::addPlayer(const std::string& given, const std::string& family, bool quiet) {
   if (player_ >= 0) return player_;
   Person& p = newPerson(false, today() - 25 * kDaysPerYear, family);
   p.given = given; p.player = true; p.soul = kPlayerSoul;
@@ -299,7 +299,7 @@ Id Town::addPlayer(const std::string& given, const std::string& family) {
   p.act = {}; p.act.place = findPlace(PlaceKind::Square, None);
   L(p.act.place).occupants.push_back(p.id);
   p.endT = INT64_MAX;
-  happen(Ev::Arrived, p.id, None, p.act.place, 0, 1);
+  if (!quiet) happen(Ev::Arrived, p.id, None, p.act.place, 0, 1);
   return player_;
 }
 

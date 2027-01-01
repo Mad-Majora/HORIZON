@@ -38,7 +38,7 @@ Id Region::meetPlayer(int t) {
   Town& w = at(t); if (w.player_ >= 0) return w.player_;
   Person& p = w.newPerson(false, w.today() - 25 * kDaysPerYear, ""); p.player = true; p.soul = kPlayerSoul; p.inTown = false; p.livesIn = -1; p.given = "Traveller";
   for (float& v : p.trait) v = 0;
-  if (player_ >= 0) { const Town& h = town(player_); const Person& me = h.P(h.player_); p.given = me.given; p.family = p.born = me.family; p.house = me.house; p.female = me.female; p.folk = me.folk; p.birthDay = me.birthDay; p.faction = me.faction; p.rank = me.rank; }
+  if (player_ >= 0) { const Town& h = town(player_); const Person& me = h.P(h.player_); p.given = me.given; p.family = p.born = me.family; p.house = me.house; p.female = me.female; p.folk = me.folk; p.birthDay = me.birthDay; p.faction = me.faction; p.rank = me.rank; for (int i = 0; i < TraitCount; ++i) p.trait[i] = me.trait[i]; }
   w.player_ = p.id; w.joinHousehold(p.id, w.newHousehold(None, 0)); p.endT = INT64_MAX; p.act.place = w.findPlace(PlaceKind::Gate, None);
   return w.player_;
 }

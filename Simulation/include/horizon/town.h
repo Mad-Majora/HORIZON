@@ -112,11 +112,12 @@ class Town {
   std::string handTalk(const Person& p, bool trusted) const;  // guild.cpp
   std::string petTalk(const Person& p) const;  // kept.cpp
   std::string warTalk(const Person& p) const;  // campaign.cpp
+  std::string originTalk(const Person& p) const;  // what people make of how the player turned up, or empty. origin.cpp
   bool windowLamp(Id home) const;          // a lamp burns in the window for the first nine nights of a child's life
   std::string say(Id speaker, Topic topic, Id about = None) const;  // to the player
 
   // --- the player, who is a citizen under the same rules
-  Id addPlayer(const std::string& given, const std::string& family);
+  Id addPlayer(const std::string& given, const std::string& family, bool quiet = false);  // quiet: nobody takes them for a new arrival
   void renamePlayer(const std::string& given, const std::string& family);
   Id player() const { return player_; }
   DeedResult approach(Id target);                      // walk over; time passes

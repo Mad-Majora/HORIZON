@@ -148,6 +148,7 @@ void Region::tending(int hour) { if (hour == 5) Keeper(*this).daily(); }
 
 // ---------------------------------------------------------------- what the rest of the region asks of them
 
+std::string Region::companion(int town, int32_t daysOld) { Keeper g(*this); Animal& a = g.add(Kin::Dog, kPlayerSoul, town, daysOld); a.trust = 88; a.skill = 48; a.with = true; return a.name; }
 const Animal* Region::mount() const { return Keeper(const_cast<Region&>(*this)).mount(); }
 static bool byWater(const RegionMap& m, const Site& s) { for (int y = -4; y <= 4; ++y) for (int x = -4; x <= 4; ++x) { const int u = s.x + x, v = s.y + y; if (u >= 0 && v >= 0 && u < m.n && v < m.n && (m.at(u, v) == Land::River || m.at(u, v) == Land::Sea)) return true; } return false; }
 float Region::ridePace() const { const Animal* a = mount(); return !a || a->kind == Kin::Serpent ? 1.0f : std::max(1.0f, breed(a->kind).pace * (0.75f + a->skill * 0.0025f) * (a->fed < 20 ? 0.6f : 1.0f)); }

@@ -399,6 +399,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     case Topic::Power: return powerTalk(p, r.trust > 32 || (powers_ && p.faction >= 0 && powers_->mine == p.faction));
     case Topic::Greeting: {
       if (player_ >= 0 && a >= 14 && r.familiarity < 18) if (const Past* g = grudgeStory(p, P(player_))) { const Teller tl = teller(p); return "A " + P(player_).family + ". You've some nerve. " + past_->tell(*g, &tl) + "."; }
+      if (const std::string t = originTalk(p); !t.empty()) return t;
       if (life_ && !life_->line.empty() && a >= 14 && !cold && r.familiarity < 30) if (const Id before = localOf(life_->line.back().soul); before >= 0 && before != speaker) if (const Rel* old = findRel(speaker, before); old && std::fabs(old->affection) > 25) {
         const std::string n = P(before).given; const bool gone = !P(before).alive; std::string t = old->affection > 0 ? (gone ? s.pick({"You're %'s, aren't you? You stand the same way.", "I miss %. Come in, if you need anything.", "% did right by me once. I don't forget."}) : s.pick({"You're %'s, aren't you? You stand the same way.", "Tell % I was asking.", "% did right by me once. I don't forget."})) : s.pick({"You're %'s. I'd hoped I was done with your lot.", "I'll say to you what I said to %. Keep walking.", "% owed this town an apology. I suppose that's yours now."});
         return t.replace(t.find('%'), 1, n); }
