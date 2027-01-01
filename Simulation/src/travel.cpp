@@ -100,9 +100,9 @@ Vec2 Region::playerCell() const { if (outside_ || player_ < 0) return cell_; con
 
 DeedResult Region::walkTo(int to) {
   if (player_ < 0 || to < 0 || to >= size() || to == player_) return {false, "You are already here."};
-  const int mins = minutesBetween(player_, to); if (mins < 0) return {false, "There is no open road to " + sites_[static_cast<size_t>(to)].name + "."};
-  leaveTown(); advance(mins); enterTown(to); const Town& b = at(to);
-  return {true, "You walked " + std::to_string(mins / 60) + (mins / 60 == 1 ? " hour" : " hours") + (mins % 60 >= 10 ? " and " + std::to_string(mins % 60 / 10 * 10) + " minutes" : "") + " to " + b.name_ + "."};
+  const int mins = travelMinutes(to); if (mins < 0) return {false, "There is no open road to " + sites_[static_cast<size_t>(to)].name + "."};
+  const Animal* up = mount(); const std::string how = up ? "You rode " + up->name + " for " : "You walked "; leaveTown(); advance(mins); enterTown(to); const Town& b = at(to);
+  return {true, how + std::to_string(mins / 60) + (mins / 60 == 1 ? " hour" : " hours") + (mins % 60 >= 10 ? " and " + std::to_string(mins % 60 / 10 * 10) + " minutes" : "") + " to " + b.name_ + "."};
 }
 
 // ---------------------------------------------------------------- setting out and coming back

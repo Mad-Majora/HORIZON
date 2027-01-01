@@ -295,7 +295,7 @@ std::string Region::passOn(int32_t soul, bool dies) {
     if (next >= 0) {
       if (soul >> 20 != t) u.souls_.erase(soul);
       Person& p = u.P(next); p.soul = kPlayerSoul; p.player = true; p.endT = INT64_MAX; u.player_ = next; u.hearth_ = {}; u.hearth_.lastWorked = today; p.wantedFor = None; p.illness = 0; p.jailUntilDay = 0; p.food = p.rest = 80;
-      if (t != H) { p.inTown = p.away = p.visitor = false; p.livesIn = -1; p.act = {}; p.act.place = u.findPlace(PlaceKind::Gate, None); if (p.household < 0) u.joinHousehold(next, u.newHousehold(None, 0)); }
+      if (t != H) { p.inTown = p.away = p.visitor = false; p.livesIn = -1; p.act = {}; p.act.place = u.findPlace(PlaceKind::Gate, None); if (p.household < 0 || u.houseOf(p).guest) { p.household = None; u.joinHousehold(next, u.newHousehold(None, 0)); } }  // they may have been here as a guest
       else { const Id at_ = p.act.place; p.act = {}; p.act.place = at_; p.from = None; p.departT = p.arriveT = p.settledT = u.now_; u.hearth_.bought = true; u.placed_ = c.placed_; }
     }
   }
@@ -320,6 +320,7 @@ std::string Region::passOn(int32_t soul, bool dies) {
     for (uint8_t& x : k.rank) x = 0;
     for (int32_t& x : k.mine) x = 0;
     if (hand >= 0) { k.rank[hand] = static_cast<uint8_t>(rank); k.standing[hand] = std::max(k.standing[hand], rank == 3 ? 72.0f : rank == 2 ? 40.0f : 10.0f); } }
+  { Animals& k = *kept_; k.riding = -1; k.wooed.clear(); k.hatches = 0; for (Animal& a : k.list) { if (a.owner == soul) { a.owner = kPlayerSoul; a.with = false; } else if (a.owner == kPlayerSoul) { a.trust *= child ? 0.8f : 0.5f; a.grudge *= 0.3f; a.with = false; a.town = static_cast<int16_t>(H); } if (a.waits == kPlayerSoul) a.waits = f.soul; if (a.waits == soul) { a.waits = -1; a.owner = kPlayerSoul; } } }
   wilds_->craft *= child ? 0.4f : 0.15f; depths_->nerve *= 0.3f; wary_ = 0; w.dying = 0; w.chosen = -1; w.line.push_back(f);
   { Past p; p.id = static_cast<int32_t>(history_->events.size()); p.kind = PastKind::Recent; p.year = static_cast<int16_t>(dateOf(now_).year); p.place = p.town = static_cast<int16_t>(T); p.weight = 2; p.house = c.P(old).house; p.rival = -1; p.soul = f.soul; p.text = dies ? was + " died in " + c.name_ + ", aged " + std::to_string(c.age(c.P(old))) + ", and " + f.heir + " carried on" : was + " handed everything to " + f.heir + " and sat down for the first time in years"; history_->events.push_back(p); }
   { const Id me = d.player_; if (d.P(me).household >= 0 && !d.P(me).family.empty()) d.happen(Ev::Settled, me, None, d.P(me).act.place, 2, 0); }

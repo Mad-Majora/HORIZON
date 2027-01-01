@@ -541,6 +541,14 @@ void huntSheets(Region& region, std::vector<Sheet>& all)
 			offer(how, label, bad ? 3 : 1);
 		}
 		keep(all, std::move(hunt));
+		Sheet win{"Win over " + name, "Go back day after day, until one comes home with you. A rope is quicker, and it will not forget.", {}};
+		for (const auto& [how, label] : {std::pair<Manner, const char*>{Manner::Bait, "Bring food"}, {Manner::Patience, "Sit and wait"}, {Manner::Rope, "Use a rope"}})
+		{
+			const Manner way = how;
+			if (region.approachRefusal(id, way).empty()) { win.list.push_back({std::string(label) + ": " + hoursOf(region.huntMinutes(id, Way::Stalk)) + ", and " + chanceOf(region.approachOdds(id, way)), [r, id, way] { return r->approach(id, way); }, way == Manner::Rope}); }
+		}
+		if (region.eggRefusal(id).empty()) { win.list.push_back({std::string("Climb to the nest for an egg, and ") + chanceOf(region.eggOdds(id)), [r, id] { return r->takeEgg(id); }}); }
+		keep(all, std::move(win));
 	}
 }
 
@@ -642,7 +650,7 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 
 	keep(all, {"Ask about the world", "", {{"This town", ask(Topic::Town, None)}, {"Who runs things here?", ask(Topic::Power, None)}, {"Anything dangerous out there?", ask(Topic::Wilds, None)}, {"Any old places near here?", ask(Topic::Depths, None)},
 		{"Do you believe in magic?", ask(Topic::Magic, None)}, {"What should I go and see?", ask(Topic::Sights, None)}, {"Tell me an old story", ask(Topic::Past, 0)}, {"Tell me another old story", ask(Topic::Past, 1)}}});
-	keep(all, {"Ask what they think", "", {{"Will there be a war?", ask(Topic::Crown, None)}, {"Who do you pray to?", ask(Topic::Faith, None)}, {"Tell me about your people", ask(Topic::Peoples, None)}, {"Is there much crime here?", ask(Topic::Law, None)}, {"How do you do things here?", ask(Topic::Customs, None)}, {"What do you like?", ask(Topic::Tastes, None)}, {"What of the Five Hands?", ask(Topic::Hands, None)}}});
+	keep(all, {"Ask what they think", "", {{"Will there be a war?", ask(Topic::Crown, None)}, {"Who do you pray to?", ask(Topic::Faith, None)}, {"Tell me about your people", ask(Topic::Peoples, None)}, {"Is there much crime here?", ask(Topic::Law, None)}, {"How do you do things here?", ask(Topic::Customs, None)}, {"What do you like?", ask(Topic::Tastes, None)}, {"What of the Five Hands?", ask(Topic::Hands, None)}, {"Do you keep any animals?", ask(Topic::Pets, None)}}});
 
 	Sheet kind{"Be kind", "", {}};
 	kind.list = {{"Pay a compliment", deed(Deed::Compliment)}, {"Tell a joke", deed(Deed::Joke)}, {"Give 10 coins", deed(Deed::Gift, None, 10)}, {"Give 50 coins", deed(Deed::Gift, None, 50)}, {"Help with their work", deed(Deed::HelpWork)}, {"Ask for a job", deed(Deed::AskWork)}};
@@ -901,6 +909,40 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 	}
 	keep(all, std::move(mine));
 	keep(all, std::move(offers));
+	// Animals: the player's own, the ones left behind, and the ones for sale.
+	const Animals& kept = region.kept();
+	int drawn = 0;
+	for (int32_t id : region.myAnimals())
+	{
+		const Animal& a = *kept.find(id);
+		if (!(a.with || (a.town == here && !outside)) || ++drawn > 3) { continue; }
+		Sheet one{a.name, region.animalText(id), {}};
+		for (const auto& [care, label] : {std::pair<Care, const char*>{Care::Feed, "Feed it"}, {Care::Sit, "Sit with it"}, {Care::Train, "Train it"}, {Care::Strike, "Beat it until it obeys"}})
+		{
+			const Care what = care;
+			if (region.careRefusal(id, what).empty()) { one.list.push_back({label, [r, id, what] { return r->careFor(id, what); }, what == Care::Strike}); }
+		}
+		if (kept.riding == id) { one.list.push_back({"Get down", [r] { return r->ride(-1); }}); }
+		else if (region.rideRefusal(id).empty()) { one.list.push_back({"Ride it", [r, id] { return r->ride(id); }}); }
+		if (a.with && !outside) { one.list.push_back({"Leave it here", [r, id] { return r->takeAlong(id, false); }}); }
+		else if (!a.with && region.alongRefusal(id).empty()) { one.list.push_back({"Take it along", [r, id] { return r->takeAlong(id, true); }}); }
+		if (region.speakRefusal().empty()) { one.list.push_back({"Ask what it thinks", [r, id] { return r->speakWith(id); }}); }
+		one.list.push_back({"Let it go", [r, id] { return r->letGo(id); }, true});
+		keep(all, std::move(one));
+	}
+	Sheet pens{"Animals", kept.news.empty() ? "Farmers bring different ones every week." : kept.news, {}};
+	for (int32_t id : region.waitingHere())
+	{
+		const std::string name = kept.find(id)->name;
+		if (pens.list.size() < 4 && region.careRefusal(id, Care::Feed).empty()) { pens.list.push_back({"Feed " + name + ", who is waiting for somebody", [r, id] { return r->careFor(id, Care::Feed); }}); }
+		if (pens.list.size() < 4 && region.careRefusal(id, Care::Sit).empty()) { pens.list.push_back({"Sit with " + name + ", who is waiting for somebody", [r, id] { return r->careFor(id, Care::Sit); }}); }
+	}
+	for (const AnimalSale& s : region.animalsForSale())
+	{
+		const Kin kind = s.kind;
+		pens.list.push_back({std::string("Buy a ") + kinName(kind) + ", for " + coins(static_cast<float>(s.price)), [r, kind] { return r->buyAnimal(kind); }});
+	}
+	keep(all, std::move(pens));
 	Sheet hands{"The Five Hands", "Thieves, assassins, mercenaries, mages and merchants.", {}};
 	if (!outside)
 	{
