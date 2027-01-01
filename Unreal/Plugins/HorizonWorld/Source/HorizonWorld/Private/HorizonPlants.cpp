@@ -68,7 +68,7 @@ void weather(Mesh& m, float rough, V3 light, V3 dark)
 	m = std::move(cutUp);
 }
 
-const V3 Bark{0.105f, 0.07f, 0.042f}, Pale{0.5f, 0.47f, 0.41f}, Red{0.2f, 0.1f, 0.055f}, Old{0.2f, 0.18f, 0.16f};
+const V3 Bark{0.088f, 0.066f, 0.048f}, Pale{0.5f, 0.47f, 0.41f}, Red{0.15f, 0.092f, 0.06f}, Old{0.2f, 0.18f, 0.16f};
 }  // namespace
 
 Plant tree(Tree kind, int which, bool far)
@@ -81,8 +81,8 @@ Plant tree(Tree kind, int which, bool far)
 	case Tree::Oak:
 	{
 		const V3 bend{d(-0.5f, 0.5f), d(-0.5f, 0.5f), 0}, fork{bend.x * 1.4f, bend.y * 1.4f, 3.4f};
-		limb(p.wood, {0, 0, -0.5f}, fork, 0.46f, 0.3f, around, Bark, bend * 0.4f);
-		if (!far) { for (int i = 0; i < 5; ++i) { const float a = Tau * (static_cast<float>(i) + d()) / 5; limb(p.wood, round(a, 0.15f, 0.8f), round(a, 1.0f, -0.25f), 0.22f, 0.1f, 4, Bark); } }
+		limb(p.wood, {0, 0, -0.5f}, far ? fork + V3{0, 0, 1.6f} : fork, 0.46f, 0.3f, around, Bark, bend * 0.4f);
+		if (!far) { for (int i = 0; i < 5; ++i) { const float a = Tau * (static_cast<float>(i) + d()) / 5; limb(p.wood, round(a, 0.2f, 0.75f), round(a, 0.95f, -0.2f), 0.3f, 0.12f, 5, Bark, {0, 0, -0.12f}); } }
 		if (far)
 		{
 			for (int i = 0; i < 5; ++i)
@@ -99,7 +99,7 @@ Plant tree(Tree kind, int which, bool far)
 			const float a = Tau * 0.382f * static_cast<float>(i) + d(-0.3f, 0.3f), f = (static_cast<float>(i) + 0.4f) / Clumps, out = 3.1f * std::sqrt(f) * d(0.85f, 1.12f), s = d(1.15f, 1.65f);
 			const V3 at = V3{fork.x, fork.y, 0} + round(a, out, 8.5f - 3.3f * f * f + d(-0.45f, 0.45f));
 			if (i % 2) { limb(p.wood, fork, mix(fork, at, 0.85f), 0.17f, 0.05f, 5, Bark, {0, 0, -0.3f}); }
-			cloud(p.leaf, d, at, {s * 1.2f, s * 1.2f, s * 0.82f}, 165, 0.6f, V3{1, 1, 1} * d(0.86f, 1.12f));
+			cloud(p.leaf, d, at, {s * 1.2f, s * 1.2f, s * 0.82f}, 330, 0.46f, V3{1, 1, 1} * d(0.86f, 1.12f));
 		}
 		break;
 	}
@@ -113,7 +113,7 @@ Plant tree(Tree kind, int which, bool far)
 			const float up = far ? 4.9f + 1.8f * static_cast<float>(i) : 3.7f + 0.68f * static_cast<float>(i), a = Tau * (0.38f * static_cast<float>(i) + d(0, 0.2f)), s = far ? 1.6f - 0.25f * static_cast<float>(i) : (1.35f - 0.085f * static_cast<float>(i)) * d(0.85f, 1.15f);
 			const V3 at = top * (up / 9.0f) + round(a, far ? 0.2f : 0.62f);
 			if (far) { blob(p.leaf, d, at, {s, s, s * 1.15f}, 4, 6, {1, 1, 1}, 0.24f, 0.88f); }
-			else { limb(p.wood, top * ((up - 0.9f) / 9.0f), at, 0.06f, 0.02f, 4, Pale); cloud(p.leaf, d, {at.x, at.y, up}, {s, s, s * 0.8f}, 100, 0.42f, V3{1, 1, 1} * d(0.86f, 1.12f)); }
+			else { limb(p.wood, top * ((up - 0.9f) / 9.0f), at, 0.06f, 0.02f, 4, Pale); cloud(p.leaf, d, {at.x, at.y, up}, {s, s, s * 0.8f}, 210, 0.34f, V3{1, 1, 1} * d(0.86f, 1.12f)); }
 		}
 		break;
 	}
@@ -127,7 +127,7 @@ Plant tree(Tree kind, int which, bool far)
 			const float f = static_cast<float>(i) / static_cast<float>(tables - 1), up = 5.9f + 3.9f * f, a = Tau * (0.41f * static_cast<float>(i) + d(0, 0.15f)), out = i == tables - 1 ? 0.1f : 1.9f - 0.9f * f, s = 1.95f - 0.35f * f;
 			const V3 stem = top * ((up - 0.7f) / 9.3f), at = V3{stem.x, stem.y, up} + round(a, out);
 			if (far) { blob(p.leaf, d, at, {s * 1.25f, s * 1.25f, 0.75f}, 3, 6, {1, 1, 1}, 0.24f, 0.88f); }
-			else { limb(p.wood, stem, at, 0.11f, 0.04f, 4, Red, {0, 0, -0.15f}); cloud(p.leaf, d, at, {s, s, 0.62f}, 200, 0.46f); }
+			else { limb(p.wood, stem, at, 0.11f, 0.04f, 4, Red, {0, 0, -0.15f}); cloud(p.leaf, d, at, {s, s, 0.62f}, 320, 0.34f); }
 		}
 		break;
 	}
@@ -677,19 +677,19 @@ Plant sight(Sight kind, int look, bool ruined)
 		std::vector<Lump> l;
 		for (int i = 0; i < 9; ++i) { const float a = Tau * (0.25f + 0.5f * static_cast<float>(i) / 8), r = 25; l.push_back({round(a, r, -6), round(a, r + 1, 24 + 5 * std::sin(static_cast<float>(i) * 1.9f)), 9.5f, 8, 1, 1}); }
 		l.push_back({{-34, 0, -6}, {-34, 0, 22}, 16, 14, 1, 1});
-		rock(m, l, 1.6f, 4, 1.0f, alike ? V3{0.25f, 0.24f, 0.24f} : V3{0.12f, 0.2f, 0.16f});
+		rock(m, l, 1.6f, 4, 1.0f, alike ? V3{0.25f, 0.24f, 0.24f} : V3{0.19f, 0.2f, 0.185f});
 		const int threads = alike ? 26 : 34;
 		for (int i = 0; i < threads; ++i)
 		{
 			// Alike: one body of water, a few strands deep. Otherwise about a dozen threads, each of two or three strands.
 			const float along = alike ? d(-1, 1) : (static_cast<float>(i % 12) - 5.5f) / 5.5f + d(-0.03f, 0.03f), a = Tau / 2 + (alike ? 0.2f : 0.5f) * along, fall = d(0.86f, 1.0f), near = d(-0.5f, 0.5f) - (alike ? 1.0f - std::fabs(along) : 0.0f);
-			const V3 side = round(a + Tau / 4, alike ? d(0.4f, 1.1f) : d(0.14f, 0.4f));
+			const V3 side = round(a + Tau / 4, alike ? d(0.4f, 1.1f) : d(0.1f, 0.62f));
 			V3 last = round(a, 21, 27.2f);
 			const float shade = d(0.72f, 1.0f);
 			for (int k = 0; k <= 8; ++k)
 			{
 				const float f = static_cast<float>(k) / 8, thin = 1 - 0.25f * f + (k == 8 ? 0.6f : 0.0f);
-				const V3 next = round(a, 15.0f - 4.6f * std::sqrt(f) + near, 27.0f * (1 - f * fall));
+				const V3 next = round(a + 0.022f * std::sin(static_cast<float>(k) * 1.9f + static_cast<float>(i) * 2.3f) * f, 15.0f - 4.6f * std::sqrt(f) + near, 27.0f * (1 - f * fall));
 				quad(m, last - side, last + side, next + side * thin, next - side * thin, unit(round(a, -1, 0.4f)), mix(V3{0.42f, 0.6f, 0.66f}, V3{0.85f, 0.93f, 0.97f}, 0.25f + 0.75f * f) * shade);
 				last = next;
 			}

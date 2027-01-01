@@ -23,7 +23,7 @@ namespace
 // All in metres.
 constexpr double Biggest = 1600.0, Margin = 3200.0;       // the largest squares of land, and how far land is drawn beyond the map
 constexpr int32 Finest = 6, Steps = 32, SolidFrom = 5;    // squares of 50 m and less can be walked on
-constexpr double GroveSize = 96.0, GroveReach = 1200.0, GroveNear = 130.0, TreeEvery = 8.0;
+constexpr double GroveSize = 96.0, GroveReach = 1200.0, GroveNear = 110.0, TreeEvery = 8.0;
 constexpr double SwardSize = 12.0, SwardReach = 52.0;
 constexpr double SightReach = 1600.0, SightSolid = 450.0;
 constexpr double TownIn = 1100.0, TownOut = 1500.0, BeastReach = 700.0;

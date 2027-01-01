@@ -493,7 +493,7 @@ void Country::placeLandmarks(const Region& region)
 	sights_.assign(idx(map_.n * map_.n), {});
 	for (size_t i = 0; i < landmarks.size(); ++i)
 	{
-		const float wide = landmarks[i].flat + 50;
+		const float wide = landmarks[i].flat + 100;
 		if (landmarks[i].flat <= 0) { continue; }
 		auto cell = [&](float v, float from) { return std::clamp(static_cast<int>(std::floor((v - from) / scale_)), 0, map_.n - 1); };
 		for (int cy = cell(landmarks[i].y - wide, top); cy <= cell(landmarks[i].y + wide, top); ++cy) { for (int cx = cell(landmarks[i].x - wide, left); cx <= cell(landmarks[i].x + wide, left); ++cx) { sights_[idx(cy * map_.n + cx)].push_back(static_cast<int>(i)); } }
@@ -582,7 +582,19 @@ float Country::trees(float x, float y) const
 	if (toSettlement(x, y) < 25 || toRoad(x, y) < 4 || toWater(x, y) < 2) { return 0; }
 	const float clump = rough(seed_ + 31, x / 45, y / 45, 3);
 	const int cx = static_cast<int>(std::floor((x - left) / scale_)), cy = static_cast<int>(std::floor((y - top) / scale_));
-	if (cx >= 0 && cy >= 0 && cx < map_.n && cy < map_.n && !sights_.empty()) { for (int i : sights_[idx(cy * map_.n + cx)]) { if (std::hypot(x - landmarks[idx(i)].x, y - landmarks[idx(i)].y) < landmarks[idx(i)].flat + 4 && landmarks[idx(i)].kind != static_cast<int>(LandmarkKind::Table)) { return 0; } } }
+	float open = 1;
+	if (cx >= 0 && cy >= 0 && cx < map_.n && cy < map_.n && !sights_.empty())
+	{
+		for (int i : sights_[idx(cy * map_.n + cx)])
+		{
+			const Landmark& l = landmarks[idx(i)];
+			const LandmarkKind k = static_cast<LandmarkKind>(l.kind);
+			const float d = std::hypot(x - l.x, y - l.y);
+			if (d < l.flat + 4 && k != LandmarkKind::Table) { return 0; }
+			// The tall ones stand in the open, so that walkers see all of them.
+			if (k == LandmarkKind::Colossus || k == LandmarkKind::Elder || k == LandmarkKind::Beacon || k == LandmarkKind::Watch || k == LandmarkKind::Horn || l.kind > static_cast<int>(LandmarkKind::Harp)) { open = std::min(open, 0.04f + ease(l.flat + 25, l.flat + 95, d)); }
+		}
+	}
 	float chance = 0;
 	switch (land(x, y))
 	{
@@ -593,7 +605,7 @@ float Country::trees(float x, float y) const
 	case Land::Mountain: chance = 0.03f + clump * 0.2f; break;
 	default: return 0;
 	}
-	return std::clamp(chance, 0.0f, 0.95f);
+	return std::clamp(chance, 0.0f, 0.95f) * std::min(1.0f, open);
 }
 
 int Country::treeKind(float x, float y, float z, float luck) const

@@ -102,11 +102,11 @@ inline void blob(Mesh& m, Dice& d, V3 middle, V3 size, int rings, int around, V3
 /** A cloud of leaves: a full, lumpy mass, with leaves laid over it like strokes of a brush and a few standing off its edge. */
 inline void cloud(Mesh& m, Dice& d, V3 middle, V3 size, int leaves, float leafSize, V3 tint = {1, 1, 1})
 {
-	blob(m, d, middle, size * 0.76f, 5, 7, tint, 0.22f, 0.74f);
+	blob(m, d, middle, size * 0.52f, 4, 6, tint, 0.2f, 0.42f);
 	for (int i = 0; i < leaves; ++i)
 	{
 		const V3 way = any(d);
-		const float in = 0.86f + 0.24f * d() * d();
+		const float in = 0.66f + 0.42f * d();
 		const V3 at = middle + V3{way.x * size.x * in, way.y * size.y * in, way.z * size.z * in};
 		const V3 slope = unit(cross(way, any(d))), along = unit(slope + way * d(0.0f, 0.4f) + V3{0, 0, -0.35f});
 		const float light = 0.66f + 0.26f * way.z + 0.34f * d() + 0.5f * (in - 0.85f);

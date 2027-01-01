@@ -45,6 +45,7 @@ const FView Views[] = {
 	{ TEXT("2-street-at-dusk"), 19.2f, FVector(-600, 0, 190), 5.f, 0.f, Sky(0.2f, 0.3f) },
 	{ TEXT("3-the-other-way"), 10.f, FVector(-500, 0, 260), 9.f, 180.f, Sky(0.3f, 0.3f) },
 	{ TEXT("4-autumn-woods"), 9.f, FVector(-900, -1100, 400), 1.f, 0.f, Sky(0.3f, 0.3f), false, true, 60.f, EFind::Nothing, 1.f },
+	{ TEXT("6-two-moons"), 20.6f, FVector(-210, -90, 700), 15.f, 0.f, Sky(0.2f, 0.2f), false, true, 25.f },
 	{ TEXT("5-glowgrass"), 21.5f, FVector(0, 0, 190), 2.f, 0.f, Sky(0.15f, 0.2f), false, false, 20.f, EFind::Glow },
 };
 }
@@ -184,6 +185,9 @@ void AHorizonPhotographer::Tick(float DeltaTime)
 		return;
 	}
 	++Frames;
+	// The mist and the light in the air remember what they were. After a leap from day to night they have to forget it.
+	APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	if (Player && Player->PlayerCameraManager && (Frames < 3 || Frames == 13 || Frames == 14)) { Player->PlayerCameraManager->SetGameCameraCutThisFrame(); }
 #if WITH_EDITOR
 	if (GShaderCompilingManager && GShaderCompilingManager->IsCompiling())
 	{
