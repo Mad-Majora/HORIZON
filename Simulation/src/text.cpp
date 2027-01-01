@@ -335,6 +335,7 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::RingCracked: t = "The ring that " + pair() + " forged together cracked, and they will wait a year"; break;
     case Ev::Won: t = A + " won " + contestName(static_cast<Contest>(clampi(static_cast<int>(e.amount), 0, kContests - 1))) + " at " + festivalName(dateOf(e.t).season); break;
     case Ev::Cheated: t = A + was(blamed) + "caught cheating " + B1 + " at dice"; break;
+    case Ev::Attempted: t = blamed < 0 ? (reader == e.b && reader >= 0 ? std::string("somebody tried to kill me") : "Somebody tried to kill " + B1) : A + " tried to kill " + B1; break;
     case Ev::PassedOn: t = A + (e.b >= 0 ? " handed everything over to " + B1 : std::string(" laid down their work")); break;
     default: t = "Something happened"; break;
   }
@@ -370,6 +371,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     case Topic::Peoples: return folkTalk(p);
     case Topic::Law: return lawTalk(p);
     case Topic::Customs: return customTalk(p);
+    case Topic::Hands: { const Rel* k = player_ >= 0 ? findRel(p.id, player_) : nullptr; return handTalk(p, k && k->trust > 55 && k->affection > 45); }
     case Topic::Faith: return faithTalk(p, r.trust > 55);
     case Topic::Power: return powerTalk(p, r.trust > 32 || (powers_ && p.faction >= 0 && powers_->mine == p.faction));
     case Topic::Greeting: {

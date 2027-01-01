@@ -137,6 +137,7 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::Tried: return {-0.25f, 0, 0.55f};    case Ev::Acquitted: return {0, -0.5f, 0.6f};
     case Ev::Hanged: return {0, 1.0f, 1.0f};      case Ev::Outlawed: return {0, 0.9f, 0.85f};
     case Ev::Named: return {0.1f, -0.2f, 0.2f}; case Ev::SwornKin: return {0.1f, -0.4f, 0.4f}; case Ev::RingCracked: return {0, 0.2f, 0.35f}; case Ev::Won: return {0.1f, 0, 0.25f}; case Ev::Cheated: return {-0.5f, 0.35f, 0.4f};
+    case Ev::Attempted: return {-0.9f, 0.9f, 0.9f};
     case Ev::Righted: return {0, -0.9f, 0.8f};
     case Ev::LampCarried: return {0.05f, 0.35f, 0.2f};
     case Ev::PassedOn: return {0.1f, -0.2f, 0.6f};

@@ -30,7 +30,7 @@ void Town::arrest(Person& c, int32_t event) {
   int32_t e = happen(Ev::Arrest, c.id, None, findPlace(PlaceKind::Watch, None), static_cast<float>(event), 2); noteLife(c.id, e);
   witness(e, c.act.place);
   c.wantedFor = None;
-  if (inRegion_ && justice_ && (ev.kind == Ev::Theft || ev.kind == Ev::Fire || ev.kind == Ev::Fight || ev.kind == Ev::Threat || ev.kind == Ev::Murdered || ev.kind == Ev::Extorted)) {  // the court decides the rest. justice.cpp
+  if (inRegion_ && justice_ && (ev.kind == Ev::Theft || ev.kind == Ev::Fire || ev.kind == Ev::Fight || ev.kind == Ev::Threat || ev.kind == Ev::Murdered || ev.kind == Ev::Attempted || ev.kind == Ev::Extorted)) {  // the court decides the rest. justice.cpp
     if (!c.player) { c.jailUntilDay = today() + 4; scheduleWake(c, std::max(now_ + 3, c.arriveT)); }
     return;
   }
@@ -47,7 +47,7 @@ void Town::watchDuty(Person& g) {
     const Memory k = g.memories[i];
     const Event* e = findEvent(k.event);
     if (!e || e->closed || e->origin >= 0 || k.blamed < 0 || k.blamed == g.id || today() - k.day > 40) continue;
-    if (e->kind != Ev::Theft && e->kind != Ev::Fire && e->kind != Ev::Fight && e->kind != Ev::Threat && e->kind != Ev::Murdered && e->kind != Ev::Extorted) continue;
+    if (e->kind != Ev::Theft && e->kind != Ev::Fire && e->kind != Ev::Fight && e->kind != Ev::Threat && e->kind != Ev::Murdered && e->kind != Ev::Attempted && e->kind != Ev::Extorted) continue;
     Person& c = P(k.blamed);
     if (!c.alive || !c.inTown || c.jailUntilDay > today() || ageOn(c, today()) < 14) continue;
     if (powers_ && c.faction >= 0 && powers_->pocket[static_cast<size_t>(index_)] == c.faction && rng_.chance(0.8f)) continue;  // told to look the other way
