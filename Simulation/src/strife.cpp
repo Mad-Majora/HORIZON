@@ -118,7 +118,8 @@ struct Herald {
     static const char* const at[] = {"Two Fords", "the Cider Road", "Nine Acre", "the Duke's Wood", "Ashen Cross", "the Long Hedge", "Penny Bridge", "the Burnt Mill"}; const float odds = clampf(0.5f + (w.arms[1] - w.arms[0]) * 0.012f, 0.1f, 0.9f); const int won = rng.chance(odds) ? 1 : 0, lost = 1 - won; ++w.battles[won];
     w.arms[lost] = clampf(w.arms[lost] - rng.range(8, 18), 0, 100); w.arms[won] = clampf(w.arms[won] - rng.range(3, 9), 0, 100); int fell = 0;
     for (size_t i = w.gone.size(); i-- > 0;) { const int b = w.gone[i].banner; if (rng.chance(b == lost ? 0.085f : b == won ? 0.04f : 0.02f)) { discharge(i, true); ++fell; } }
-    for (float& t : r.magic_->temper) t = clampf(t - 3, -100, 100);  // battle magic leaves the Mana darker than it found it
+    for (float& t : r.magic_->temper) t = clampf(t - 3, -100, 100);  // and people remember who was casting
+    r.magic_->mana -= 6 * (1 + r.magic_->mana * 0.01f);  // battle magic leaves the Mana darker than it found it
     say(-1, house(won) + " beat " + house(lost) + " at " + at[rng.below(8)] + ". " + (fell == 0 ? "Nobody from the Vale was killed." : fell == 1 ? "One of the dead was from the Vale." : std::to_string(fell) + " of the dead were from the Vale.")); w.nextBattle = today() + rng.between(9, 24);
     if (w.arms[lost] < 12 || today() - w.since > 320) settle(Ending::Won, w.arms[0] > w.arms[1] ? 0 : 1);
   }

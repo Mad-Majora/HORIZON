@@ -6,7 +6,7 @@
 
 namespace hz {
 namespace {
-constexpr uint32_t kMagic = 0x315a4f48, kVersion = 16;
+constexpr uint32_t kMagic = 0x315a4f48, kVersion = 17;
 
 struct Writer { std::vector<uint8_t>& out; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); out.insert(out.end(), b, b + n); } };
 struct Hasher { uint64_t h = 1469598103934665603ULL; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ULL; } };
@@ -75,20 +75,22 @@ template <class A> void fields(A& ar, Venture& v) { all(ar, v.id, v.town, v.delv
 template <class A> void fields(A& ar, Missing& m) { all(ar, m.town, m.delve, m.hall, m.who, m.since, m.until, m.dead, m.found); }
 template <class A> void fields(A& ar, Depths& d) { all(ar, d.delves, d.ventures, d.missing, d.next, d.dice, d.inside, d.at, d.was, d.party, d.light, d.haunt, d.band, d.since, d.slain, d.rested, d.nerve, d.found, d.perished, d.rescued); }
 
-template <class A> void fields(A& ar, Gifted& g) { all(ar, g.soul, g.gift, g.renown, g.power, g.strain, g.since, g.wonders, g.harms); }
+template <class A> void fields(A& ar, Mage& g) { all(ar, g.soul, g.school, g.renown, g.power, g.strain, g.since, g.wonders, g.harms, g.reach, g.taughtBy); }
 template <class A> void fields(A& ar, Haunting& h) { all(ar, h.id, h.town, h.who, h.place, h.by, h.since, h.known); }
 template <class A> void fields(A& ar, Hex& h) { all(ar, h.town, h.who, h.by, h.until); }
 template <class A> void fields(A& ar, Dread& d) { all(ar, d.town, d.soul, d.heat); }
 template <class A> void fields(A& ar, Charge& c) { all(ar, c.town, c.soul, c.accuser, c.due); }
 template <class A> void fields(A& ar, Exile& e) { all(ar, e.town, e.soul, e.mark, e.since, e.until); }
-template <class A> void fields(A& ar, Magic& m) { all(ar, m.gifted, m.haunts, m.hexes, m.dread, m.charges, m.exiles, m.temper, m.fear, m.seen, m.next, m.dice, m.known, m.strain, m.blessed, m.lesson, m.wonders, m.laid, m.banished, m.cleared); }
+template <class A> void fields(A& ar, Warding& x) { all(ar, x.town, x.place, x.until, x.power); }
+template <class A> void fields(A& ar, Spell& x) { all(ar, x.name, x.a, x.b, x.skill, x.cast); }
+template <class A> void fields(A& ar, Magic& m) { all(ar, m.mana, m.wards, m.spells, m.shining, m.shine, m.mages, m.haunts, m.hexes, m.dread, m.charges, m.exiles, m.temper, m.fear, m.seen, m.next, m.dice, m.known, m.strain, m.blessed, m.lesson, m.wonders, m.laid, m.banished, m.cleared); }
 
 template <class A> void fields(A& ar, Hearth& h) { all(ar, h.bought, h.hopes, h.regular, h.rentDue, h.missed, h.shiftDay, h.shifts, h.lastWorked, h.eveningDay, h.teachDay, h.adoptDay); }
 template <class A> void fields(A& ar, Forebear& f) { all(ar, f.soul, f.name, f.heir, f.born, f.ended, f.town, f.died); }
 template <class A> void fields(A& ar, Landmark& l) { all(ar, l.id, l.kind, l.name, l.x, l.y, l.year, l.house, l.figure, l.event, l.ruined, l.reach, l.town, l.look, l.seen); }
 template <class A> void fields(A& ar, Sights& s) { all(ar, s.list); }
 template <class A> void fields(A& ar, Part& p) { all(ar, p.stuff, p.share); }
-template <class A> void fields(A& ar, Thing& t) { all(ar, t.id, t.form, t.parts, t.count, t.size, t.cooked, t.burnt, t.dry, t.work, t.edge, t.temper, t.polish, t.fired, t.made, t.kept, t.tint, t.hafted, t.strung, t.leather, t.name, t.how); }
+template <class A> void fields(A& ar, Thing& t) { all(ar, t.id, t.form, t.parts, t.count, t.size, t.cooked, t.burnt, t.dry, t.work, t.edge, t.temper, t.polish, t.fired, t.made, t.kept, t.tint, t.hafted, t.strung, t.leather, t.charm, t.charmed, t.name, t.how); }
 template <class A> void fields(A& ar, Kept& k) { all(ar, k.soul, k.what, k.day, k.liked); }
 template <class A> void fields(A& ar, Discovery& d) { all(ar, d.name, d.how, d.times); }
 template <class A> void fields(A& ar, Sale& s) { all(ar, s.town, s.business, s.day, s.full); }

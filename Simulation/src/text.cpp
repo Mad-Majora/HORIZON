@@ -45,6 +45,7 @@ std::string Town::jobTitle(const Person& p) const {
   static const char* own[] = {"farmer","herder","miller","baker","butcher","master fisher","innkeeper","head woodcutter","blacksmith","mine captain","master weaver","tailor","master carpenter","apothecary","shopkeeper","master builder","high priest","captain of the watch","mayor","schoolmaster"};
   static const char* hand[] = {"farmhand","shepherd","mill hand","baker's hand","butcher's hand","fisher","tavern server","woodcutter","smith's striker","miner","weaver","seamster","joiner","herbalist","shop clerk","builder","priest","watch guard","town clerk","teacher"};
   if (b.kind == BizKind::Hall && boss && mayor_ != p.id) return "town steward";
+  if (b.kind == BizKind::Hall && manaWarden() == p.id) return "Mana-warden";
   std::string t = boss ? own[static_cast<int>(b.kind)] : hand[static_cast<int>(b.kind)];
   if (a < 18) return "apprentice " + t;
   return t;
@@ -294,7 +295,7 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::Rescued: t = A + " brought " + B1 + " out of " + markName(static_cast<int>(e.amount)) + " alive"; break;
     case Ev::Returned: t = A + " gave " + B1 + " something that belonged to " + (past_ && e.amount >= 0 && e.amount < static_cast<float>(past_->figures.size()) ? past_->nameOf(static_cast<int32_t>(e.amount)) : std::string("their family")); break;
     case Ev::Wonder: {
-      static const char* const did[] = {" laid hands on ", " saw what nobody could have seen", " called the rain, and it came", " spoke with the dead", "", " told a fire to stop, and it did"}; const int what = static_cast<int>(e.amount), g = clampi(what % 16, 0, 5);
+      static const char* const did[] = {" laid hands on ", " saw what nobody could have seen", " called the rain, and it came", " spoke with the dead", "", " told a fire to stop, and it did", " enchanted something, and it hums", " put a ward on a house", " made the crops stand up", " made the whole room look better than it was"}; const int what = static_cast<int>(e.amount), g = clampi(what % 16, 0, kSchools - 1);
       t = what >= 16 ? A + " did something to " + (e.b >= 0 ? B1 : std::string("somebody")) + " that nobody can explain" : g == 0 ? A + did[0] + B1 + ", and " + (e.b == reader && reader >= 0 ? "I was" : e.b == player_ && reader != None ? "you were" : "they were") + " well again" : A + did[g]; break; }
     case Ev::Blessed: t = A + " blessed everyone who came to the temple"; break;
     case Ev::Cursed: t = blamed < 0 ? (reader == e.b && reader >= 0 ? std::string("somebody has cursed me") : Bs + was(e.b) + "cursed, and nobody knows by whom") : A + " put a curse on " + B1; break;

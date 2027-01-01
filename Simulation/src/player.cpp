@@ -87,7 +87,7 @@ DeedResult Town::deed(Deed d, Id target, Id about, int amount) {
   Person& q = P(target); Person& me = P(player_); Household& mine = houseOf(me);
   const std::string n = q.given; const bool child = ageOn(q, today()) < 14, adult = ageOn(q, today()) >= 18;
   if (asleep(q) && d != Deed::Steal) return {false, n + " is asleep."};
-  rel(target, player_); const float aff0 = findRel(target, player_)->affection, c = compat(q, me);
+  rel(target, player_); const float aff0 = findRel(target, player_)->affection, c = clampf(compat(q, me) + (magic_ && magic_->shining > static_cast<int32_t>(now_ / 60) ? magic_->shine : 0.0f), -1, 1);
   auto bump = [&](float a, float t, float resp) { Rel& x = rel(target, player_); x.affection = clampf(x.affection + a, -100, 100); x.trust = clampf(x.trust + t, -100, 100); x.respect = clampf(x.respect + resp, -100, 100); x.familiarity = clampf(x.familiarity + 5, 0, 100); x.lastMetDay = today(); };
   auto seenHere = [&](int32_t e) { witness(e, me.act.place); int k = 0; for (Id i : L(me.act.place).occupants) if (i != target && i != player_ && awakeHere(P(i), me.act.place)) ++k; return k; };
   auto spread = [&](int k) { return k == 0 ? std::string(" Nobody else was there.") : " " + std::to_string(k) + (k == 1 ? " other person" : " others") + " saw it."; };

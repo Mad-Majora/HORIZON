@@ -1,6 +1,7 @@
 // Materials and what can be done to them. Nothing here knows about towns or people, and nothing here is a recipe:
 // an action looks at properties, changes them, and only then is the result given a name.
 #include "horizon/matter.h"
+#include "horizon/magic.h"
 #include <algorithm>
 #include <cmath>
 
@@ -231,7 +232,8 @@ std::string thingText(const Thing& t, int32_t today) {
   } else {
     say(wielded(t.form) && t.edge > 0.7f, "very sharp"); say(wielded(t.form) && t.form != F::Bow && t.edge < 0.3f, "blunt"); say((t.form == F::Sword || t.form == F::Axe) && !t.hafted, "wants a handle"); say(t.form == F::Bow && !t.strung, "wants a string"); say(m.hard > 0.75f, "very hard"); say(m.hard > 0.5f && m.hard <= 0.75f, "hard"); say(m.tough > 0.75f, "hard to break"); say(finished(t.form) && t.form != F::Candle && m.tough < 0.25f, "brittle"); say(m.fibre > 0.6f, "soft"); say(m.lustre > 0.6f, "bright"); say(m.scent > 0.4f, "sweet-smelling"); say(m.burn > 0.8f && !finished(t.form), "burns fiercely"); say(m.stick > 0.6f, "sticky"); say(m.tan > 0.35f && !finished(t.form), "good for tanning"); say(m.dye > 0.5f, "stains everything"); say(!finished(t.form) && m.melt > 0 && m.melt < 1800 && t.fired <= 0, m.melt < 400 ? "melts easily" : m.melt < 1100 ? "melts in a forge" : "melts in a hot forge"); say(m.venom > 0.4f, "poisonous");
   }
-  return l.empty() ? "Nothing remarkable." : capital(join(l)) + ".";
+  const std::string hum = t.charm >= 0 && t.charm < kSchools ? std::string(" It hums, very low. There is ") + schoolName(static_cast<School>(t.charm)) + " in it" + (t.charmed > 65 ? ", and a great deal of it." : t.charmed > 35 ? "." : ", a little.") : "";
+  return (l.empty() ? "Nothing remarkable." : capital(join(l)) + ".") + hum;
 }
 
 const std::vector<Form>& shapesFor(Verb v) {

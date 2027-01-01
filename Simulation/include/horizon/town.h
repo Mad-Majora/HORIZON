@@ -46,7 +46,7 @@ class Region;
 constexpr Id kOutsider = -3;  // describe() for the ears of someone from elsewhere
 
 class Town {
-  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Herald;
+  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Herald;
  public:
   explicit Town(const TownConfig& cfg);
   Town() = default;  // empty; only useful as a target for load()
@@ -117,7 +117,9 @@ class Town {
   bool playerIsPlaced() const { return placed_; }
   DeedResult deed(Deed d, Id target, Id about = None, int amount = 0);
   int storiesKnown(const Person& p) const;
-  bool outcast() const;                                // the town has driven the player out, and will not speak to them
+  bool outcast() const;
+  float warded(Id place) const;                // 0..1: how well a place is protected by magic
+  Id manaWarden() const;                       // who measures the Mana here and chalks it up in the square                                // the town has driven the player out, and will not speak to them
   std::vector<int32_t> ancestors(const Person& p) const;  // nearest first; -1 for those who are people on record here
   std::string talk(Id target, Topic topic, Id about = None);  // conversation that both remember
 

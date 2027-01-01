@@ -57,6 +57,7 @@ void Town::watchDuty(Person& g) {
 void Town::ignite(Id place, Id culprit) {
   Place& pl = L(place);
   if (pl.outdoor || !pl.built || pl.fire > 0 || pl.damage >= 1) return;
+  if (const float w = warded(place); w > 0 && rng_.chance(w)) return;  // it will not catch
   pl.fire = 0.3f; ++fires_;
   Id victim = pl.business >= 0 ? B(pl.business).owner : pl.household >= 0 && !households_[static_cast<size_t>(pl.household)].members.empty() ? households_[static_cast<size_t>(pl.household)].members[0] : None;
   int32_t e = happen(Ev::Fire, culprit, victim, place, 0, 3);

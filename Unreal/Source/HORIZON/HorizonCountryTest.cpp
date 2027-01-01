@@ -102,9 +102,10 @@ bool FHorizonCountryTest::RunTest(const FString& Parameters)
 			// Look for wild animals and deep water across the country.
 			int32 Beasts = 0;
 			bool bSwam = false;
-			for (int32 K = 0; K < 400 && (Beasts == 0 || !bSwam); ++K)
+			const FVector Low = Sim->KeepInside(FVector(-1e9, -1e9, 0)), High = Sim->KeepInside(FVector(1e9, 1e9, 0));
+			for (int32 K = 0; K < 2000 && (Beasts == 0 || !bSwam); ++K)
 			{
-				const FVector Spot = Sim->KeepInside(FVector(FMath::Fmod(K * 91733.0, 1200000.0) - 600000.0, FMath::Fmod(K * 57119.0, 1200000.0) - 900000.0, 0));
+				const FVector Spot = Low + FVector(FMath::Frac(0.5 + K * 0.7548776662) * (High.X - Low.X), FMath::Frac(0.5 + K * 0.5698402910) * (High.Y - Low.Y), 0);
 				if (Sim->GetDistanceToTown(Spot) < 5000.f) { continue; }
 				const bool bDeep = Sim->GetWaterHeight(Spot) - Sim->GetLandHeight(Spot) > 200.f;
 				if (bDeep && !bSwam)

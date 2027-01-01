@@ -300,14 +300,14 @@ DeedResult Region::enter(int mark, int helpers, int torches) {
   { Person& p = c.P(self); std::vector<Id>& o = c.L(p.act.place).occupants; o.erase(std::remove(o.begin(), o.end(), self), o.end()); p.inTown = false; p.away = true; p.act.place = c.findPlace(PlaceKind::Gate, None); }
   for (Id i : party) depart(player_, i, Why::Delve);
   sights_->list[ix(mark)].seen = 1;
-  w.party = party; w.inside = static_cast<int16_t>(mark); w.at = w.was = 0; w.light = torches * 60; w.haunt = w.band = -1; w.since = now_ + mins; w.rested = false; w.slain.clear();
+  w.party = party; w.inside = static_cast<int16_t>(mark); w.at = w.was = 0; w.light = torches * 60 + static_cast<int>(120 * charmed(School::Fire)); w.haunt = w.band = -1; w.since = now_ + mins; w.rested = false; w.slain.clear();
   advance(mins); Delving g(*this); g.see(0); ++g.here().visits; return {true, "You walk " + std::to_string(std::max(1, static_cast<int>(static_cast<float>(mins) / 19 + 0.5f))) + " km, and there it is."};
 }
 
 float Region::deepOdds(Stance s) const {
   const Depths& w = *depths_; if (w.inside < 0 || player_ < 0 || (w.haunt < 0 && w.band < 0)) return 0;
   Delving g(const_cast<Region&>(*this)); const Haunt* q = w.haunt >= 0 ? &w.delves[ix(w.inside)].haunts[ix(w.haunt)] : nullptr;
-  if (s == Stance::Fight) { const float us = (1.4f + w.nerve * 0.05f + magic_->known[static_cast<int>(Gift::Fire)] * 0.015f + armed()) * (1 - g.me().injury) * (magic_->blessed > static_cast<int32_t>(now_ / kDay) ? 1.1f : 1.0f) + g.company(), them = q ? power(*q) : mightOf(w.band); const float k = us / std::max(0.3f, them); return clampf(k * k / (k * k + 1), 0.01f, 0.97f); }
+  if (s == Stance::Fight) { const float us = (1.4f + w.nerve * 0.05f + magic_->known[static_cast<int>(School::Fire)] * 0.015f + armed()) * (1 - g.me().injury) * (magic_->blessed > static_cast<int32_t>(now_ / kDay) ? 1.1f : 1.0f) + g.company(), them = q ? power(*q) : mightOf(w.band); const float k = us / std::max(0.3f, them); return clampf(k * k / (k * k + 1), 0.01f, 0.97f); }
   if (s == Stance::Run) return q ? (q->kind == HauntKind::Spiders ? 0.45f : q->kind == HauntKind::Bats ? 0.9f : 0.7f) : 0.4f;
   if (s == Stance::Hide) return clampf(0.35f + w.nerve * 0.005f - static_cast<float>(w.party.size()) * 0.07f, 0.05f, 0.9f);
   return q ? (q->kind == HauntKind::Rats ? 0.9f : q->kind == HauntKind::Spiders ? 0.6f : 0.02f) : 0.6f;
@@ -413,7 +413,7 @@ DeedResult Region::speakName(int32_t figure) {
   Haunt& q = w.delves[ix(w.inside)].haunts[ix(w.haunt)]; const std::string n = history_->nameOf(figure);
   if (q.kind != HauntKind::Keeper) { advance(2); return {false, "\"" + n + ",\" you say. Nothing here ever had a name, or it was not that one."}; }
   if (q.figure != figure) { advance(2); return {false, "\"" + n + ",\" you say. It stops, and listens, and takes another step."}; }
-  q.gone = true; w.haunt = -1; w.rested = true; w.nerve = std::min(100.0f, w.nerve + 12); float& ear = magic_->known[static_cast<int>(Gift::Dead)]; const bool woke = ear <= 0 && (figure + static_cast<int32_t>(now_ / 60)) % 2 == 0; if (woke) ear = 8; advance(10);
+  q.gone = true; w.haunt = -1; w.rested = true; w.nerve = std::min(100.0f, w.nerve + 12); float& ear = magic_->known[static_cast<int>(School::Dead)]; const bool woke = ear <= 0 && (figure + static_cast<int32_t>(now_ / 60)) % 2 == 0; if (woke) ear = 8; advance(10);
   return {true, (woke ? std::string("Your own voice comes back to you with somebody else's behind it. You have the beginnings of speaking with the dead. ") : std::string()) + "\"" + n + ",\" you say. It stops. You say it again, and tell it what year it is, and that it can stop now. It sits down against the wall the way a tired person does. After a while you are alone."};
 }
 
