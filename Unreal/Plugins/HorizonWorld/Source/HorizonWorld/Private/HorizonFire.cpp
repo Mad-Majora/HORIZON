@@ -151,8 +151,8 @@ void AHorizonFire::Tick(float DeltaTime)
 			const double Wander = FMath::Sin(Time * 3.0 + I) * 40.0;
 			FlameShapes.Add(Card(From + FVector(Wind.X, Wind.Y, 0) * (Life * 2.2) + FVector(Wander, -Wander, 900.0 * Life), 0.1 * (1.0 - Life), 0.16 * (1.0 - Life)));
 		}
-		const int32 Puffs = 34 + FMath::RoundToInt32(40 * Strength);
-		for (int32 I = 0; I < Puffs; ++I)
+		const int32 Clouds = 34 + FMath::RoundToInt32(40 * Strength);
+		for (int32 I = 0; I < Clouds; ++I)
 		{
 			const double Life = FMath::Frac(Time * 0.11 + SmokeDice.FRand());
 			const FVector From(Plan.Min.X + SmokeDice.FRand() * Size.X, Plan.Min.Y + SmokeDice.FRand() * Size.Y, Eaves + 150.0);
