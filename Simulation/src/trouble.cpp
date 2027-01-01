@@ -30,6 +30,10 @@ void Town::arrest(Person& c, int32_t event) {
   int32_t e = happen(Ev::Arrest, c.id, None, findPlace(PlaceKind::Watch, None), static_cast<float>(event), 2); noteLife(c.id, e);
   witness(e, c.act.place);
   c.wantedFor = None;
+  if (inRegion_ && justice_ && (ev.kind == Ev::Theft || ev.kind == Ev::Fire || ev.kind == Ev::Fight || ev.kind == Ev::Threat || ev.kind == Ev::Murdered || ev.kind == Ev::Extorted)) {  // the court decides the rest. justice.cpp
+    if (!c.player) { c.jailUntilDay = today() + 4; scheduleWake(c, std::max(now_ + 3, c.arriveT)); }
+    return;
+  }
   if (c.player) { Household& h = houseOf(c); float fine = std::min(h.coin, 60.0f); h.coin -= fine; treasury_ += fine; return; }
   Household& h = houseOf(c); float back = std::min(h.coin * 0.5f, ev.kind == Ev::Theft || ev.kind == Ev::Extorted ? ev.amount : 0.0f); h.coin -= back;
   if (ev.b >= 0 && P(ev.b).household >= 0) houseOf(P(ev.b)).coin += back; else treasury_ += back;

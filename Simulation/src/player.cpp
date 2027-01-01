@@ -78,6 +78,7 @@ DeedResult Town::deed(Deed d, Id target, Id about, int amount) {
     if (houseOf(P(player_)).coin <= before && nextEvent_ == e) return {false, "The strongbox is empty."};
     bool jailed = false; for (const Event& ev : events_) if (ev.id > e && ev.kind == Ev::Arrest && ev.a == player_) jailed = true;
     for (const Person& q : people_) if (q.id != player_) for (const Memory& k : q.memories) if (k.event == e && k.blamed == player_) ++seen;
+    if (jailed && inRegion_) return {true, "A guard saw everything, and writes your name down. In two days you will have to answer for it in the High Hall, in front of everyone."};
     if (jailed) return {true, "A guard saw everything. The watch takes the coin back as a fine, and word will spread."};
     float got = houseOf(P(player_)).coin - before;
     return {true, "You take " + std::to_string(static_cast<int>(got)) + " coins. " + (seen ? std::to_string(seen) + (seen == 1 ? " person" : " people") + " saw you." : "Nobody saw you. They will wonder who it was.")};

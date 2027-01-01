@@ -4,6 +4,7 @@
 #pragma once
 #include "horizon/folk.h"
 #include "horizon/strife.h"
+#include "horizon/justice.h"
 #include "horizon/world.h"
 #include "horizon/deep.h"
 #include "horizon/history.h"
@@ -30,7 +31,7 @@ struct TownConfig { uint64_t seed = 1; int population = 330; int startYear = lor
 
 struct PersonView { Vec2 pos; int8_t floor; bool walking, indoors; };  // metres
 
-enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths, Magic, Sights, Tastes, Faith, Crown, Peoples };  // for Past, `about` counts how many old stories they have already told
+enum class Topic : uint8_t { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell, Past, Power, Wilds, Depths, Magic, Sights, Tastes, Faith, Crown, Peoples, Law };  // for Past, `about` counts how many old stories they have already told
 enum class Deed : uint8_t { Chat, Compliment, Joke, Insult, Gift, Flirt, HelpWork, Threaten, Fight, Rumour, Steal, AskWork, Apologise };
 
 struct DeedResult { bool ok = false; std::string text; };
@@ -46,7 +47,7 @@ class Region;
 constexpr Id kOutsider = -3;  // describe() for the ears of someone from elsewhere
 
 class Town {
-  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Herald;
+  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Herald; friend struct Court;
  public:
   explicit Town(const TownConfig& cfg);
   Town() = default;  // empty; only useful as a target for load()
@@ -102,6 +103,7 @@ class Town {
   int shownGod(const Person& p) const;     // who they say they pray to, which for a tither is not who they pray to
   std::string faithTalk(const Person& p, bool trusted) const;
   std::string strifeTalk(const Person& p) const;
+  std::string lawTalk(const Person& p) const;
   std::string say(Id speaker, Topic topic, Id about = None) const;  // to the player
 
   // --- the player, who is a citizen under the same rules
@@ -323,6 +325,7 @@ class Town {
   const Life* life_ = nullptr;            // likewise
   const Sights* sights_ = nullptr;        // likewise
   const Strife* strife_ = nullptr;        // likewise
+  const Justice* justice_ = nullptr;      // likewise
   const Craft* craft_ = nullptr;          // likewise
   bool founder_ = false, pot_ = true;     // led by the player who started it, and whether the chest feeds the hungry
   Id raising_ = None; float laid_ = 0;    // what its people are building together, and the hours put in since it was last looked at
