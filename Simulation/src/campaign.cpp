@@ -304,11 +304,13 @@ DeedResult Region::warDeed(WarDeed k) {
 
 // ---- standing in it. The battle itself is still decided at ten, as for everybody else; what the player does there changes who comes home
 bool Region::byArmy() const {
-  if (player_ < 0 || !outside_ || depths_->inside >= 0 || !war_->in(player_)) return false; const Site& s = sites_[ix(player_)];
+  if (player_ < 0 || !outside_ || depths_->inside >= 0 || !war_->in(player_)) return false;
+  const Site& s = sites_[ix(player_)];
   return std::fabs(static_cast<float>(s.x) + 0.5f - cell_.x) < 6 && std::fabs(static_cast<float>(s.y) + 0.5f - cell_.y) < 6;
 }
 std::string Region::joinRefusal(WarDeed k) const {
-  if (k != WarDeed::Line && k != WarDeed::Bow && k != WarDeed::Stretcher) return "That is not done in a line."; const std::vector<WarDeed> can = warDeeds(); if (std::find(can.begin(), can.end(), k) == can.end()) return "There is no battle here.";
+  if (k != WarDeed::Line && k != WarDeed::Bow && k != WarDeed::Stretcher) return "That is not done in a line.";
+  const std::vector<WarDeed> can = warDeeds(); if (std::find(can.begin(), can.end(), k) == can.end()) return "There is no battle here.";
   Marshal g(const_cast<Region&>(*this)); const Clash* c = war_->clash(player_); if (c->storm) return "That will be fought on the wall."; if (war_->part >= 0) return kPromised; if (g.me().jailUntilDay > g.today()) return "You are locked up."; if (k == WarDeed::Stretcher) return "";
   return g.partOf(*c) < 0 ? "This is between soldiers. Enlist first." : g.me().injury > 0.5f ? "You can hardly stand." : "";
 }
@@ -322,7 +324,8 @@ DeedResult Region::leaveBattle(bool stood, int felled, int saved) {
   sync(); if (war_->part < 0 || player_ < 0) return {false, ""}; const WarDeed k = static_cast<WarDeed>(war_->part); const int side = war_->partSide; war_->part = war_->partSide = -1; if (k != WarDeed::Line && k != WarDeed::Bow && k != WarDeed::Stretcher) return {false, ""};
   Marshal g(*this); const Fought& f = war_->last; const bool fought = f.town == player_ && f.day == g.today() && !war_->clash(player_); saved = clampi(saved, 0, 40);
   if (!stood) {
-    if (!fought || war_->sworn < 0 || war_->sworn != side) return {true, fought ? "They fought without you." : ""}; ++war_->missed; if (Host* h = g.host(side)) h->regard = clampf(h->regard - 30, -100, 100); if (war_->missed <= 1) return {true, "They fought without you. Somebody kept a place for you until the horn went."};
+    if (!fought || war_->sworn < 0 || war_->sworn != side) return {true, fought ? "They fought without you." : ""};
+    ++war_->missed; if (Host* h = g.host(side)) h->regard = clampf(h->regard - 30, -100, 100); if (war_->missed <= 1) return {true, "They fought without you. Somebody kept a place for you until the horn went."};
     strife_->regard[side] = clampf(strife_->regard[side] - 30, -100, 100); war_->sworn = -1; war_->rank = war_->missed = 0; return {true, "They fought without you again. Your name has been crossed off, rather hard."};
   }
   if (!fought) return {true, "You wait all morning with your heart in your mouth, and nothing happens. Nobody knows why."};
