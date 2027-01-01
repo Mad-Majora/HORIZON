@@ -25,4 +25,5 @@ Ryan writes the world in the lore workbook: https://claude.ai/artifact/6Akswk1MD
 - The questions behind the ids, and the labels of each entry's fields, are in the page's `content.js` (`read_file`).
 - `state` says how firm it is. Empty: settled, do not contradict it. `rough`: may be improved. `invent`: make it up, guided by any text. `mystery`: true, but the game must never explain it.
 - Only Ryan writes answers there. Bring inventions to Ryan instead of saving them in the workbook.
+- Claude's inventions go in the page's `drafts.js`, which Ryan approves, edits or sends back on the page's Review tab. Approving one copies it into `answers`, where it is settled. Until then an `invent` answer's draft is only a proposal: do not build on it. `reviews` holds what Ryan did: `s` is `yes` or `no`, and `note` says what to change. To redraft one that was sent back, change its `text` and raise its `v`.
 - When a `now` line in `content.js` stops being true of the game, correct it with `edit_version` and `path: content.js`. Never change or reuse an id.
