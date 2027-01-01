@@ -482,6 +482,8 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				Hosts->Pretend(War, 9.f);
 				Wait(0.1f);
 				FVector Enemy = Field;
+				Me->TeleportTo(Field + FVector(0, 0, Half + 10.f), Facing, false, true);
+				Wait(0.1f);
 				const FVector Ours = -FRotator(0, Turn, 0).Vector();
 				if (TestTrue(TEXT("The player is armed"), Hosts->IsArmed()) && TestTrue(TEXT("There are enemies"), Hosts->FindNear(Field, false, Enemy) >= 0))
 				{

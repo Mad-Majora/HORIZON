@@ -159,7 +159,7 @@ void UHorizonClimb::Update(float DeltaTime, const FVector& Want, bool bReaching,
 		if (!bReaching || Flat.IsZero() || (!Move->IsFalling() && !Move->IsMovingOnGround())) { return; }
 		if (Reach(Flat)) { return; }
 		FHitResult Hit;
-		if (!bMayHold || Tired > 0.f || Grip < 0.1f || !FindHold(At + FVector(0, 0, 30), Flat, 75.f, Hit) || FVector::DotProduct(Flat, Hit.ImpactNormal.GetSafeNormal2D()) > -0.5) { return; }
+		if (!bMayHold || Tired > 0.f || Grip < 0.1f || !FindHold(At + FVector(0, 0, 30), Flat, 75.f, Hit) || Move->IsWalkable(Hit) || FVector::DotProduct(Flat, Hit.ImpactNormal.GetSafeNormal2D()) > -0.5) { return; }
 		const FVector On = Hit.ImpactPoint + Hit.ImpactNormal * Off(Hit.ImpactNormal) - FVector(0, 0, 30);
 		if (!IsClear(At, On)) { return; }
 		Start();
@@ -200,6 +200,12 @@ void UHorizonClimb::Update(float DeltaTime, const FVector& Want, bool bReaching,
 		// Nothing more to hold on that side, except the ground.
 		if (Up < -0.3) { LetGo(); }
 		return;
+	}
+	if (Up > 0.0 && Move->IsWalkable(Hit))
+	{
+		// Over the eaves, onto a roof that can be walked on.
+		const FVector Stand = Hit.ImpactPoint + FVector(0, 0, Half + Wide * (1.0 / FMath::Max(0.3, Hit.ImpactNormal.Z) - 1.0) + 4.0);
+		if (IsClear(At, Stand)) { bHolding = false; Start(); Hoist = { Stand }; Scrape(0.35f); return; }
 	}
 	const FVector Was = Face;
 	Face = FMath::VInterpNormalRotationTo(Face, Hit.ImpactNormal, DeltaTime, 220.f);
