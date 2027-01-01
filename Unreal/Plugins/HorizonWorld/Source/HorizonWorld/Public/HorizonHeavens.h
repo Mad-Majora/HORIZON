@@ -10,4 +10,6 @@ namespace hz::heavens
 figure::Mesh moon(bool cracked);
 /** The ring about the great moon, to the same scale. */
 figure::Mesh ring();
+/** All the stars, ten metres away in every direction. */
+figure::Mesh stars();
 }

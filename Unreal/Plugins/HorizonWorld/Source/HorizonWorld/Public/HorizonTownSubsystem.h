@@ -42,6 +42,9 @@ struct FHorizonStanding { int32 Id = -1; FVector Location = FVector::ZeroVector;
 /** One list of things the player can do now, numbered from 0. */
 struct FHorizonSheet { FString Title, Note; TArray<FString> Labels; TArray<bool> Dark; bool bNext = false; };  // bNext: the last choice led here
 
+/** The last magic that the player tried. Serial goes up each time. Schools are in the order of hz::School. */
+struct FHorizonSpell { int32 Serial = 0, School = 0, Other = 0; bool bWorked = false; TOptional<FVector> On; };
+
 USTRUCT(BlueprintType)
 struct HORIZONWORLD_API FHorizonWeather
 {
@@ -110,6 +113,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Horizon") float GetAutumn() const;
 	/** Shows the leaves of another season, for pictures. Below zero goes back to the real one. */
 	void ForceAutumn(float Share) { ForcedAutumn = Share; }
+	/** Which way the Mana leans: -1 all Dark, 1 all Light. */
+	float GetMana() const;
+	void ForceMana(TOptional<float> Lean) { ForcedMana = Lean; }
+	const FHorizonSpell& GetSpell() const { return Spell; }
 	/** How strongly the meadow shines at night here. */
 	float GetMeadowGlow(const FVector& Where) const;
 	UFUNCTION(BlueprintPure, Category = "Horizon") FHorizonWeather GetWeather() const;
@@ -242,4 +249,6 @@ private:
 	float WalkPace() const;
 	void WeatherGround(float Hours);
 	float ForcedAutumn = -1.f;
+	TOptional<float> ForcedMana;
+	FHorizonSpell Spell;
 };

@@ -6,8 +6,10 @@
 
 class ADirectionalLight;
 class AExponentialHeightFog;
+class APostProcessVolume;
 class ASkyLight;
 class UMaterialInstanceDynamic;
+class USkyAtmosphereComponent;
 class UStaticMeshComponent;
 
 /** Sun, moon, sky, clouds and haze, all driven by the town's clock and weather. */
@@ -24,6 +26,7 @@ public:
 	static FVector SunDirection(float Hour);
 	/** And towards the small moon, which keeps its own time. */
 	static FVector SmallMoonDirection(float Hour);
+	bool HasStars() const { return Stars != nullptr; }
 	int32 GetMoonCount() const { return Moons.Num(); }
 	const ADirectionalLight* GetSun() const { return Sun; }
 
@@ -38,5 +41,10 @@ private:
 	/** The great moon, its ring and the small moon, drawn far off and carried along with whoever looks. */
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Moons;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> MoonPaint;
-	float Overcast = 0.f, LastHour = 0.f, Valley = 0.f, Shelter = 0.f;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Stars;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> StarPaint;
+	UPROPERTY() TObjectPtr<APostProcessVolume> Eye;
+	UPROPERTY() TObjectPtr<USkyAtmosphereComponent> Air;
+	bool bCrooked = false;
+	float Mana = 0.f, Overcast = 0.f, LastHour = 0.f, Valley = 0.f, Shelter = 0.f;
 };

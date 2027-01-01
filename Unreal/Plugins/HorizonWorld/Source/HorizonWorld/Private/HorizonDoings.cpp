@@ -344,7 +344,7 @@ void craftSheets(Region& region, Bench& bench, std::vector<Sheet>& all)
 				for (int g = 0; g < kSchools && one.list.size() < 8; ++g)
 				{
 					const School bound = static_cast<School>(g);
-					if (bound != School::Enchant && region.magic().known[g] > 0) { one.list.push_back({std::string("Put ") + schoolName(bound) + " into it", [r, id, bound] { return r->enchant(id, bound); }}); }
+					if (bound != School::Enchant && region.magic().known[g] > 0) { one.list.push_back({std::string("Put ") + schoolName(bound) + " into it", [r, id, bound] { return r->enchant(id, bound); }, false, static_cast<int>(School::Enchant), g}); }
 				}
 			}
 			one.list.push_back({"Leave it behind", [r, id] { return r->dropThing(id); }, true});
@@ -572,14 +572,14 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 	{
 		if (magic.known[static_cast<int>(gift)] <= 0 || (gift == School::Curse && age < 16)) { continue; }
 		const School g = gift;
-		close.list.push_back({label, [r, who, g] { return r->cast(g, who); }, g == School::Curse});
+		close.list.push_back({label, [r, who, g] { return r->cast(g, who); }, g == School::Curse, static_cast<int>(g), static_cast<int>(g), who});
 	}
 	for (size_t i = 0; i < magic.spells.size(); ++i)
 	{
 		const Spell& s = magic.spells[i];
 		const int spell = static_cast<int>(i);
 		auto onPeople = [](School g) { return g == School::Mend || g == School::Sight || g == School::Curse; };
-		if (onPeople(s.a) || onPeople(s.b)) { close.list.push_back({"Cast " + s.name + " on them", [r, spell, who] { return r->castSpell(spell, who); }, s.a == School::Curse || s.b == School::Curse}); }
+		if (onPeople(s.a) || onPeople(s.b)) { close.list.push_back({"Cast " + s.name + " on them", [r, spell, who] { return r->castSpell(spell, who); }, s.a == School::Curse || s.b == School::Curse, static_cast<int>(s.a), static_cast<int>(s.b), who}); }
 	}
 	keep(all, std::move(close));
 
@@ -752,14 +752,14 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 	auto cast = [r](School g, int target) { return [r, g, target] { return r->cast(g, target); }; };
 	if (!outside)
 	{
-		if (magic.known[static_cast<int>(School::Mend)] > 0 && (me.injury > 0.05f || me.illness > 0.05f)) { arts.list.push_back({"Mend yourself by magic", cast(School::Mend, me.id)}); }
-		if (magic.known[static_cast<int>(School::Weather)] > 0) { arts.list.push_back({"Call the rain", cast(School::Weather, None)}); }
-		if (magic.known[static_cast<int>(School::Fire)] > 0) { arts.list.push_back({"Quiet the fire", cast(School::Fire, None)}); }
-		if (magic.known[static_cast<int>(School::Ward)] > 0) { arts.list.push_back({"Ward this building", cast(School::Ward, None)}); }
-		if (magic.known[static_cast<int>(School::Grow)] > 0) { arts.list.push_back({"Make things grow here", cast(School::Grow, None)}); }
-		if (magic.known[static_cast<int>(School::Glamour)] > 0) { arts.list.push_back({"Put on a glamour", cast(School::Glamour, None)}); }
-		if (magic.known[static_cast<int>(School::Dead)] > 0) { for (const Haunting& h : magic.haunts) { if (h.known && h.town == here) { arts.list.push_back({"Speak with " + town.fullName(h.who) + ", who is dead", cast(School::Dead, h.id)}); break; } } }
-		for (size_t i = 0; i < magic.spells.size(); ++i) { const int spell = static_cast<int>(i); arts.list.push_back({"Cast " + magic.spells[i].name, [r, spell] { return r->castSpell(spell, None); }}); }
+		if (magic.known[static_cast<int>(School::Mend)] > 0 && (me.injury > 0.05f || me.illness > 0.05f)) { arts.list.push_back({"Mend yourself by magic", cast(School::Mend, me.id), false, static_cast<int>(School::Mend), static_cast<int>(School::Mend)}); }
+		if (magic.known[static_cast<int>(School::Weather)] > 0) { arts.list.push_back({"Call the rain", cast(School::Weather, None), false, static_cast<int>(School::Weather), static_cast<int>(School::Weather)}); }
+		if (magic.known[static_cast<int>(School::Fire)] > 0) { arts.list.push_back({"Quiet the fire", cast(School::Fire, None), false, static_cast<int>(School::Fire), static_cast<int>(School::Fire)}); }
+		if (magic.known[static_cast<int>(School::Ward)] > 0) { arts.list.push_back({"Ward this building", cast(School::Ward, None), false, static_cast<int>(School::Ward), static_cast<int>(School::Ward)}); }
+		if (magic.known[static_cast<int>(School::Grow)] > 0) { arts.list.push_back({"Make things grow here", cast(School::Grow, None), false, static_cast<int>(School::Grow), static_cast<int>(School::Grow)}); }
+		if (magic.known[static_cast<int>(School::Glamour)] > 0) { arts.list.push_back({"Put on a glamour", cast(School::Glamour, None), false, static_cast<int>(School::Glamour), static_cast<int>(School::Glamour)}); }
+		if (magic.known[static_cast<int>(School::Dead)] > 0) { for (const Haunting& h : magic.haunts) { if (h.known && h.town == here) { arts.list.push_back({"Speak with " + town.fullName(h.who) + ", who is dead", cast(School::Dead, h.id), false, static_cast<int>(School::Dead), static_cast<int>(School::Dead)}); break; } } }
+		for (size_t i = 0; i < magic.spells.size(); ++i) { const int spell = static_cast<int>(i); arts.list.push_back({"Cast " + magic.spells[i].name, [r, spell] { return r->castSpell(spell, None); }, false, static_cast<int>(magic.spells[i].a), static_cast<int>(magic.spells[i].b)}); }
 	}
 	if (!arts.list.empty()) { arts.note = "The Mana today: " + std::string(manaName(magic.mana)) + "." + (magic.strain > 60 ? " You are worn thin, and should rest." : magic.strain > 25 ? " You feel the last one in your teeth." : ""); }
 	keep(all, std::move(arts));

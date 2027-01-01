@@ -278,7 +278,7 @@ void AHorizonWalker::Choose(int32 Number)
 	// The list may have changed since it was last drawn. Never do something other than what was read.
 	if (!Pages.IsValidIndex(On) || !Pages[On].Labels.IsValidIndex(Number) || (Page >= 0 && (Pages[On].Title != Title || Pages[On].Labels[Number] != Label))) { return; }
 	const double Began = Town->GetMinutes();
-	const int32 With = Facing, Lay = Town->GetLay();
+	const int32 With = Facing, Lay = Town->GetLay(), Spells = Town->GetSpell().Serial;
 	if (const FString Told = Town->DoThis(On, Number); !Told.IsEmpty()) { Say(Told); }
 	Meet(With);
 	Placed = FVector(UE_BIG_NUMBER);
@@ -296,6 +296,7 @@ void AHorizonWalker::Choose(int32 Number)
 		APlayerController* Player = Cast<APlayerController>(Controller);
 		if (Player && Player->PlayerCameraManager) { Player->PlayerCameraManager->StartCameraFade(1.f, 0.f, 2.5f, FLinearColor::Black); }
 	}
+	if (Town->GetSpell().Serial != Spells) { Page = -1; }  // look up, and see it
 	if (Page < 0) { return; }
 	ReadPages();
 	if (const int32 Next = Pages.IndexOfByPredicate([](const FHorizonSheet& S) { return S.bNext; }); Next != INDEX_NONE) { Page = Next; }
