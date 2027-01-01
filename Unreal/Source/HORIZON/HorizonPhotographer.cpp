@@ -15,6 +15,7 @@
 #include "HorizonFeast.h"
 #include "HorizonSpell.h"
 #include "HorizonTownSubsystem.h"
+#include "HorizonKept.h"
 #include "HorizonWork.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -31,7 +32,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; float Mana = 0.f; int32 Spell = -1; float Moment = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -66,6 +67,10 @@ const FView Views[] = {
 	{ TEXT("h-at-the-anvil"), 17.5f, FVector(95, 0, 160), -38.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Anvil },
 	// The next trial, from just inside the door of the hall.
 	{ TEXT("i-trial"), 10.3f, FVector(0, 0, 215), -14.f, 0.f, Sky(0.35f, 0.2f), false, false, 0.f, EFind::Trial },
+	// Animals that live with people, a gryphon over the town, and a serpent in its river.
+	{ TEXT("j-animals"), 9.5f, FVector(-520, -60, 150), -6.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Pets },
+	{ TEXT("k-gryphon"), 7.9f, FVector(-250, 150, 5200), -13.f, 0.f, Sky(0.3f, 0.2f), false, true, -28.f, EFind::Flight },
+	{ TEXT("l-serpent"), 8.2f, FVector(1100, 0, 230), 0.f, 0.f, Sky(0.35f, 0.15f), false, false, 0.f, EFind::Serpent },
 	// The next festival in the square, with dusk coming on.
 	{ TEXT("g-festival"), 18.7f, FVector(1250, 0, 430), -11.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Feast },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
@@ -340,11 +345,11 @@ bool AHorizonPhotographer::SetUpShot()
 			for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
 		}
 	}
-	else if (View.Find != EFind::Nothing && Sim->FindBeasts(View.Find == EFind::Deer ? 1 : 4, Feet, Where))
+	else if (View.Find == EFind::Deer || View.Find == EFind::Aurochs || View.Find == EFind::Serpent ? Sim->FindBeasts(View.Find == EFind::Deer ? 1 : View.Find == EFind::Serpent ? 11 : 4, Feet, Where) : false)
 	{
 		const FVector Beast = Where;
 		Where += FVector(-0.8, 0.6, 0) * View.Offset.X;
-		Where.Z = Sim->GetLandHeight(Where) + View.Offset.Z;
+		Where.Z = FMath::Max(Sim->GetLandHeight(Where), Sim->GetWaterHeight(Where)) + View.Offset.Z;
 		Aim = (Beast + FVector(0, 0, 80) - Where).Rotation();
 		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
 	}
@@ -367,6 +372,22 @@ bool AHorizonPhotographer::SetUpShot()
 		Torch->RegisterComponent();
 	}
 	Player->SetViewTarget(Camera);
+	for (TActorIterator<AHorizonKept> Kept(GetWorld()); Kept; ++Kept)
+	{
+		Kept->ClearStage();
+		const FRotator Turned(0, Aim.Yaw, 0);
+		auto Put = [&](int32 Shape, int32 Coat, double Ahead, double Right, double Turn, float Graze, bool bSaddle) { Kept->Stage(Shape, Coat, FTransform(FRotator(0, Aim.Yaw + Turn, 0), Where + Turned.RotateVector(FVector(Ahead, Right, -View.Offset.Z))), Graze, bSaddle); };
+		if (View.Find == EFind::Pets)
+		{
+			Put(hz::figure::kHorse, 0, 420, 130, 205, 0.f, true);
+			Put(hz::figure::kHorse, 1, 560, -60, 60, 1.f, false);
+			Put(hz::figure::kDog, 1, 240, 20, 150, 0.f, false);
+			Put(hz::figure::kDog, 2, 300, -130, 60, 0.f, false);
+			Put(hz::figure::kCat, 0, 190, 90, 230, 0.f, false);
+			Put(hz::figure::kFalcon, 0, 130, -45, 140, 0.f, false);
+		}
+		if (View.Find == EFind::Flight) { Kept->Stage(static_cast<int32>(hz::Beast::Gryphon), 2, FTransform(FRotator(4, Aim.Yaw + 24.0, -14), Where + Turned.RotateVector(FVector(620, 60, -190))), 0.f, false, true); }
+	}
 	for (TActorIterator<AHorizonSpell> Magic(GetWorld()); Magic; ++Magic)
 	{
 		FHorizonSpell Spell{ 0, View.Spell, View.Spell, true, {} };
@@ -389,16 +410,25 @@ void AHorizonPhotographer::Tick(float DeltaTime)
 		FParse::Value(FCommandLine::Get(), TEXT("HorizonPhotos="), Folder);
 		FParse::Value(FCommandLine::Get(), TEXT("HorizonShots="), Only);
 		Shot = Pick(0);
-		// Light is normally worked out a little at a time. Here a night can follow a day at once, and must not keep its glow.
-		for (const TPair<const TCHAR*, int32>& Set : { TPair<const TCHAR*, int32>(TEXT("r.SkyLight.RealTimeReflectionCapture.TimeSlice"), 0), TPair<const TCHAR*, int32>(TEXT("r.LumenScene.DirectLighting.UpdateFactor"), 1), TPair<const TCHAR*, int32>(TEXT("r.LumenScene.Radiosity.UpdateFactor"), 1) })
-		{
-			if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Set.Key)) { Var->Set(Set.Value); }
-			else { UE_LOG(LogTemp, Display, TEXT("There is no setting called %s"), Set.Key); }
-		}
 		if (Shot < 0 || !SetUpShot()) { FPlatformMisc::RequestExit(false); }
 		return;
 	}
 	++Frames;
+	if (Frames == 1 || Frames == 7)
+	{
+		// Light is normally worked out a little at a time. Here a night can follow a day at once, and must not keep its glow.
+		// Working it all out is slow, so only at first.
+		static TMap<FString, int32> Usual;
+		for (const TPair<const TCHAR*, int32>& Set : { TPair<const TCHAR*, int32>(TEXT("r.SkyLight.RealTimeReflectionCapture.TimeSlice"), 0), TPair<const TCHAR*, int32>(TEXT("r.LumenScene.DirectLighting.UpdateFactor"), 1), TPair<const TCHAR*, int32>(TEXT("r.LumenScene.Radiosity.UpdateFactor"), 1) })
+		{
+			if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Set.Key))
+			{
+				if (!Usual.Contains(Set.Key)) { Usual.Add(Set.Key, Var->GetInt()); }
+				Var->Set(Frames == 1 ? Set.Value : Usual[Set.Key]);
+			}
+			else { UE_LOG(LogTemp, Display, TEXT("There is no setting called %s"), Set.Key); }
+		}
+	}
 	// The mist and the light in the air remember what they were. After a leap from day to night they have to forget it.
 	APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	if (Player && Player->PlayerCameraManager && (Frames < 3 || Frames == 13 || Frames == 14)) { Player->PlayerCameraManager->SetGameCameraCutThisFrame(); }

@@ -210,6 +210,16 @@ public:
 	bool GetPost(const FVector& Feet, FHorizonPost& Out) const;
 	/** One piece of work is done, with care from 0 to 1. Says what came of it. */
 	FString WorkByHand(int32 Minutes, float Care);
+	/** What the player rides, by the number of the animal and its kind in the order of hz::Kin. False on foot. */
+	bool GetMount(int32& OutId, int32* OutKind = nullptr) const;
+	/** How many times faster than on foot the player goes. */
+	float GetRidePace() const;
+	/** Gets on, or down when Id is below zero. */
+	FString Ride(int32 Id);
+	/** An animal's name, and what Touch would do. */
+	bool GetPet(int32 Id, FString& OutName, FString& OutDeed) const;
+	/** Rides the player's own if it will have them, else sits with it, else has a look at it. */
+	FString Touch(int32 Id);
 	/** The empty building plot the player stands on, or -1. */
 	int32 GetPlot(const FVector& At) const;
 	/** Goes up when the country itself has changed: a new settlement, or a new road. */

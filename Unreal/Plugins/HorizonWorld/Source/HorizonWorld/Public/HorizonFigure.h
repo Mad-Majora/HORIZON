@@ -93,6 +93,12 @@ Mesh shape(int kind, Limb limb);
 struct BeastBody { Joint trunk, head, tail, leg[4], shin[4], wing[2]; };  // legs: front left, front right, back left, back right
 /** Pace runs from 0 standing through 1 walking to 2 at full stretch; graze and rest from 0 to 1. */
 BeastBody assemble(int kind, float stride, float pace, float graze, float rest, float time, float seed);
+/** Opens the folded wings and beats them, one full beat for every 1 of beat. Glide from 0 to 1 holds them still. */
+void spread(BeastBody& body, int kind, float beat, float glide);
+/** A saddle and its blanket, for a horse. It goes on the trunk. */
+Mesh saddle();
+/** How high the back of it is, where somebody would sit. */
+float backOf(int kind);
 /** How far one full cycle of the legs carries it. */
 float strideOf(int kind, float pace);
 }  // namespace hz::figure

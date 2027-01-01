@@ -653,6 +653,27 @@ Mesh shape(int kind, Limb limb)
 	}
 }
 
+void spread(BeastBody& body, int kind, float beat, float glide)
+{
+	const Looks& k = Look[std::clamp(kind, 0, Kinds - 1)];
+	const float flap = mix(34, 5, clamp01(glide)) * wave(beat) + 8, size = kind == kFalcon ? 1.5f : 1.9f, h = frame(kind).long_ / 2;
+	for (int i = 0; i < 2; ++i)
+	{
+		const float side = i ? 1.0f : -1.0f;
+		Joint w = body.trunk * Joint::make({h * 0.6f, side * k.girth * 0.6f, k.girth * 0.55f}, 0, -side * flap) * Joint::make({}, 0, 0, -side * 82) * Joint::make({}, 0, side * 84);
+		w.x = w.x * size; w.y = w.y * size; w.z = w.z * size;
+		body.wing[i] = w;
+	}
+}
+
+Mesh saddle()
+{
+	const V3 hide{0.16f, 0.07f, 0.03f}, cloth{0.28f, 0.05f, 0.045f};
+	return sculpt(std::vector<Lump>{{{17, 0, 3}, {-20, 0, 3}, 27.5f, 27, 1, 0.95f, cloth}, {{13, 0, 27}, {-14, 0, 28}, 9, 10, 1.5f, 0.55f, hide}, {{15, 0, 27}, {18, 0, 35}, 5, 3, 1.5f, 1, hide}, {{-16, -8, 31}, {-16, 8, 31}, 5, 5, 1, 1, hide}, {{2, -25, 14}, {3, -28, -24}, 4.5f, 2.6f, 0.6f, 1, hide}, {{2, 25, 14}, {3, 28, -24}, 4.5f, 2.6f, 0.6f, 1, hide}}, 2.2f, 2);
+}
+
+float backOf(int kind) { return frame(kind).shoulder + Look[std::clamp(kind, 0, Kinds - 1)].girth * 0.95f; }
+
 float strideOf(int kind, float pace)
 {
 	const Frame& f = frame(kind);

@@ -13,6 +13,7 @@
 #include "GameFramework/PlayerController.h"
 #include "EngineUtils.h"
 #include "HAL/FileManager.h"
+#include "HorizonKept.h"
 #include "HorizonWork.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -23,6 +24,7 @@
 
 namespace
 {
+constexpr int32 GryphonKin = 11, SerpentKin = 12;  // in the order of hz::Kin
 constexpr float SwimSpeed = 140.f, WalkSpeed = 220.f, RunSpeed = 550.f, Reach = 280.f, HoldAt = 150.f, LookSpeed = 2.5f;
 }
 
@@ -64,8 +66,8 @@ void AHorizonWalker::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAxis(TEXT("Right"), this, &AHorizonWalker::Right);
 	Input->BindAxis(TEXT("Turn"), this, &AHorizonWalker::Turn);
 	Input->BindAxis(TEXT("Look"), this, &AHorizonWalker::Look);
-	Input->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ACharacter::Jump);
-	Input->BindKey(EKeys::SpaceBar, IE_Released, this, &ACharacter::StopJumping);
+	Input->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AHorizonWalker::Leap);
+	Input->BindKey(EKeys::SpaceBar, IE_Released, this, &AHorizonWalker::EndLeap);
 	Input->BindKey(EKeys::LeftShift, IE_Pressed, this, &AHorizonWalker::Run);
 	Input->BindKey(EKeys::LeftShift, IE_Released, this, &AHorizonWalker::Walk);
 	Input->BindKey(EKeys::E, IE_Pressed, this, &AHorizonWalker::Use);
@@ -89,7 +91,7 @@ void AHorizonWalker::SetupPlayerInputComponent(UInputComponent* Input)
 	}
 }
 
-void AHorizonWalker::Forward(float Value) { AddMovementInput(GetActorForwardVector(), Value); }
+void AHorizonWalker::Forward(float Value) { AddMovementInput(bAloft ? GetViewRotation().Vector() : GetActorForwardVector(), Value); }
 void AHorizonWalker::Right(float Value) { AddMovementInput(GetActorRightVector(), Value); }
 
 void AHorizonWalker::Turn(float Value)
@@ -105,8 +107,52 @@ void AHorizonWalker::Look(float Value)
 	Controller->SetControlRotation(View);
 }
 
-void AHorizonWalker::Run() { GetCharacterMovement()->MaxWalkSpeed = RunSpeed; }
-void AHorizonWalker::Walk() { GetCharacterMovement()->MaxWalkSpeed = WalkSpeed; }
+void AHorizonWalker::Run() { bRuns = true; }
+void AHorizonWalker::Walk() { bRuns = false; }
+void AHorizonWalker::Leap() { bRising = true; if (!bAloft) { Jump(); } }
+void AHorizonWalker::EndLeap() { bRising = false; StopJumping(); }
+
+void AHorizonWalker::Ride(float DeltaTime)
+{
+	UHorizonTownSubsystem* Town = Sim();
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	int32 Kind = 0;
+	const int32 Under = Mount;
+	if (Town && Town->GetMount(Mount, &Kind) && Town->IsInside()) { Say(Town->Ride(-1)); Town->GetMount(Mount); }
+	const bool bUp = Mount >= 0, bWings = bUp && Kind == GryphonKin, bSwims = bUp && Kind == SerpentKin;
+	if (bUp && Under != Mount)
+	{
+		// Sitting, the eyes are 74 above the back of it. Standing, they are 165 above the ground.
+		Saddle = FMath::Max(0.f, AHorizonKept::GetBack(Kind) + 74.f - 165.f);
+	}
+	const float High = bUp && !bSwims ? Saddle : 0.f, Was = static_cast<float>(Eyes->GetRelativeLocation().Z);
+	Eyes->SetRelativeLocation(FVector(0, 0, FMath::FInterpTo(Was, 75.f + High, DeltaTime, 6.f)));
+	const float Pace = bUp ? Town->GetRidePace() : 1.f;
+	Move->MaxWalkSpeed = (bRuns ? RunSpeed : WalkSpeed) * Pace;
+
+	if (!bWings)
+	{
+		if (bAloft) { bAloft = false; Move->SetMovementMode(MOVE_Falling); }
+		Move->MaxFlySpeed = bSwims ? SwimSpeed * 4.f : SwimSpeed;
+		Move->BrakingDecelerationFlying = 400.f;
+		return;
+	}
+	const FVector At = GetActorLocation();
+	const double Ground = FMath::Max(Town->GetLandHeight(At), Town->GetWaterHeight(At)), Above = At.Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - Ground;
+	if (!bAloft)
+	{
+		if (!bRising || Town->IsInside()) { return; }
+		bAloft = true;
+		StopJumping();
+		Move->SetMovementMode(MOVE_Flying);
+		Move->Velocity.Z = 600.0;
+	}
+	Move->MaxFlySpeed = (bRuns ? 620.f : 400.f) * Pace;
+	Move->BrakingDecelerationFlying = 700.f;
+	if (bRising) { AddMovementInput(FVector::UpVector, 0.8f); }
+	else if (Above < 160.0 && Move->Velocity.Z <= 10.0) { bAloft = false; Move->SetMovementMode(MOVE_Falling); return; }
+	if (Above > 60000.0) { Move->Velocity.Z = FMath::Min(Move->Velocity.Z, 0.0); }
+}
 void AHorizonWalker::ToggleLantern()
 {
 	if (Sim() && Sim()->IsInside() && Sim()->GetTorchlight() <= 0) { Say(TEXT("You have nothing left to burn.")); return; }
@@ -123,7 +169,7 @@ void AHorizonWalker::NormalTime()
 	if (UHorizonTownSubsystem* Town = Sim()) { Town->MinutesPerSecond = NormalClock; }
 }
 
-bool AHorizonWalker::IsAfloat() const { return GetCharacterMovement()->IsFlying(); }
+bool AHorizonWalker::IsAfloat() const { return !bAloft && GetCharacterMovement()->IsFlying(); }
 
 void AHorizonWalker::Follow()
 {
@@ -171,6 +217,7 @@ void AHorizonWalker::Wade()
 		GetCharacterMovement()->StopMovementImmediately();
 		return;
 	}
+	if (bAloft) { return; }
 	// Water up to the chest carries a person.
 	const float Deep = Surface - Land, Float = Surface - 130.f + Half;
 	if (IsAfloat())
@@ -201,6 +248,7 @@ void AHorizonWalker::Use()
 	{
 		if (const FString Told = Sim()->UseAtHand(From, Ahead); !Told.IsEmpty()) { Say(Told); Follow(); return; }
 	}
+	if (Pet >= 0 && Sim()) { Say(Sim()->Touch(Pet)); return; }
 
 	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	FVector Feet;
@@ -208,7 +256,9 @@ void AHorizonWalker::Use()
 	{
 		TeleportTo(Feet + FVector(0, 0, Half + 3.f), GetActorRotation(), false, Sim()->IsInside());
 		GetCharacterMovement()->StopMovementImmediately();
+		return;
 	}
+	if (Mount >= 0 && Sim()) { Say(bAloft ? FString(TEXT("Not up here. Look down, and come to the ground first.")) : Sim()->Ride(-1)); }
 }
 
 const AHorizonWork* AHorizonWalker::GetWork() const { return Work.Get(); }
@@ -358,6 +408,7 @@ void AHorizonWalker::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	Follow();
+	Ride(DeltaTime);
 	Wade();
 	if (IsHolding())
 	{
@@ -393,6 +444,8 @@ void AHorizonWalker::Tick(float DeltaTime)
 		if (!Work.IsValid()) { if (const TActorIterator<AHorizonWork> Found(GetWorld()); Found) { Work = *Found; } }
 		if (Work.IsValid()) { if (const FString Told = Work->TakeWord(); !Told.IsEmpty()) { Say(Told); } }
 		const FVector From = Eyes->GetComponentLocation();
+		if (!Animals.IsValid()) { if (const TActorIterator<AHorizonKept> Found(GetWorld()); Found) { Animals = *Found; } }
+		Pet = Animals.IsValid() && Page < 0 ? Animals->FindFacing(From, GetViewRotation().Vector()) : -1;
 		const int32 Id = Town->FindResident(From, GetViewRotation().Vector(), 350.f);
 		if (Id >= 0)
 		{

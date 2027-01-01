@@ -20,7 +20,10 @@
 #include "HorizonSpell.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.h"
+#include "HorizonCountryside.h"
+#include "HorizonKept.h"
 #include "HorizonWork.h"
+#include "horizon/region.h"
 #include "horizon/region.h"
 
 // Walks the player's own character through the tavern door, then lifts, throws, talks and climbs.
@@ -261,6 +264,75 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				TestTrue(FString::Printf(TEXT("Sparks fly (%d)"), Most), Most > 10);
 				TestTrue(FString::Printf(TEXT("It takes a while (%.0f minutes)"), Sim->GetMinutes() - Began), Sim->GetMinutes() - Began >= 10.0);
 				TestTrue(FString::Printf(TEXT("It is paid (%.1f coins before, %.1f after)"), Coins, Town->households()[static_cast<size_t>(Self.household)].coin), Town->households()[static_cast<size_t>(Self.household)].coin > Coins);
+			}
+
+			// Give the player a horse and a dog, and then a gryphon, and go out on them.
+			TActorIterator<AHorizonKept> Herd(World);
+			if (TestTrue(TEXT("Something minds the animals"), static_cast<bool>(Herd)))
+			{
+				hz::Animals& All = const_cast<hz::Animals&>(Sim->GetRegion()->kept());
+				const int32 Today = static_cast<int32>(Sim->GetRegion()->now() / hz::kDay);
+				auto Give = [&](hz::Kin Kind, const char* Name)
+				{
+					hz::Animal A;
+					A.id = All.next++;
+					A.kind = Kind;
+					A.name = Name;
+					A.owner = hz::kPlayerSoul;
+					A.born = Today - 1000;
+					A.trust = A.skill = 90.f;
+					A.with = true;
+					All.list.push_back(A);
+					return A.id;
+				};
+				auto Out = [&](double Away)
+				{
+					// Somewhere dry and open, away from town.
+					FVector Spot = Feet;
+					for (int32 I = 40; I < 900; ++I)
+					{
+						Spot = FVector(Feet.X, Feet.Y, 0) + FRotator(0, I * 137.5, 0).Vector() * 3000.0 * FMath::Sqrt(double(I));
+						if (Sim->GetDistanceToTown(Spot) > Away && Sim->GetLandHeight(Spot) > Sim->GetWaterHeight(Spot) + 100.f && Sim->GetTreeChance(Spot) < 0.05f) { break; }
+					}
+					Spot.Z = Sim->GetLandHeight(Spot) + Half + 10.f;
+					Me->TeleportTo(Spot, FRotator::ZeroRotator, false, true);
+					Mind->SetControlRotation(FRotator::ZeroRotator);
+					for (TActorIterator<AHorizonCountryside> Land(World); Land; ++Land) { Land->Settle(Spot); }
+					Wait(0.5f);
+				};
+				TestTrue(FString::Printf(TEXT("People keep animals (%d near the player)"), Herd->GetCount()), Herd->GetCount() > 0);
+				const int32 Dog = Give(hz::Kin::Dog, "Biscuit"), Horse = Give(hz::Kin::Horse, "Clover");
+				Out(9000.0);
+				FVector There;
+				TestTrue(TEXT("The dog comes along"), Herd->FindPet(Dog, There) && FVector::Dist2D(There, Me->GetActorLocation()) < 600.0);
+				TestTrue(TEXT("The horse comes along"), Herd->FindPet(Horse, There) && FVector::Dist2D(There, Me->GetActorLocation()) < 800.0);
+				auto Stride = [&](float Seconds) { const FVector From = Me->GetActorLocation(); Pass(Seconds, [&] { Me->AddMovementInput(FVector::ForwardVector, 1.f); }); return FVector::Dist2D(From, Me->GetActorLocation()); };
+				const double Walked = Stride(1.5f);
+				AddInfo(Sim->Ride(Horse));
+				int32 Under = -1;
+				if (TestTrue(TEXT("The player gets on the horse"), Sim->GetMount(Under) && Under == Horse))
+				{
+					const double Rode = Stride(1.5f);
+					TestTrue(FString::Printf(TEXT("Riding is faster (%.1f m on foot, %.1f m on the horse)"), Walked / 100.0, Rode / 100.0), Rode > Walked * 1.4);
+					TestTrue(TEXT("The horse is under the player"), Herd->FindPet(Horse, There) && FVector::Dist2D(There, Me->GetActorLocation()) < 60.0);
+					TestTrue(FString::Printf(TEXT("The dog keeps up (%.1f m behind)"), Herd->FindPet(Dog, There) ? FVector::Dist2D(There, Me->GetActorLocation()) / 100.0 : -1.0), Herd->FindPet(Dog, There) && FVector::Dist2D(There, Me->GetActorLocation()) < 900.0);
+				}
+				Sim->Ride(-1);
+				Wait(0.2f);
+				TestFalse(TEXT("The player gets down again"), Sim->GetMount(Under));
+				const int32 Gryphon = Give(hz::Kin::Gryphon, "Storm");
+				AddInfo(Sim->Ride(Gryphon));
+				Wait(0.3f);
+				Me->Leap();
+				Wait(3.f);
+				const double High = Me->GetActorLocation().Z - Sim->GetLandHeight(Me->GetActorLocation());
+				TestTrue(FString::Printf(TEXT("The gryphon takes the player up (%.0f m)"), High / 100.0), Me->IsAloft() && High > 1200.0);
+				Me->EndLeap();
+				Mind->SetControlRotation(FRotator(-60, 0, 0));
+				Pass(8.f, [&] { if (Me->IsAloft()) { Me->AddMovementInput(Me->GetViewRotation().Vector(), 1.f); } });
+				const double Low = Me->GetActorLocation().Z - Half - FMath::Max(Sim->GetLandHeight(Me->GetActorLocation()), Sim->GetWaterHeight(Me->GetActorLocation()));
+				TestTrue(FString::Printf(TEXT("It comes down again (%.1f m over the ground)"), Low / 100.0), !Me->IsAloft() && Low < 300.0);
+				Sim->Ride(-1);
 			}
 		}
 
