@@ -7,6 +7,7 @@
 #include "HorizonSpell.h"
 #include "HorizonFolk.h"
 #include "HorizonKept.h"
+#include "HorizonSound.h"
 #include "HorizonHUD.h"
 #include "HorizonOldPlace.h"
 #include "HorizonPhotographer.h"
@@ -35,6 +36,7 @@ void AHorizonGameMode::StartPlay()
 	if (!TActorIterator<AHorizonFire>(World)) { World->SpawnActor<AHorizonFire>(); }
 	if (!TActorIterator<AHorizonSpell>(World)) { World->SpawnActor<AHorizonSpell>(); }
 	if (!TActorIterator<AHorizonWork>(World)) { World->SpawnActor<AHorizonWork>(); }
+	if (!TActorIterator<AHorizonSound>(World)) { World->SpawnActor<AHorizonSound>(); }
 	if (!TActorIterator<AHorizonOldPlace>(World)) { World->SpawnActor<AHorizonOldPlace>(); }
 	if (AHorizonPhotographer::Wanted()) { World->SpawnActor<AHorizonPhotographer>(); }
 	Super::StartPlay();

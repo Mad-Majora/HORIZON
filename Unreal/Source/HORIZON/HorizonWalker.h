@@ -85,6 +85,7 @@ private:
 	/** Sits in the saddle, goes as fast as what is under it, and takes to the air on a gryphon. */
 	void Ride(float DeltaTime);
 	void ToggleLantern();
+	void Hush();
 	void HurryTime();
 	void PressSave();
 	void PressLoad();

@@ -22,6 +22,7 @@
 #include "HorizonWalker.h"
 #include "HorizonCountryside.h"
 #include "HorizonKept.h"
+#include "HorizonSound.h"
 #include "HorizonWork.h"
 #include "horizon/region.h"
 #include "horizon/region.h"
@@ -333,6 +334,28 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				const double Low = Me->GetActorLocation().Z - Half - FMath::Max(Sim->GetLandHeight(Me->GetActorLocation()), Sim->GetWaterHeight(Me->GetActorLocation()));
 				TestTrue(FString::Printf(TEXT("It comes down again (%.1f m over the ground)"), Low / 100.0), !Me->IsAloft() && Low < 300.0);
 				Sim->Ride(-1);
+			}
+
+			// Nobody listens here, but every sound says how loud it means to be.
+			TActorIterator<AHorizonSound> Ears(World);
+			if (TestTrue(TEXT("There is sound"), static_cast<bool>(Ears) && Ears->IsReady()))
+			{
+				using hz::noise::Bed;
+				using hz::noise::Hit;
+				TestTrue(FString::Printf(TEXT("Hooves are heard (%d)"), Ears->GetHeard(Hit::Hoof)), Ears->GetHeard(Hit::Hoof) > 3);
+				TestTrue(FString::Printf(TEXT("The anvil rings (%d)"), Ears->GetHeard(Hit::Anvil)), Ears->GetHeard(Hit::Anvil) > 2);
+				FHorizonWeather Storm;
+				Storm.Rain = Storm.Wind = 0.9f;
+				Sim->ForceWeather(Storm);
+				Wait(0.5f);
+				const float Loud = Ears->GetBed(Bed::Rain);
+				TestTrue(FString::Printf(TEXT("A storm is loud outside (rain %.2f, wind %.2f)"), Loud, Ears->GetBed(Bed::Wind)), Loud > 0.6f && Ears->GetBed(Bed::Wind) > 0.5f);
+				Me->TeleportTo(Feet + Ahead * 450.0 + FVector(0, 0, Half + 20.f), Facing, false, true);
+				Wait(0.6f);
+				TestTrue(FString::Printf(TEXT("It is quieter under a roof (%.2f)"), Ears->GetBed(Bed::Rain)), Ears->GetBed(Bed::Rain) < Loud * 0.7f);
+				Pass(1.f, [&] { Me->AddMovementInput(Ahead, 1.f); });
+				TestTrue(FString::Printf(TEXT("The player's feet are heard (%d on stone, %d on wood, %d on grass)"), Ears->GetHeard(Hit::StepStone), Ears->GetHeard(Hit::StepWood), Ears->GetHeard(Hit::Step)), Ears->GetHeard(Hit::StepWood) > 0 && Ears->GetHeard(Hit::Step) > 1);
+				Sim->StopForcingWeather();
 			}
 		}
 

@@ -14,6 +14,7 @@
 #include "EngineUtils.h"
 #include "HAL/FileManager.h"
 #include "HorizonKept.h"
+#include "HorizonSound.h"
 #include "HorizonWork.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -74,6 +75,7 @@ void AHorizonWalker::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::E, IE_Released, this, &AHorizonWalker::StopUsing);
 	Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AHorizonWalker::Throw);
 	Input->BindKey(EKeys::F, IE_Pressed, this, &AHorizonWalker::ToggleLantern);
+	Input->BindKey(EKeys::M, IE_Pressed, this, &AHorizonWalker::Hush);
 	Input->BindKey(EKeys::T, IE_Pressed, this, &AHorizonWalker::HurryTime);
 	Input->BindKey(EKeys::T, IE_Released, this, &AHorizonWalker::NormalTime);
 
@@ -153,6 +155,11 @@ void AHorizonWalker::Ride(float DeltaTime)
 	else if (Above < 160.0 && Move->Velocity.Z <= 10.0) { bAloft = false; Move->SetMovementMode(MOVE_Falling); return; }
 	if (Above > 60000.0) { Move->Velocity.Z = FMath::Min(Move->Velocity.Z, 0.0); }
 }
+void AHorizonWalker::Hush()
+{
+	for (TActorIterator<AHorizonSound> Ears(GetWorld()); Ears; ++Ears) { Ears->ToggleMute(); Say(Ears->IsMute() ? TEXT("Sound is off.") : TEXT("Sound is on.")); }
+}
+
 void AHorizonWalker::ToggleLantern()
 {
 	if (Sim() && Sim()->IsInside() && Sim()->GetTorchlight() <= 0) { Say(TEXT("You have nothing left to burn.")); return; }

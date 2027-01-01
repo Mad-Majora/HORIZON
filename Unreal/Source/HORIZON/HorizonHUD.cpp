@@ -111,5 +111,5 @@ void AHorizonHUD::DrawHUD()
 		Tell(Ways, H * 0.2f + 100.f * Unit, Pale, 110, -1.f, 1.2f);
 	}
 
-	Line(TEXT("WASD walk   Shift run   Space jump   E use, lift or climb   Click throw   F lantern   Tab things to do   T hurry time   F5 save   F9 load"), H - 40.f * Unit, Dim, 1.f * Unit);
+	Line(TEXT("WASD walk   Shift run   Space jump   E use, lift or climb   Click throw   F lantern   Tab things to do   T hurry time   M sound   F5 save   F9 load"), H - 40.f * Unit, Dim, 1.f * Unit);
 }

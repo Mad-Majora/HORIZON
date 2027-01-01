@@ -69,6 +69,18 @@ bool AHorizonKept::FindPet(int32 Id, FVector& Out) const
 	return true;
 }
 
+bool AHorizonKept::PickPet(const FVector& Near, double Reach, int32& OutKin, FVector& Out) const
+{
+	int32 Seen = 0;
+	for (const TPair<int32, FPet>& Each : Pets)
+	{
+		if (Each.Value.bNew || Each.Value.Rest > 0.5f || FVector::DistSquared(Each.Value.At, Near) > Reach * Reach || FMath::RandHelper(++Seen) > 0) { continue; }
+		OutKin = Each.Value.Kin;
+		Out = Each.Value.At;
+	}
+	return Seen > 0;
+}
+
 int32 AHorizonKept::FindFacing(const FVector& Eye, const FVector& Direction) const
 {
 	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
@@ -167,6 +179,7 @@ void AHorizonKept::Tick(float DeltaTime)
 		if (bWith && (!bPlayer || (bInside && bBig))) { continue; }
 		FPet& Pet = Pets.FindOrAdd(A.id);
 		Pet.Seen = GFrameCounter;
+		Pet.Kin = static_cast<int32>(A.kind);
 		const float Seed = A.id * 7.31f, Near = bBig ? 230.f : Shape == hz::figure::kCat ? 90.f : 140.f;
 
 		// Where it means to be. Asked only now and then, as things do not change that fast.

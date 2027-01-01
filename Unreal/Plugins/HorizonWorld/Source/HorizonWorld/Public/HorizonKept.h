@@ -20,6 +20,8 @@ public:
 	int32 GetAlongCount() const { return Along; }
 	/** Where an animal is drawn. */
 	bool FindPet(int32 Id, FVector& Out) const;
+	/** Any animal near enough to be heard: its kind, in the order of hz::Kin. False when there is none. */
+	bool PickPet(const FVector& Near, double Reach, int32& OutKin, FVector& Out) const;
 	/** The animal that someone looks at from close by, or -1. */
 	int32 FindFacing(const FVector& Eye, const FVector& Direction) const;
 	/** How high the back of an animal is, by its kind in the order of hz::Kin. */
@@ -34,7 +36,7 @@ private:
 		FVector At = FVector::ZeroVector, Goal = FVector::ZeroVector;
 		float Yaw = 0.f, Face = 0.f, Speed = 0.f, Stride = 0.f, Pace = 0.f, Graze = 0.f, Rest = 0.f, Still = 0.f, Beat = 0.f;
 		double Until = 0.0;
-		int32 Owner = -1;
+		int32 Owner = -1, Kin = 0;
 		uint64 Seen = 0;
 		bool bNew = true, bHere = false, bWaits = false;
 	};
