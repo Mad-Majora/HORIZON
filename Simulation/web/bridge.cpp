@@ -385,6 +385,15 @@ EMSCRIPTEN_KEEPALIVE const char* hz_crown() {
   return done(Obj().num("reign", int(w.reign)).num("heir", int(w.heir)).num("queen", w.queen).num("heat", w.heat).num("a", w.arms[0]).num("b", w.arms[1]).num("dead", int(w.dead)).num("home", int(w.home)).num("spoke", w.spoke == day ? 1 : 0).num("ra", w.regard[0]).num("rb", w.regard[1])
     .str("name", lore::kQueen).str("land", lore::kLand).str("A", causeName(0)).str("B", causeName(1)).raw("words", words.end()).raw("lean", lean.end()).raw("gone", gone.end()).raw("pew", pew.end()).end());
 }
+// ---------- the war, when it comes
+EMSCRIPTEN_KEEPALIVE const char* hz_war() {
+  const Campaign& w = R->campaign(); Arr hosts, holds, deeds; const int t = R->playerTown(); const double at = static_cast<double>(R->now());
+  for (const Host& h : w.hosts) { const Vec2 v = R->where(h, at); hosts.add("[" + n(int(h.side)) + "," + q(h.captain) + "," + n(h.men) + "," + n(int(h.doing)) + "," + n(int(h.at)) + "," + n(int(h.to)) + "," + n(v.x) + "," + n(v.y) + "," + q(R->hostText(h.side)) + "," + n(h.regard) + "]"); }
+  for (int i = 0; i < R->size(); ++i) { const Hold h = w.hold(i); const Clash* c = w.clash(i); holds.add("[" + n(int(h.banner)) + "," + n(int(h.by)) + "," + n(h.shut ? 1 : 0) + "," + n(h.walls) + "," + n(h.nerve) + "," + n(h.dead) + "," + q(R->warText(i)) + "," + n(c ? R->battleOdds(i) : -1.0f) + "," + n(c ? int(c->side) : -1) + "," + n(c && c->storm ? 1 : 0) + "]"); }
+  for (WarDeed k : R->warDeeds()) deeds.add("[" + n(static_cast<int>(k)) + "," + q(warDeedName(k)) + "," + q(R->warRefusal(k)) + "]");
+  return done(Obj().num("on", R->strife().reign == Reign::War ? 1 : 0).num("me", t).str("A", causeName(0)).str("B", causeName(1)).num("sworn", int(w.sworn)).str("rank", warRank(w.rank)).num("battles", w.battles).num("saved", w.saved).num("folk", w.folk).num("fought", w.fought).raw("hosts", hosts.end()).raw("holds", holds.end()).raw("deeds", deeds.end()).end());
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_war_do(int k) { const int was = R->playerTown(); const DeedResult r = R->warDeed(static_cast<WarDeed>(clampi(k, 0, kWarDeeds - 1))); R->sync(); if (R->playerTown() != was) hz_view(R->playerTown()); return done(result(r)); }
 EMSCRIPTEN_KEEPALIVE const char* hz_standup(int what) { return done(result(R->speakFor(static_cast<Cause>(clampi(what, 0, 2))))); }
 EMSCRIPTEN_KEEPALIVE const char* hz_fund(int what, int coin) { return done(result(R->fund(static_cast<Cause>(clampi(what, 0, 2)), coin))); }
 EMSCRIPTEN_KEEPALIVE const char* hz_lead(int what, int i, int a, int b) {

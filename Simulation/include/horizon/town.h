@@ -8,6 +8,7 @@
 #include "horizon/custom.h"
 #include "horizon/guild.h"
 #include "horizon/kept.h"
+#include "horizon/campaign.h"
 #include "horizon/world.h"
 #include "horizon/deep.h"
 #include "horizon/history.h"
@@ -50,7 +51,7 @@ class Region;
 constexpr Id kOutsider = -3;  // describe() for the ears of someone from elsewhere
 
 class Town {
-  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker; friend struct Keeper;
+  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker; friend struct Keeper; friend struct Marshal;
  public:
   explicit Town(const TownConfig& cfg);
   Town() = default;  // empty; only useful as a target for load()
@@ -110,6 +111,7 @@ class Town {
   std::string customTalk(const Person& p) const;  // custom.cpp
   std::string handTalk(const Person& p, bool trusted) const;  // guild.cpp
   std::string petTalk(const Person& p) const;  // kept.cpp
+  std::string warTalk(const Person& p) const;  // campaign.cpp
   bool windowLamp(Id home) const;          // a lamp burns in the window for the first nine nights of a child's life
   std::string say(Id speaker, Topic topic, Id about = None) const;  // to the player
 
@@ -349,7 +351,8 @@ class Town {
   const Justice* justice_ = nullptr;      // likewise
   const Customs* customs_ = nullptr;      // likewise
   const Guilds* guilds_ = nullptr;        // likewise
-  const Animals* kept_ = nullptr;            // likewise
+  const Animals* kept_ = nullptr;         // likewise
+  const Campaign* war_ = nullptr;         // likewise
   const Craft* craft_ = nullptr;          // likewise
   bool founder_ = false, pot_ = true;     // led by the player who started it, and whether the chest feeds the hungry
   Id raising_ = None; float laid_ = 0;    // what its people are building together, and the hours put in since it was last looked at

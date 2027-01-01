@@ -173,7 +173,7 @@ int Region::trackTo(int x0, int y0, int from, Road& out) const {
   return out.b;
 }
 
-std::vector<int16_t> Region::route(int a, int b) const {
+std::vector<int16_t> Region::route(int a, int b, bool shut) const {
   const size_t k = sites_.size(); std::vector<float> d(k, 1e9f); std::vector<int> back(k, -1); std::vector<bool> done(k, false);
   if (a < 0 || b < 0 || a >= static_cast<int>(k) || b >= static_cast<int>(k)) return {};
   const int32_t today = static_cast<int32_t>(now_ / kDay); d[static_cast<size_t>(a)] = 0;
@@ -181,7 +181,7 @@ std::vector<int16_t> Region::route(int a, int b) const {
     int c = -1; for (size_t i = 0; i < k; ++i) if (!done[i] && d[i] < 1e8f && (c < 0 || d[i] < d[static_cast<size_t>(c)])) c = static_cast<int>(i);
     if (c < 0) break;
     done[static_cast<size_t>(c)] = true;
-    for (const Road& r : roads_) { if (r.closedUntil > today || (r.a != c && r.b != c)) continue; size_t o = static_cast<size_t>(r.a == c ? r.b : r.a); float nd = d[static_cast<size_t>(c)] + r.effort; if (nd < d[o]) { d[o] = nd; back[o] = c; } }
+    for (const Road& r : roads_) { if ((!shut && r.closedUntil > today) || (r.a != c && r.b != c)) continue; size_t o = static_cast<size_t>(r.a == c ? r.b : r.a); float nd = d[static_cast<size_t>(c)] + r.effort; if (nd < d[o]) { d[o] = nd; back[o] = c; } }
   }
   if (d[static_cast<size_t>(b)] > 1e8f) return {};
   std::vector<int16_t> out; for (int c = b; c >= 0; c = back[static_cast<size_t>(c)]) out.push_back(static_cast<int16_t>(c));
@@ -226,7 +226,7 @@ Region::Region(const RegionConfig& cfg) {
   bindFamilies(); tracePeople(); commemorate(); raisePowers(); fillWilds(); openDepths(); wakeMagic();
   life_ = std::make_unique<Life>(); life_->dice = mix64(cfg.seed ^ 0x4c494645ULL); for (auto& t : towns_) t->life_ = life_.get();
   raiseLandmarks(cfg.seed); craft_ = std::make_unique<Craft>(); craft_->dice = mix64(cfg.seed ^ 0x4352414654ULL); for (auto& t : towns_) t->craft_ = craft_.get(); homestead_ = std::make_unique<Homestead>(); homestead_->dice = mix64(cfg.seed ^ 0x484f555345ULL); realm_ = std::make_unique<Realm>(); realm_->dice = mix64(cfg.seed ^ 0x5245414c4dULL);
-  stirStrife(cfg.seed); openCourts(cfg.seed); openCustoms(cfg.seed); openHands(cfg.seed); openKept(cfg.seed);
+  stirStrife(cfg.seed); openCourts(cfg.seed); openCustoms(cfg.seed); openHands(cfg.seed); openKept(cfg.seed); raiseWar(cfg.seed);
 }
 
 Minute Region::nextStop(Minute end) const { Minute s = (now_ / 60 + 1) * 60; const Minute v = now_ - now_ % kDay + kVerdictAt; if (now_ < v) s = std::min(s, v); return std::min(s, end); }
@@ -272,7 +272,7 @@ void Region::hourly() {
   if (hour == 7) { visits(); if (d.weekday == kMarketDay) marketDay(); }
   if (hour == 8) movers();
   if (hour == 11) strifeDaily();
-  courts(hour); revels(hour); handsHourly(hour); tending(hour);
+  courts(hour); revels(hour); handsHourly(hour); tending(hour); campaigning(hour);
   if (hour == 17) homesteads();
   if (hour == 6 || hour == 8 || hour == 9 || hour == 18) settlements();
   if (hour == 1 && d.weekday == 0) for (size_t i = 0; i < towns_.size(); ++i) { if (sites_[i].kind != SiteKind::City) towns_[0]->treasury_ += towns_[i]->crown_; towns_[i]->crown_ = 0; }  // the crown spends in its city
