@@ -931,7 +931,7 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 		if (v.kind == GatherKind::Festival || v.a < 0) { continue; }
 		const int at = v.index;
 		const std::string who = town.fullName(v.a);
-		feast.list.push_back({(v.kind == GatherKind::Wedding ? "Go to the wedding of " : v.kind == GatherKind::Funeral ? "Go to the funeral of " : "Visit the new child, ") + who, [r, at] { return r->attend(at); }});
+		feast.list.push_back({(v.kind == GatherKind::Wedding ? "Go to the wedding of " : v.kind == GatherKind::Funeral ? "Go to the funeral of " : v.kind == GatherKind::Trial ? "Watch the trial of " : "Visit the new child, ") + who, [r, at] { return r->attend(at); }});
 	}
 	if (region.showRefusal(Contest::Story).empty()) { feast.list.push_back({"Tell a story in the tavern", [r] { return r->perform(Contest::Story); }}); }
 	if (region.showRefusal(Contest::Music).empty()) { feast.list.push_back({"Play and sing in the tavern", [r] { return r->perform(Contest::Music); }}); }

@@ -120,6 +120,7 @@ void Town::decide(Person& p) {
 
   auto sooner = [&](int dur, Id place) { const int e = place < 0 ? 0 : extra(p.act.place, place); return e > 0 ? std::max(15, dur - e) : dur; };  // a slow walk comes out of the time spent there
   // --- no choice at all
+  if (p.jailUntilDay > day) for (const Gathering& g : gatherings_) if (g.kind == GatherKind::Trial && g.a == p.id && now_ >= g.start - 25 && now_ < g.end - 5 && trialPull(p, g) > 0) { begin(p, {Act::Attend, Why::Trial, g.place, g.a, Good::Bread, 0}, static_cast<int>(g.end - now_)); return; }  // brought up from the cell
   if (p.jailUntilDay > day && findPlace(PlaceKind::Watch, None) >= 0) { begin(p, {Act::Jail, Why::Sentence, findPlace(PlaceKind::Watch, None), None, Good::Bread, 0}, 600); return; }
 
   int bed, up; bedtime(p, bed, up);
@@ -166,6 +167,7 @@ void Town::decide(Person& p) {
     float s = 0; Why w = Why::Festival;
     if (g.kind == GatherKind::Festival) s = 74 + p.trait[Sociability] * 14;
     else if (g.kind == GatherKind::Meeting) { w = Why::Meeting; s = p.faction == g.power && !p.visitor ? (p.id == g.a ? 95.0f : 76.0f) : 0; }
+    else if (g.kind == GatherKind::Trial) { w = Why::Trial; s = trialPull(p, g); }
     else {
       w = g.kind == GatherKind::Wedding ? Why::Wedding : g.kind == GatherKind::Funeral ? Why::Funeral : Why::Naming;
       bool self = p.id == g.a || p.id == g.b;
@@ -361,7 +363,7 @@ void Town::finishActivity(Person& p, int minutes) {
     case Act::Childcare: p.joy = clampf(p.joy + 4 * h, 0, 100); mingle(p, minutes / 2); break;
     case Act::Worship: p.faith = clampf(p.faith + 75 * h, 0, 100); p.lastWorshipDay = day; prayed(p, h); mingle(p, minutes / 2); break;
     case Act::Mourn: p.faith = clampf(p.faith + 20 * h, 0, 100); for (Memory& e : p.memories) if (e.feeling < -0.3f) e.strength *= 0.96f; break;
-    case Act::Attend: p.joy = clampf(p.joy + (p.act.why == Why::Funeral ? 2.0f : 26.0f) * h, 0, 100); mingle(p, minutes * 3 / 2); break;
+    case Act::Attend: p.joy = clampf(p.joy + (p.act.why == Why::Funeral || p.act.why == Why::Trial ? 2.0f : 26.0f) * h, 0, 100); mingle(p, minutes * 3 / 2); break;
     case Act::Court:
       p.joy = clampf(p.joy + 25 * h, 0, 100);
       if (p.act.who >= 0 && present(P(p.act.who), place)) {

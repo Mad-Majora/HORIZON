@@ -217,10 +217,10 @@ std::vector<Invite> Region::invitations() const {
   std::vector<Invite> out; if (player_ < 0 || outside_) return out; const Town& c = town(player_); const Id me = c.player_; if (me < 0) return out;
   for (size_t i = 0; i < c.gatherings_.size(); ++i) {
     const Gathering& g = c.gatherings_[i]; if (g.kind == GatherKind::Meeting || now_ > g.end - 10 || g.start - now_ > 21 * static_cast<Minute>(kDay)) continue; Invite v{static_cast<int>(i), g.kind, g.place, g.a, g.b, g.start, g.end, false};
-    float tie = g.kind == GatherKind::Festival ? 100.0f : 0.0f;
+    float tie = g.kind == GatherKind::Festival || g.kind == GatherKind::Trial ? 100.0f : 0.0f;
     for (Id who : {g.a, g.b}) if (who >= 0) { if (who == me) tie = 100; if (const Rel* l = c.findRel(who, me)) tie = std::max(tie, l->affection); if (c.related(c.P(who), c.P(me))) tie = 100; if (!c.P(who).alive) if (const Rel* l = c.findRel(me, who)) tie = std::max(tie, l->familiarity); }
     if (tie < 18) continue;
-    v.close = g.kind != GatherKind::Festival && tie > 38; out.push_back(v);
+    v.close = g.kind != GatherKind::Festival && g.kind != GatherKind::Trial && tie > 38; out.push_back(v);
   }
   std::sort(out.begin(), out.end(), [](const Invite& a, const Invite& b) { return a.start != b.start ? a.start < b.start : a.index < b.index; }); return out;
 }
@@ -230,11 +230,12 @@ DeedResult Region::attend(int index) {
   const Gathering g = c.gatherings_[ix(index)]; if (now_ > g.end - 10) return {false, "That is over."}; if (g.start - now_ > hm(5)) return {false, "It isn't for a while yet. Come back on the day."};
   const auto there = [&] { if (c.P(c.player_).act.place == g.place) return true; return c.placed_ ? c.placePlayer(g.place) : c.goTo(g.place).ok; };
   if (!there()) return {false, "You can't get there."};
-  if (now_ < g.start + 20) { sync(); if (now_ < g.start + 20) advance(static_cast<int>(g.start + 20 - now_)); } else advance(30);
+  const int stay = g.kind == GatherKind::Trial ? 60 : 20; size_t full = 0; if (now_ < g.start + stay) { sync(); if (g.kind == GatherKind::Trial && now_ < g.start + 30) { advance(static_cast<int>(g.start + 30 - now_)); full = Revel(*this).crowd(c, g.place, 0).size(); } if (now_ < g.start + stay) advance(static_cast<int>(g.start + stay - now_)); } else advance(g.kind == GatherKind::Trial ? 5 : 30);
   if (!there()) return {false, "You can't get there."};
-  const size_t n = Revel(*this).crowd(c, g.place, 0).size(); const std::string many = n > 60 ? "Half of " + c.name() + " is here. " : n > 12 ? "It is crowded, and warm, and loud. " : n > 2 ? "There are a few of you. " : "Hardly anybody came. ";
-  const auto nm = [&](Id i) { return i == c.player_ ? std::string("you") : c.P(i).given; }; Person& me = c.P(c.player_); me.joy = clampf(me.joy + 15, 0, 100);
+  const size_t n = std::max(full, Revel(*this).crowd(c, g.place, 0).size()); const std::string many = n > 60 ? "Half of " + c.name() + " is here. " : n > 12 ? "It is crowded, and warm, and loud. " : n > 2 ? "There are a few of you. " : "Hardly anybody came. ";
+  const auto nm = [&](Id i) { return i == c.player_ ? std::string("you") : c.P(i).given; }; Person& me = c.P(c.player_); if (g.kind != GatherKind::Trial) me.joy = clampf(me.joy + 15, 0, 100);
   switch (g.kind) {
+    case GatherKind::Trial: { const Case* k = justice_->find(g.ref); return {true, (n > 20 ? "There is nowhere left to sit. " : n > 5 ? "The benches are half full, and everybody is whispering. " : "Hardly anybody came. ") + (k && !k->account.empty() ? k->account : std::string("The accused never came in, and after a while they sent everybody home."))}; }
     case GatherKind::Festival: return {true, many + "Somebody puts a cup in your hand before you have said hello."};
     case GatherKind::Wedding: { if (g.a < 0 || g.b < 0) return {true, many}; for (const Event& e : c.events_) if (e.kind == Ev::RingCracked && e.a == g.a && e.b == g.b && now_ - e.t < kDay) return {true, many + "They hold up the ring, and there is a line across it. Nobody speaks. A year, then. The dwarves go home, and everybody else pretends the food is for something."}; return {true, many + up(nm(g.a)) + " and " + nm(g.b) + (c.P(g.a).partner == g.b && c.P(g.a).bond == Bond::Married ? " are married. Somebody's uncle cries first, and then it is allowed." : " are nowhere to be seen, and after a while people start to go home.")}; }
     case GatherKind::Funeral: return {true, many + "People say what they remember about " + nm(g.a) + ". Most of it is true. " + (n > 2 ? "On the way back, somebody takes your arm." : "You stay until the earth is flat.")};

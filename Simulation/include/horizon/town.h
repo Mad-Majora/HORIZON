@@ -277,6 +277,7 @@ class Town {
   std::string weddingWay(const Event& e) const;
   bool ringCracks(const Gathering& g);
   void headCount(const Gathering& g);
+  float trialPull(const Person& p, const Gathering& g) const;  // how much they want to be in the room. justice.cpp
 
   // lore.cpp
   Teller teller(const Person& p) const;
