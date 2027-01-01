@@ -573,7 +573,7 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				const FVector Place = Field - FRotator(0, Turn, 0).Vector() * 3400.0;
 				Me->TeleportTo(FVector(Place.X, Place.Y, Sim->GetLandHeight(Place) + Half + 5.f), Facing, false, true);
 				Wait(0.3f);
-				TestTrue(TEXT("The player has come to the army"), Sim->GetRegion()->byArmy());
+				TestTrue(TEXT("The player has come to the army"), Sim->GetRegion()->playerOutside() && Sim->GetRegion()->playerTown() == Here);
 				const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Me->GetActorLocation());
 				const int32 Sheet = Sheets.IndexOfByPredicate([](const FHorizonSheet& S) { return S.Title == TEXT("The war"); });
 				const int32 Deed = Sheets.IsValidIndex(Sheet) ? Sheets[Sheet].Labels.Find(TEXT("Stand in the front line")) : INDEX_NONE;
