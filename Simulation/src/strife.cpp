@@ -138,24 +138,27 @@ struct Herald {
       case Reign::Dying:
         w.queen -= rng.range(0.05f, 0.62f); if (rng.chance(0.012f)) w.queen += rng.range(3, 9);  // some mornings she sits up and asks for soup
         if (w.heir < 0 && w.queen < 40 && rng.chance(0.008f)) { w.heir = static_cast<int8_t>(favoured()); say(-1, std::string(lore::kQueen) + " has named " + house(w.heir) + ". " + house(1 - w.heir) + " says she was not in her right mind."); }
-        if (rng.chance(0.0016f * (100 - w.heat) / 40)) return settle(Ending::Wed, favoured());
+        if (rng.chance(0.0006f * (100 - w.heat) / 40)) return settle(Ending::Wed, favoured());
         if (w.queen > 0) break;
         say(-1, std::string(lore::kQueen) + " is dead. Every bell in " + lore::kLand + " rang until morning."); chronicle(std::string(lore::kQueen) + " died"); w.queen = 0; w.reign = Reign::Empty; w.since = day; w.heat = clampf(w.heat + 10, 0, 100);
-        if (w.heir >= 0 && rng.chance(clampf(1.25f - w.heat / 100, 0.15f, 0.85f))) settle(Ending::Named, w.heir);
+        if (w.heir >= 0 && rng.chance(clampf(1.1f - w.heat / 100, 0.12f, 0.8f))) settle(Ending::Named, w.heir);
         break;
       case Reign::Empty: {
         const float wait = static_cast<float>(day - w.since);
-        if (rng.chance(0.0045f + std::max(0.0f, 70 - w.heat) * 0.0006f)) settle(Ending::Wed, favoured());
-        else if (wait > 8 && rng.chance(std::max(0.0f, w.heat - 48) * 0.0007f)) war();
+        if (rng.chance(0.003f + std::max(0.0f, 70 - w.heat) * 0.0006f)) settle(Ending::Wed, favoured());
+        else if (wait > 8 && rng.chance(std::max(0.0f, w.heat - 48) * 0.0013f)) war();
         else if (wait > 20 && rng.chance(std::fabs(w.arms[0] - w.arms[1]) * 0.0007f)) settle(Ending::Yielded, w.arms[0] > w.arms[1] ? 0 : 1);
         break; }
-      case Reign::War: if (day >= w.nextBattle) battle(); break;
+      case Reign::War: if (day >= w.nextBattle) battle(); else if (std::min(w.arms[0], w.arms[1]) < 12 || day - w.since > 320) settle(Ending::Won, w.arms[0] > w.arms[1] ? 0 : 1); break;
       default: break;
     }
   }
 };
 
 void Region::stirStrife(uint64_t seed) { strife_ = std::make_unique<Strife>(); strife_->dice = mix64(seed ^ 0x43524f574eULL); { Herald h(*this); h.begin(); } for (auto& t : towns_) t->strife_ = strife_.get(); }
+void Region::soldiersFall(int lost) { Herald h(*this); for (size_t i = strife_->gone.size(); i-- > 0;) { const int b = strife_->gone[i].banner; if (b < 2 && h.rng.chance(b == lost ? 0.085f : 0.03f)) h.discharge(i, true); } }
+void Region::chronicle(const std::string& s) { Herald(*this).chronicle(s); }
+void Region::makePeace(int heir) { Herald(*this).settle(Ending::Yielded, heir); }
 void Region::strifeDaily() { Herald h(*this); h.daily(); }
 float Region::crownLean(int t) const { return t < 0 || t >= size() ? 0 : Herald(const_cast<Region&>(*this)).lean(t); }
 
@@ -180,6 +183,7 @@ DeedResult Region::fund(Cause what, int coin) {
 // "Is there going to be a war?"
 std::string Town::strifeTalk(const Person& p) const {
   if (!strife_) return "War? With who?";
+  if (std::string t = warTalk(p); !t.empty()) return t;
   const Strife& w = *strife_; const int a = age(p); const uint64_t s = mix64(static_cast<uint64_t>(p.soul) * 733u + static_cast<uint64_t>(w.reign) * 7u + 3u); const std::string val = house(0), ysm = house(1), mine = p.crown > 0 ? ysm : val, other = p.crown > 0 ? val : ysm;
   if (a < 12) return w.reign == Reign::War ? "My dad says it won't come here. He says it a lot." : s % 2 ? "We play Valcourts and Ysmeres. Nobody wants to be the Queen, because you just have to lie there." : "I'm not allowed to ask about that at supper any more.";
   for (const Soldier& g : w.gone) if (g.town == index_ && p.household >= 0 && P(g.who).household == p.household) { const std::string n = P(g.who).given; return w.reign == Reign::War ? n + "'s out there, with " + bannerName(g.banner) + ". I keep the chair pulled out. Don't ask me who's right." : n + " took the coin from " + bannerName(g.banner) + ". There's been one letter. It said the food was good, so I know something's wrong."; }

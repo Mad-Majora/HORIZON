@@ -6,7 +6,7 @@
 
 namespace hz {
 namespace {
-constexpr uint32_t kMagic = 0x315a4f48, kVersion = 21;
+constexpr uint32_t kMagic = 0x315a4f48, kVersion = 22;
 
 struct Writer { std::vector<uint8_t>& out; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); out.insert(out.end(), b, b + n); } };
 struct Hasher { uint64_t h = 1469598103934665603ULL; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ULL; } };
@@ -117,6 +117,10 @@ template <class A> void fields(A& ar, Colony& c) { all(ar, c.town, c.begun, c.st
 template <class A> void fields(A& ar, Realm& w) { all(ar, w.list, w.dice, w.changes); }
 template <class A> void fields(A& ar, Soldier& s) { all(ar, s.soul, s.town, s.who, s.banner, s.since); }
 template <class A> void fields(A& ar, Word& s) { all(ar, s.day, s.town, s.text); }
+template <class A> void fields(A& ar, Host& h) { all(ar, h.side, h.doing, h.her, h.captain, h.men, h.hurt, h.cheer, h.bread, h.guns, h.at, h.to, h.since, h.departT, h.arriveT, h.regard, h.gentle); }
+template <class A> void fields(A& ar, Hold& q) { all(ar, q.banner, q.by, q.shut, q.since, q.walls, q.nerve, q.dead, q.sway); }
+template <class A> void fields(A& ar, Clash& c) { all(ar, c.town, c.storm, c.side, c.at, c.edge); }
+template <class A> void fields(A& ar, Campaign& w) { all(ar, w.hosts, w.holds, w.clashes, w.next, w.fought, w.taken, w.stormed, w.sieges, w.lifted, w.folk, w.raised, w.last.day, w.last.town, w.last.won, w.last.dead, w.last.folk, w.last.storm, w.dice, w.sworn, w.rank, w.missed, w.battles, w.saved, w.part, w.partSide, w.done); }
 template <class A> void fields(A& ar, Strife& w) { all(ar, w.reign, w.ending, w.heir, w.queen, w.heat, w.arms, w.since, w.nextBattle, w.battles, w.pew, w.gone, w.words, w.dead, w.home, w.levied, w.regard, w.spoke, w.dice); }
 template <class A> void fields(A& ar, Life& l) { all(ar, l.dying, l.chosen, l.line, l.dice); }
 
@@ -173,8 +177,8 @@ template <class A> void Region::serialize(A& ar) {
   uint32_t n = static_cast<uint32_t>(moved_.size()); io(ar, n);
   if constexpr (A::reading) { if (!ar.ok || n > ar.in.size() - ar.at) { ar.ok = false; return; } moved_.resize(n); }
   for (Moved& m : moved_) all(ar, m.soul, m.town);
-  if constexpr (A::reading) { history_ = std::make_unique<History>(); powers_ = std::make_unique<Powers>(); wilds_ = std::make_unique<Wilds>(); depths_ = std::make_unique<Depths>(); magic_ = std::make_unique<Magic>(); life_ = std::make_unique<Life>(); sights_ = std::make_unique<Sights>(); craft_ = std::make_unique<Craft>(); homestead_ = std::make_unique<Homestead>(); realm_ = std::make_unique<Realm>(); strife_ = std::make_unique<Strife>(); justice_ = std::make_unique<Justice>(); customs_ = std::make_unique<Customs>(); guilds_ = std::make_unique<Guilds>(); kept_ = std::make_unique<Animals>(); }
-  if (history_ && powers_ && wilds_ && depths_ && magic_ && life_ && sights_ && craft_ && homestead_ && realm_ && strife_ && justice_ && customs_ && guilds_ && kept_) all(ar, *history_, chronicled_, *powers_, *wilds_, *depths_, *magic_, *life_, *sights_, *craft_, *homestead_, *realm_, *strife_, *justice_, *customs_, *guilds_, *kept_);
+  if constexpr (A::reading) { history_ = std::make_unique<History>(); powers_ = std::make_unique<Powers>(); wilds_ = std::make_unique<Wilds>(); depths_ = std::make_unique<Depths>(); magic_ = std::make_unique<Magic>(); life_ = std::make_unique<Life>(); sights_ = std::make_unique<Sights>(); craft_ = std::make_unique<Craft>(); homestead_ = std::make_unique<Homestead>(); realm_ = std::make_unique<Realm>(); strife_ = std::make_unique<Strife>(); justice_ = std::make_unique<Justice>(); customs_ = std::make_unique<Customs>(); guilds_ = std::make_unique<Guilds>(); kept_ = std::make_unique<Animals>(); war_ = std::make_unique<Campaign>(); }
+  if (history_ && powers_ && wilds_ && depths_ && magic_ && life_ && sights_ && craft_ && homestead_ && realm_ && strife_ && justice_ && customs_ && guilds_ && kept_ && war_) all(ar, *history_, chronicled_, *powers_, *wilds_, *depths_, *magic_, *life_, *sights_, *craft_, *homestead_, *realm_, *strife_, *justice_, *customs_, *guilds_, *kept_, *war_);
 }
 
 std::vector<uint8_t> Region::save() const {
@@ -193,8 +197,8 @@ bool Region::load(const std::vector<uint8_t>& bytes) {
   if (!r.ok || m != kMagic + 1 || v != kVersion || n == 0 || n > 200) return false;
   Region t; t.serialize(r); if (!r.ok || t.sites_.size() != n || t.flow_.size() != static_cast<size_t>(n) * n * static_cast<size_t>(kGoods) || t.map_.land.size() != static_cast<size_t>(t.map_.n) * static_cast<size_t>(t.map_.n) || t.player_ >= static_cast<int>(n)) return false;
   for (uint32_t i = 0; i < n; ++i) { std::vector<uint8_t> b; io(r, b); t.towns_.push_back(std::make_unique<Town>()); if (!r.ok || !t.towns_.back()->load(b)) return false; }
-  if (r.at + 8 != bytes.size() || !t.historySound() || !t.powersSound() || !t.wildsSound() || !t.depthsSound() || !t.magicSound() || !t.lifeSound() || !t.sightsSound() || !t.craftSound() || !t.housesSound() || !t.realmSound() || !t.strifeSound() || !t.justiceSound() || !t.customsSound() || !t.handsSound() || !t.keptSound()) return false;
-  for (size_t i = 0; i < t.towns_.size(); ++i) { Town& w = *t.towns_[i]; w.past_ = t.history_.get(); w.powers_ = t.powers_.get(); w.wilds_ = t.wilds_.get(); w.depths_ = t.depths_.get(); w.magic_ = t.magic_.get(); w.life_ = t.life_.get(); w.sights_ = t.sights_.get(); w.craft_ = t.craft_.get(); w.strife_ = t.strife_.get(); w.justice_ = t.justice_.get(); w.customs_ = t.customs_.get(); w.guilds_ = t.guilds_.get(); w.kept_ = t.kept_.get(); w.homeCell_ = {static_cast<float>(t.sites_[i].x) + 0.5f, static_cast<float>(t.sites_[i].y) + 0.5f}; }
+  if (r.at + 8 != bytes.size() || !t.historySound() || !t.powersSound() || !t.wildsSound() || !t.depthsSound() || !t.magicSound() || !t.lifeSound() || !t.sightsSound() || !t.craftSound() || !t.housesSound() || !t.realmSound() || !t.strifeSound() || !t.justiceSound() || !t.customsSound() || !t.handsSound() || !t.keptSound() || !t.warSound()) return false;
+  for (size_t i = 0; i < t.towns_.size(); ++i) { Town& w = *t.towns_[i]; w.past_ = t.history_.get(); w.powers_ = t.powers_.get(); w.wilds_ = t.wilds_.get(); w.depths_ = t.depths_.get(); w.magic_ = t.magic_.get(); w.life_ = t.life_.get(); w.sights_ = t.sights_.get(); w.craft_ = t.craft_.get(); w.strife_ = t.strife_.get(); w.justice_ = t.justice_.get(); w.customs_ = t.customs_.get(); w.guilds_ = t.guilds_.get(); w.kept_ = t.kept_.get(); w.war_ = t.war_.get(); w.homeCell_ = {static_cast<float>(t.sites_[i].x) + 0.5f, static_cast<float>(t.sites_[i].y) + 0.5f}; }
   *this = std::move(t); return true;
 }
 

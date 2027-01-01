@@ -445,6 +445,7 @@ std::vector<Id> Region::companions(int t, int want, bool bold) { return Wildlife
 void Region::depart(int t, Id who, Why why) { Wildlife(*this).setOut(t, who, why); }
 void Region::homecome(int t, Id who) { Wildlife(*this).bringHome(t, who); }
 float Region::mettle(int t, Id who) const { return Wildlife(const_cast<Region&>(*this)).strength(town(t), who); }
+void Region::riseNear(int t) { Wildlife g(*this); const Site& s = sites_[ix(t)]; for (int i = 0; i < 40; ++i) { const float x = static_cast<float>(s.x) + g.rng.range(-6, 7), y = static_cast<float>(s.y) + g.rng.range(-6, 7); if (g.toTown(x, y, t) < g.edge(t) + 1) continue; const Land l = map_.at(static_cast<int>(x), static_cast<int>(y)); if (l == Land::Sea || l == Land::River) continue; const int n = g.rng.between(1, 3); g.add(Beast::Wight, x, y, n); return; } }
 void Region::harm(int t, Id who, float by) { Wildlife(*this).wound(at(t).P(who), by); }
 float Region::mightOf(int32_t band) const { const Band* b = wilds_->find(band); return b ? Wildlife(const_cast<Region&>(*this)).might(*b) : 0; }
 int32_t Region::cullBand(int32_t band) { Wildlife g(*this); Band* b = g.find(band); if (!b) return beastCode(Beast::Wight, -1, false); const int32_t c = g.code(*b, false); int by = 0; const float coin = g.reward(band, false, by); if (coin > 0) for (Bounty& q : wilds_->bounties) if (q.band == band) q.band = -2 - c; g.cull(*b, b->count); return c; }

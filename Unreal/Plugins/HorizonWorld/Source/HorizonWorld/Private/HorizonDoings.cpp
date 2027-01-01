@@ -622,6 +622,22 @@ void crownSheet(Region& region, std::vector<Sheet>& all)
 	for (const Cause c : {Cause::Valcourt, Cause::Ysmere}) { crown.list.push_back({"Give 50 coins to " + std::string(causeName(static_cast<int>(c))) + ", quietly", [r, c] { return r->fund(c, 50); }}); }
 	keep(all, std::move(crown));
 }
+
+/** The war, when it has come to where they are. */
+void warSheet(Region& region, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	const int here = region.playerTown();
+	const std::string now = region.warText(here);
+	if (region.strife().reign != Reign::War && now.empty()) { return; }
+	Sheet war{"The war", now.empty() ? "It has not come here yet." : now, {}};
+	war.list.push_back({"Ask about the armies", [r] { return said(r->hostText(0) + " " + r->hostText(1)); }});
+	for (const WarDeed k : region.warDeeds())
+	{
+		if (war.list.size() < 9 && region.warRefusal(k).empty()) { war.list.push_back({warDeedName(k), [r, k] { return r->warDeed(k); }, k == WarDeed::OpenGate || k == WarDeed::Leave}); }
+	}
+	keep(all, std::move(war));
+}
 }
 
 std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
@@ -861,7 +877,7 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 	keep(all, std::move(self));
 	spoilSheet(region, all);
 	powerSheets(region, all);
-	if (!outside) { huntSheets(region, all); crownSheet(region, all); }
+	if (!outside) { huntSheets(region, all); warSheet(region, all); crownSheet(region, all); }
 	if (const int32_t call = region.summons(); call >= 0)
 	{
 		Sheet trial{"Your trial", region.caseText(call) + " They will hear you between ten and six.", {}};

@@ -139,6 +139,8 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::Named: return {0.1f, -0.2f, 0.2f}; case Ev::SwornKin: return {0.1f, -0.4f, 0.4f}; case Ev::RingCracked: return {0, 0.2f, 0.35f}; case Ev::Won: return {0.1f, 0, 0.25f}; case Ev::Cheated: return {-0.5f, 0.35f, 0.4f};
     case Ev::Attempted: return {-0.9f, 0.9f, 0.9f};
     case Ev::Waited: return {0, 0.5f, 0.35f}; case Ev::TakenIn: return {0.4f, 0, 0.3f}; case Ev::Tamed: return {0.15f, 0, 0.55f}; case Ev::Bitten: return {0, 0.3f, 0.3f}; case Ev::Beaten: return {-0.35f, 0, 0.3f};
+    case Ev::HostCame: return {0, 0.3f, 0.7f}; case Ev::GatesShut: return {0, 0, 0.8f}; case Ev::GateOpened: return {-0.7f, 0, 0.9f}; case Ev::TownTaken: return {0, 0.3f, 0.85f}; case Ev::SiegeLifted: return {0, -0.7f, 0.9f}; case Ev::Battled: return {0, 0.4f, 0.9f}; case Ev::Defended: return {0, -0.5f, 0.9f};
+    case Ev::CutDown: return {0, 1.0f, 0.95f}; case Ev::Quartered: return {0, 0.2f, 0.3f}; case Ev::StoodFast: return {0.35f, 0, 0.5f}; case Ev::CarriedOut: return {0.5f, 0, 0.6f}; case Ev::Championed: return {0.4f, 0, 0.9f}; case Ev::Smuggled: return {0.5f, 0, 0.6f}; case Ev::Buried: return {0.35f, 0, 0.4f}; case Ev::PeaceMade: return {0.7f, 0, 0.95f};
     case Ev::Righted: return {0, -0.9f, 0.8f};
     case Ev::LampCarried: return {0.05f, 0.35f, 0.2f};
     case Ev::PassedOn: return {0.1f, -0.2f, 0.6f};
