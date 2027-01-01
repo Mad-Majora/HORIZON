@@ -60,7 +60,8 @@ void UHorizonTownSubsystem::LayOut()
 // Draws the map again when there is something new on it.
 void UHorizonTownSubsystem::Survey()
 {
-	const int32 Now = static_cast<int32>(Region->roads().size());
+	const hz::Site& Last = Region->sites().back();
+	const int32 Now = static_cast<int32>(Region->roads().size()) * 1000003 + Last.x * 1009 + Last.y;
 	if (Country && static_cast<int32>(Country->settlements.size()) == Region->size() && Roads == Now) { return; }
 	if (Country) { ++Lay; }
 	Roads = Now;
