@@ -379,7 +379,7 @@ Work ramparts(const TownMap& map)
 				for (int k = 0; k < 2; ++k) { block(to.walls, d, V3{cx, cy, top + 0.45f} + out * (kTile / 2 - 0.05f) + across * (f(k) - 0.5f), {0.28f, 0.32f, 0.5f}, std::atan2(out.y, out.x), pale * 0.75f, 0.05f); }
 			}
 			const bool corner = ends == 2 && (wall(x + 1, y) || wall(x - 1, y)) && (wall(x, y + 1) || wall(x, y - 1)), last = ends == 3;
-			if (corner || last || (wall(x + 1, y) && wall(x - 1, y) ? x : y) % 24 == 12) { turret(to, d, {cx, cy, Street}, corner || last ? 2.3f : 1.7f, corner || last ? 12.5f : 9.5f, mix(pale, rubble, 0.35f), slates, 2); }
+			if (corner || last || (wall(x + 1, y) && wall(x - 1, y) ? x % 24 == 12 && !wall(x, y - 1) : y % 24 == 12 && !wall(x - 1, y))) { turret(to, d, {cx, cy, Street}, corner || last ? 2.3f : 1.7f, corner || last ? 12.5f : 9.5f, mix(pale, rubble, 0.35f), slates, 2); }
 		}
 	}
 	return to;
