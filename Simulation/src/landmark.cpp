@@ -287,7 +287,7 @@ std::string Region::landmarkPast(int id) const {
 int Region::landmarkMinutes(int id) const {
   if (player_ < 0 || id < 0 || id >= static_cast<int>(sights_->list.size())) return -1;
   const Landmark& m = sights_->list[ix(id)]; const Site& s = sites_[ix(player_)];
-  const float dx = static_cast<float>(m.x - s.x), dy = static_cast<float>(m.y - s.y); return static_cast<int>(std::sqrt(dx * dx + dy * dy) * kCellKm * 19) + 10;
+  const float dx = static_cast<float>(m.x - s.x), dy = static_cast<float>(m.y - s.y); return trek(static_cast<int>(std::sqrt(dx * dx + dy * dy) * kCellKm * 19) + 10);
 }
 
 DeedResult Region::visitLandmark(int id, Id with) {

@@ -47,7 +47,7 @@ struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villa
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
-  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker;
+  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker; friend struct Keeper;
  public:
   explicit Region(const RegionConfig& cfg);
   Region() = default;
@@ -247,6 +247,36 @@ class Region {
   DeedResult warnOf(int32_t id);                        // tell whoever it is aimed at
   DeedResult turnIn(Id member);                         // give one of the hidden Hands to the watch
 
+  // Animals that belong to somebody, and how to win over the ones that don't. Numbered by Animal::id. kept.cpp
+  const Animals& kept() const { return *kept_; }
+  std::vector<int32_t> myAnimals() const;
+  std::vector<int32_t> animalsHere() const;             // other people's, and ones left behind, where the player stands
+  std::vector<int32_t> waitingHere() const;             // all over this town: whoever they belong to is not coming back
+  Id animalPlace(int32_t id) const;                     // where in its town to draw it, or None when it is out with the player
+  std::string animalText(int32_t id) const;
+  std::vector<AnimalSale> animalsForSale() const;             // in this town, this week
+  DeedResult buyAnimal(Kin k);
+  std::string careRefusal(int32_t id, Care what) const; // why not now, or empty
+  DeedResult careFor(int32_t id, Care what);            // each once a day; sitting with other people's is allowed, and feeding one that waits
+  std::string alongRefusal(int32_t id) const;
+  DeedResult takeAlong(int32_t id, bool on);            // two at most
+  std::string rideRefusal(int32_t id) const;
+  DeedResult ride(int32_t id);                          // -1 to get down
+  const Animal* mount() const;                          // what the player is riding, or null
+  float ridePace() const;                               // how many times faster than on foot; 1 when walking
+  int travelMinutes(int to) const;                      // to another town as they are now, riding or walking; -1 when there is no way through
+  bool nameAnimal(int32_t id, const std::string& name);
+  DeedResult letGo(int32_t id);
+  std::string speakRefusal() const;
+  DeedResult speakWith(int32_t id);                     // what it has to say, for those with the gift
+  float wooed(int32_t band) const;                      // how far the player has won over some wild animals; 100 is enough
+  std::string approachRefusal(int32_t band, Manner how) const;
+  float approachOdds(int32_t band, Manner how) const;
+  DeedResult approach(int32_t band, Manner how);        // there and back, like hunt()
+  std::string eggRefusal(int32_t band) const;
+  float eggOdds(int32_t band) const;
+  DeedResult takeEgg(int32_t band);                     // from a gryphon's nest, in spring
+
   // Crimes, clues and trials. Cases are numbered by Case::id. justice.cpp
   const Justice& justice() const { return *justice_; }
   std::string caseText(int32_t id) const;               // what is known about it in the town
@@ -372,6 +402,14 @@ class Region {
   void openHands(uint64_t seed);
   void handsHourly(int hour);
   bool handsSound() const;
+  void openKept(uint64_t seed);
+  void tending(int hour);
+  void sweepWilds();                                    // wild.cpp
+  int trek(int minutes) const;                          // a walk, done at the pace of whatever they are riding
+  float beside(bool underground) const;                 // what the animals with them are worth in a fight
+  float noses(Kin k) const;                             // how much use one of that kind is being, 0..1
+  float shielded(float hit, std::string& text);         // an animal may take it instead
+  bool keptSound() const;
   bool castOut(int town, Id who, int days);            // magic.cpp: to live somewhere else until they are forgotten
   bool strifeSound() const;
   bool realmSound() const;
@@ -440,6 +478,7 @@ class Region {
   std::unique_ptr<Justice> justice_;
   std::unique_ptr<Customs> customs_;
   std::unique_ptr<Guilds> guilds_;
+  std::unique_ptr<Animals> kept_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
   bool outside_ = false; Vec2 cell_{};                  // out in the country, when the game says so

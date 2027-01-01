@@ -283,7 +283,7 @@ void Region::openDepths() { depths_ = std::make_unique<Depths>(); depths_->dice 
   int troll = 0; for (Band& b : wilds_->bands) if (b.kind == Beast::Troll && b.legend < 0) for (; troll < static_cast<int>(history_->marks.size()); ++troll) { const Mark& m = history_->marks[ix(troll)]; if (m.kind != MarkKind::Fort && m.kind != MarkKind::Ruin) continue; float d = 1e9f; for (const Site& s : sites_) d = std::min(d, static_cast<float>(std::abs(s.x - m.x) + std::abs(s.y - m.y))); if (d < 12) continue; b.denX = m.x; b.denY = m.y; b.x = b.px = static_cast<float>(m.x) + 0.5f; b.y = b.py = static_cast<float>(m.y) + 0.5f; ++troll; break; }
 }
 void Region::underground() { if (depths_ && !depths_->delves.empty()) Delving(*this).hourly(); }
-int Region::delveMinutes(int mark) const { return player_ < 0 || mark < 0 || mark >= static_cast<int>(depths_->delves.size()) ? 0 : Delving(const_cast<Region&>(*this)).walk(player_, mark); }
+int Region::delveMinutes(int mark) const { return player_ < 0 || mark < 0 || mark >= static_cast<int>(depths_->delves.size()) ? 0 : trek(Delving(const_cast<Region&>(*this)).walk(player_, mark)); }
 Vec2 Region::where(const Venture& v, double t) const {
   const Site& s = sites_[ix(v.town)]; const Mark& m = history_->marks[ix(v.delve)]; const float sx = static_cast<float>(s.x) + 0.5f, sy = static_cast<float>(s.y) + 0.5f, mx = static_cast<float>(m.x) + 0.5f, my = static_cast<float>(m.y) + 0.5f; const int walk = delveWalk(v.town, v.delve);
   const double k = v.back ? (static_cast<double>(v.homeT) - t) / walk : (t - static_cast<double>(v.departT)) / walk; const float f = clampf(static_cast<float>(k), 0, 1); return {sx + (mx - sx) * f, sy + (my - sy) * f};
@@ -311,7 +311,7 @@ DeedResult Region::enter(int mark, int helpers, int torches) {
 float Region::deepOdds(Stance s) const {
   const Depths& w = *depths_; if (w.inside < 0 || player_ < 0 || (w.haunt < 0 && w.band < 0)) return 0;
   Delving g(const_cast<Region&>(*this)); const Haunt* q = w.haunt >= 0 ? &w.delves[ix(w.inside)].haunts[ix(w.haunt)] : nullptr;
-  if (s == Stance::Fight) { const float us = (1.4f + w.nerve * 0.05f + magic_->known[static_cast<int>(School::Fire)] * 0.015f + armed()) * (1 - g.me().injury) * (magic_->blessed > static_cast<int32_t>(now_ / kDay) ? 1.1f : 1.0f) + g.company(), them = q ? power(*q) : mightOf(w.band); const float k = us / std::max(0.3f, them); return clampf(k * k / (k * k + 1), 0.01f, 0.97f); }
+  if (s == Stance::Fight) { const float us = (1.4f + w.nerve * 0.05f + magic_->known[static_cast<int>(School::Fire)] * 0.015f + armed() + beside(true)) * (1 - g.me().injury) * (magic_->blessed > static_cast<int32_t>(now_ / kDay) ? 1.1f : 1.0f) + g.company(), them = q ? power(*q) : mightOf(w.band); const float k = us / std::max(0.3f, them); return clampf(k * k / (k * k + 1), 0.01f, 0.97f); }
   if (s == Stance::Run) return q ? (q->kind == HauntKind::Spiders ? 0.45f : q->kind == HauntKind::Bats ? 0.9f : 0.7f) : 0.4f;
   if (s == Stance::Hide) return clampf(0.35f + w.nerve * 0.005f - static_cast<float>(w.party.size()) * 0.07f, 0.05f, 0.9f);
   return q ? (q->kind == HauntKind::Rats ? 0.9f : q->kind == HauntKind::Spiders ? 0.6f : 0.02f) : 0.6f;

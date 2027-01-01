@@ -6,7 +6,7 @@
 
 namespace hz {
 
-enum class Beast : uint8_t { Hare, Deer, Boar, Goat, Aurochs, Wolf, Bear, Troll, Gryphon, Wight, Wyrm, Count };
+enum class Beast : uint8_t { Hare, Deer, Boar, Goat, Aurochs, Wolf, Bear, Troll, Gryphon, Wight, Wyrm, Serpent, Count };
 constexpr int kBeasts = static_cast<int>(Beast::Count);
 enum class Roam : uint8_t { Graze, Travel, Flee, Hunt, Rest, Den, Prowl };
 

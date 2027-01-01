@@ -138,6 +138,7 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::Hanged: return {0, 1.0f, 1.0f};      case Ev::Outlawed: return {0, 0.9f, 0.85f};
     case Ev::Named: return {0.1f, -0.2f, 0.2f}; case Ev::SwornKin: return {0.1f, -0.4f, 0.4f}; case Ev::RingCracked: return {0, 0.2f, 0.35f}; case Ev::Won: return {0.1f, 0, 0.25f}; case Ev::Cheated: return {-0.5f, 0.35f, 0.4f};
     case Ev::Attempted: return {-0.9f, 0.9f, 0.9f};
+    case Ev::Waited: return {0, 0.5f, 0.35f}; case Ev::TakenIn: return {0.4f, 0, 0.3f}; case Ev::Tamed: return {0.15f, 0, 0.55f}; case Ev::Bitten: return {0, 0.3f, 0.3f}; case Ev::Beaten: return {-0.35f, 0, 0.3f};
     case Ev::Righted: return {0, -0.9f, 0.8f};
     case Ev::LampCarried: return {0.05f, 0.35f, 0.2f};
     case Ev::PassedOn: return {0.1f, -0.2f, 0.6f};
@@ -161,7 +162,7 @@ void Town::feel(Person& p, const Event& e, Id blamed, float strength, bool first
       case Ev::Wedding: feeling = 1.0f; break;   case Ev::Betrothal: feeling = 0.7f; break; case Ev::Courting: feeling = 0.5f; break;
       case Ev::Birth: feeling = 0; break;        case Ev::Breakup: feeling = -0.35f; break; case Ev::Quarrel: feeling = -0.2f; break;
       case Ev::Fight: feeling = -0.3f; break;    case Ev::Theft: feeling = -0.3f * (p.trait[Honesty] + 0.6f); break;
-      case Ev::Named: feeling = 0.5f; break; case Ev::SwornKin: feeling = 0.9f; break; case Ev::RingCracked: feeling = -0.6f; break; case Ev::Won: feeling = 0.6f; break;
+      case Ev::Named: feeling = 0.5f; break; case Ev::SwornKin: feeling = 0.9f; break; case Ev::RingCracked: feeling = -0.6f; break; case Ev::Won: case Ev::TakenIn: case Ev::Tamed: feeling = 0.6f; break;
       case Ev::Arrest: case Ev::Tried: feeling = -0.8f; break;   case Ev::Hired: feeling = 0.4f; break;     case Ev::LaidOff: feeling = -0.6f; break;
       case Ev::Opened: feeling = 0.8f; break;    case Ev::Closed: feeling = -0.8f; break;   case Ev::Mastery: feeling = 0.8f; break;
       case Ev::Delved: feeling = 0.3f; break; case Ev::Rescued: feeling = 0.8f; break; case Ev::Returned: feeling = 0.5f; break;
