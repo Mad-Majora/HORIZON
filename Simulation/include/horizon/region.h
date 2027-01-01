@@ -47,7 +47,7 @@ struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villa
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
-  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker; friend struct Keeper; friend struct Marshal;
+  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker; friend struct Keeper; friend struct Marshal; friend struct Confidant;
  public:
   explicit Region(const RegionConfig& cfg);
   Region() = default;
@@ -253,6 +253,21 @@ class Region {
 
   // Animals that belong to somebody, and how to win over the ones that don't. Numbered by Animal::id. kept.cpp
   const Animals& kept() const { return *kept_; }
+  // Being close to people. near.cpp
+  const Nearness& nearness() const { return *near_; }
+  std::vector<int32_t> outingsOpen() const;             // what the player has been asked to or has agreed to, the soonest first
+  std::string outingText(int32_t id) const;
+  DeedResult answerOuting(int32_t id, bool yes);        // a no can also take back a yes
+  std::string outingRefusal(int32_t id) const;          // why the player can't go now, or empty
+  DeedResult keepOuting(int32_t id);                    // waits until the hour, if it is today
+  std::string alongRefusal(Id who, OutingKind k) const;
+  DeedResult askAlong(Id who, OutingKind k);            // Supper at the player's home, Drink, Hobby or Walk
+  DeedResult confide(Id who);                           // ask what is on their mind
+  std::string betrayRefusal(int index, Id to) const;
+  DeedResult betray(int index, Id to);                  // repeat something told in confidence; index into nearness().told
+  std::string hopeText(Id who) const;                   // what they want, and what is in the way
+  std::vector<HopeWay> hopeWays(Id who) const;
+  DeedResult helpHope(Id who, int way, Id other);
   std::vector<int32_t> myAnimals() const;
   std::vector<int32_t> animalsHere() const;             // other people's, and ones left behind, where the player stands
   std::vector<int32_t> waitingHere() const;             // all over this town: whoever they belong to is not coming back
@@ -417,6 +432,9 @@ class Region {
   void handsHourly(int hour);
   bool handsSound() const;
   void openKept(uint64_t seed);
+  void openNear(uint64_t seed);
+  void neighbourly(int hour);
+  bool nearSound() const;
   void tending(int hour);
   void sweepWilds();                                    // wild.cpp
   int trek(int minutes) const;                          // a walk, done at the pace of whatever they are riding
@@ -501,6 +519,7 @@ class Region {
   std::unique_ptr<Customs> customs_;
   std::unique_ptr<Guilds> guilds_;
   std::unique_ptr<Animals> kept_;
+  std::unique_ptr<Nearness> near_;
   std::unique_ptr<Campaign> war_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;

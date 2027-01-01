@@ -400,6 +400,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     case Topic::Greeting: {
       if (player_ >= 0 && a >= 14 && r.familiarity < 18) if (const Past* g = grudgeStory(p, P(player_))) { const Teller tl = teller(p); return "A " + P(player_).family + ". You've some nerve. " + past_->tell(*g, &tl) + "."; }
       if (const std::string t = originTalk(p); !t.empty()) return t;
+      if (const std::string t = nearTalk(p); !t.empty()) return t;
       if (life_ && !life_->line.empty() && a >= 14 && !cold && r.familiarity < 30) if (const Id before = localOf(life_->line.back().soul); before >= 0 && before != speaker) if (const Rel* old = findRel(speaker, before); old && std::fabs(old->affection) > 25) {
         const std::string n = P(before).given; const bool gone = !P(before).alive; std::string t = old->affection > 0 ? (gone ? s.pick({"You're %'s, aren't you? You stand the same way.", "I miss %. Come in, if you need anything.", "% did right by me once. I don't forget."}) : s.pick({"You're %'s, aren't you? You stand the same way.", "Tell % I was asking.", "% did right by me once. I don't forget."})) : s.pick({"You're %'s. I'd hoped I was done with your lot.", "I'll say to you what I said to %. Keep walking.", "% owed this town an apology. I suppose that's yours now."});
         return t.replace(t.find('%'), 1, n); }
@@ -507,6 +508,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
       if (!kin && a >= 14 && o->affection < 20) if (const Past* g = grudgeStory(p, q)) { const Teller tl = teller(p); return "A " + q.family + ". " + past_->tell(*g, &tl) + ". I don't forget it just because I wasn't born."; }
       if (kin) t = "That's my " + rel_ + ". ";
       if (o->affection > 60) t += s.pick({"There's nobody I'd rather have beside me.", "I'd trust them with my life."}); else if (o->affection > 28) t += s.pick({"Good company. I like them.", "Always been decent to me."}); else if (o->affection > -15) t += s.pick({"We nod in the street.", "Nothing to say against them."}); else if (o->affection > -45) t += s.pick({"We don't get on.", "I keep my distance."}); else t += s.pick({"I can't bear the sight of them.", "Don't say that name near me."});
+      if (o->familiarity > 30 && o->affection > -15 && s.pick({"y", ""})[0]) if (const std::string h = quirk(q, about % 2); !h.empty()) t += " " + h + ", that one.";
       for (const Memory& k : p.memories) { const Event* e = findEvent(k.event); if (e && (k.blamed == about || e->b == about) && impactOf(e->kind).gravity > 0.28f) { t += " " + describe(*e, k.blamed, speaker) + "."; break; } }
       if (p.trait[Honesty] > -0.2f && o->debt > 0) t += " I owe them " + coins(o->debt) + ", as it happens.";
       return t;
