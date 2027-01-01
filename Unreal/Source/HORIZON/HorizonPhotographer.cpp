@@ -26,8 +26,8 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight };
-struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow };
+struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
 	FHorizonWeather Out;
@@ -41,12 +41,11 @@ FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = fals
 // Offsets are from the start spot in the street: forward to the tavern door, right, and up, in centimetres.
 // Out in the country they are metres east and south of the middle of town, and centimetres above the ground there.
 const FView Views[] = {
-	{ TEXT("1-peaks"), 8.5f, FVector(-2766, -6366, 1200), 1.f, 0.f, Sky(0.35f, 0.3f), false, true, -120.f },
-	{ TEXT("2-two-moons"), 20.6f, FVector(-210, -90, 700), 15.f, 0.f, Sky(0.2f, 0.2f), false, true, 25.f },
-	{ TEXT("4-great-tree"), 16.5f, FVector(105, 9, 170), 12.f, 0.f, Sky(0.25f, 0.4f), false, false, 0.f, EFind::Sight },
-	{ TEXT("5-colossus"), 15.5f, FVector(95, 18, 180), 11.f, 0.f, Sky(0.4f, 0.4f), false, false, 0.f, EFind::Sight },
-	{ TEXT("6-falls"), 11.5f, FVector(70, 8, 200), 7.f, 0.f, Sky(0.3f, 0.3f), false, false, 0.f, EFind::Sight },
-	{ TEXT("7-woods-at-dawn"), 7.2f, FVector(-900, -1100, 170), 0.f, 0.f, Sky(0.2f, 0.1f), false, true, 60.f },
+	{ TEXT("1-town-from-the-hill"), 7.6f, FVector(-250, 150, 4200), -9.f, 0.f, Sky(0.25f, 0.2f), false, true, -28.f },
+	{ TEXT("2-street-at-dusk"), 19.2f, FVector(-600, 0, 190), 5.f, 0.f, Sky(0.2f, 0.3f) },
+	{ TEXT("3-the-other-way"), 10.f, FVector(-500, 0, 260), 9.f, 180.f, Sky(0.3f, 0.3f) },
+	{ TEXT("4-autumn-woods"), 9.f, FVector(-900, -1100, 400), 1.f, 0.f, Sky(0.3f, 0.3f), false, true, 60.f, EFind::Nothing, 1.f },
+	{ TEXT("5-glowgrass"), 21.5f, FVector(0, 0, 190), 2.f, 0.f, Sky(0.15f, 0.2f), false, false, 20.f, EFind::Glow },
 };
 }
 
@@ -73,6 +72,7 @@ bool AHorizonPhotographer::SetUpShot()
 	}
 	Sim->SkipToHour(View.Hour);
 	Sim->ForceWeather(View.Weather);
+	Sim->ForceAutumn(View.Autumn);
 	if (Player->GetHUD()) { Player->GetHUD()->bShowHUD = false; }
 	FVector Where = Feet + FRotationMatrix(Facing).TransformVector(View.Offset);
 	if (View.bCountry)
@@ -107,6 +107,21 @@ bool AHorizonPhotographer::SetUpShot()
 				break;
 			}
 		}
+	}
+	else if (View.Find == EFind::Glow)
+	{
+		// The widest shining meadow within reach of town.
+		float Most = -1.f;
+		for (int32 I = 0; I < 900; ++I)
+		{
+			const FVector Spot = FVector(Feet.X, Feet.Y, 0) + FRotator(0, I * 137.5, 0).Vector() * 10000.0 * FMath::Sqrt(double(I));
+			float Shine = 0.f;
+			for (int32 K = 1; K < 9; ++K) { for (int32 Side = -1; Side <= 1; ++Side) { Shine += Sim->GetMeadowGlow(Spot + FRotator(0, View.Yaw + Side * 25, 0).Vector() * K * 900.0); } }
+			if (Shine > Most) { Most = Shine; Where = Spot; }
+		}
+		Where.Z = Sim->GetLandHeight(Where) + View.Offset.Z;
+		Aim.Yaw = View.Yaw;
+		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
 	}
 	else if (View.Find == EFind::Sight)
 	{

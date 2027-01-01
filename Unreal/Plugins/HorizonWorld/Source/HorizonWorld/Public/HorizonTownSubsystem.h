@@ -106,6 +106,12 @@ public:
 	FVector KeepInside(const FVector& At) const;
 	/** 0 to 24. Drive the sun from this. */
 	UFUNCTION(BlueprintPure, Category = "Horizon") float GetHour() const;
+	/** How far the leaves have turned, from 0 in spring and summer to 1 at the height of autumn. */
+	UFUNCTION(BlueprintPure, Category = "Horizon") float GetAutumn() const;
+	/** Shows the leaves of another season, for pictures. Below zero goes back to the real one. */
+	void ForceAutumn(float Share) { ForcedAutumn = Share; }
+	/** How strongly the meadow shines at night here. */
+	float GetMeadowGlow(const FVector& Where) const;
 	UFUNCTION(BlueprintPure, Category = "Horizon") FHorizonWeather GetWeather() const;
 	/** The wind at this moment in centimetres per second, with gusts. */
 	FVector GetWind() const;
@@ -200,4 +206,5 @@ private:
 	/** Metres walked per simulated minute, so that people look natural at this day length. */
 	float WalkPace() const;
 	void WeatherGround(float Hours);
+	float ForcedAutumn = -1.f;
 };

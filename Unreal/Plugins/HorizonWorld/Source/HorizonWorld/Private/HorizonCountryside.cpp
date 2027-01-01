@@ -87,6 +87,9 @@ void AHorizonCountryside::BeginPlay()
 	{
 		Lit = UMaterialInstanceDynamic::Create(Glow, this);
 		Lit->SetScalarParameterValue(TEXT("Flat"), 1.f);
+		Shining = UMaterialInstanceDynamic::Create(Glow, this);
+		Shining->SetScalarParameterValue(TEXT("Flat"), 1.f);
+		for (int32 I = 0; I < hz::plants::Shapes; ++I) { GlowShapes.Add(HorizonShapes::Sculpted(this, [I] { hz::figure::Mesh M = hz::plants::glowgrass(I); for (hz::figure::V3& P : M.at) { P = P * 100.f; } return M; }())); }
 	}
 	Stone = Coat(Paint, FLinearColor(0.2f, 0.19f, 0.18f), 1.f);
 	Timber = Coat(Paint, FLinearColor(0.23f, 0.13f, 0.06f), 0.8f);
@@ -296,9 +299,11 @@ void AHorizonCountryside::Sow(FGrove& Out, UStaticMesh* Shape, UMaterialInterfac
 
 void AHorizonCountryside::PlantGrove(const FIntPoint& Where, bool bNear, FGrove& Out)
 {
-	const hz::Country& Land = *GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetCountry();
+	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
+	const hz::Country& Land = *Sim->GetCountry();
+	const float Autumn = Sim->GetAutumn();
 	constexpr int32 Sorts = hz::plants::Trees * hz::plants::Shapes;
-	TArray<FTransform> Trees[Sorts], Rocks;
+	TArray<FTransform> Trees[Sorts], Rocks, Tufts[hz::plants::Shapes];
 	TArray<FLinearColor> Dyes[Sorts];
 	Out.Trees = 0;
 	const int32 Across = FMath::RoundToInt32(GroveSize / TreeEvery);
@@ -315,7 +320,7 @@ void AHorizonCountryside::PlantGrove(const FIntPoint& Where, bool bNear, FGrove&
 			const float Z = Land.height(X, Y);
 			if (Z < Land.sea + 1.5f) { continue; }
 			const int32 Kind = Land.treeKind(X, Y, Z, Which), Sort = Kind * hz::plants::Shapes + I % hz::plants::Shapes;
-			const hz::Country::Colour Green = Land.leaves(Kind, X, Y, Rocky);
+			const hz::Country::Colour Green = Land.leaves(Kind, X, Y, Rocky, Autumn);
 			Trees[Sort].Add(FTransform(FRotator(0, Yaw, 0), FVector(X, Y, Z) * 100.0, FVector(Big, Big, Big * (0.9f + 0.2f * Rocky))));
 			Dyes[Sort].Add(FLinearColor(Green.r, Green.g, Green.b));
 			++Out.Trees;
@@ -325,8 +330,20 @@ void AHorizonCountryside::PlantGrove(const FIntPoint& Where, bool bNear, FGrove&
 			const float R = 0.6f + 5.f * FMath::Pow(Which, 5.f);
 			Rocks.Add(FTransform(FRotator(Big * 14, Yaw, 0), FVector(X, Y, Land.height(X, Y)) * 100.0, FVector(R, R, R * 0.9f)));
 		}
+		if (Shining && Soil == hz::Land::Meadow)
+		{
+			const float Glow = Land.glow(X, Y);
+			for (int32 K = 0; K < 5 && Glow > 0.f; ++K)
+			{
+				const float Gx = X + Dice.FRandRange(-4.f, 4.f), Gy = Y + Dice.FRandRange(-4.f, 4.f), Turn = Dice.FRandRange(0.f, 360.f), Large = Dice.FRandRange(0.7f, 1.3f);
+				if (Dice.FRand() > Glow) { continue; }
+				Tufts[K % hz::plants::Shapes].Add(FTransform(FRotator(0, Turn, 0), FVector(Gx, Gy, Land.height(Gx, Gy)) * 100.0, FVector(Large)));
+			}
+		}
 	}
 	Out.bNear = bNear;
+	Out.Autumn = Autumn;
+	for (int32 K = 0; K < hz::plants::Shapes; ++K) { if (Shining) { Sow(Out, GlowShapes[K], Shining, Tufts[K], {}, false, false); } }
 	for (int32 K = 0; K < Sorts; ++K) { Sow(Out, TreeShapes[K + (bNear ? 0 : Sorts)], Leaves, Trees[K], Dyes[K], bNear, true); }
 	if (!Rocks.IsEmpty())
 	{
@@ -473,7 +490,7 @@ void AHorizonCountryside::Look(const FVector& Eye, bool bAll)
 	};
 	Tend(Groves, GroveSize, GroveReach, 3,
 		[&](const FIntPoint& P, double Away, FGrove& Plot) { PlantGrove(P, Away < GroveNear, Plot); },
-		[](const FGrove& Plot, double Away) { return Plot.bNear ? Away > GroveNear + 40.0 : Away < GroveNear; });
+		[Autumn = GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetAutumn()](const FGrove& Plot, double Away) { return (Plot.bNear ? Away > GroveNear + 40.0 : Away < GroveNear) || FMath::Abs(Plot.Autumn - Autumn) > 0.12f; });
 	Tend(Swards, SwardSize, SwardReach, 4,
 		[&](const FIntPoint& P, double, FGrove& Plot) { SowSward(P, Plot); },
 		[](const FGrove&, double) { return false; });
@@ -492,29 +509,10 @@ void AHorizonCountryside::BuildSight(int32 Index, bool bSolid)
 	Mesh->SetRelativeScale3D(FVector(L.size));
 	Mesh->SetCollisionProfileName(bSolid ? TEXT("BlockAll") : TEXT("NoCollision"));
 	Mesh->RegisterComponent();
-	const hz::Country::Colour Green = Land.leaves(0, L.x, L.y, 0.5f);
-	int32 Section = 0;
-	for (const hz::figure::Mesh* Half : { &Shape->wood, &Shape->leaf, &Shape->glow })
-	{
-		if (Half->faces.empty()) { continue; }
-		const bool bLeaf = Half == &Shape->leaf, bGlow = Half == &Shape->glow;
-		TArray<FVector> At, Up;
-		TArray<FColor> Colours;
-		for (size_t I = 0; I < Half->at.size(); ++I)
-		{
-			const hz::figure::V3 &P = Half->at[I], &N = Half->out[I], &C = Half->colour[I];
-			At.Add(FVector(P.x, P.y, P.z) * 100.0);
-			Up.Add(FVector(N.x, N.y, N.z));
-			FLinearColor Dyed(C.x / 8.f, C.y / 8.f, C.z / 8.f);
-			if (bLeaf) { Dyed *= FLinearColor(Green.r, Green.g, Green.b); }
-			Dyed.A = 0.f;
-			Colours.Add(Dyed.ToFColor(true));
-		}
-		TArray<int32> Order(Half->faces.data(), static_cast<int32>(Half->faces.size()));
-		Mesh->CreateMeshSection(Section, At, Order, Up, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), bSolid && !bLeaf && !bGlow);
-		Mesh->SetMaterial(Section, bGlow && Lit ? Lit : Ancient);
-		++Section;
-	}
+	const hz::Country::Colour Green = Land.leaves(0, L.x, L.y, 0.5f, GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetAutumn());
+	if (!Shape->wood.faces.empty()) { HorizonShapes::Lay(Mesh, Shape->wood, Ancient, bSolid); }
+	if (!Shape->leaf.faces.empty()) { HorizonShapes::Lay(Mesh, Shape->leaf, Ancient, false, FLinearColor(Green.r, Green.g, Green.b)); }
+	if (!Shape->glow.faces.empty()) { HorizonShapes::Lay(Mesh, Shape->glow, Lit ? Lit : Ancient, false); }
 	UPointLightComponent* Lamp = nullptr;
 	if (bSolid && !Shape->glow.at.empty())
 	{
@@ -665,6 +663,7 @@ void AHorizonCountryside::UpdateWeather()
 	// It is lit at dusk and goes out at dawn, and nobody has ever been seen to do either.
 	const float Hour = Sim->GetHour(), Dark = FMath::Clamp(FMath::Max(Hour - 18.f, 6.5f - Hour) * 2.f, 0.f, 1.f);
 	if (Lit) { Lit->SetScalarParameterValue(TEXT("Strength"), 0.3f + 60.f * Dark); }
+	if (Shining) { Shining->SetScalarParameterValue(TEXT("Strength"), 0.25f + 5.f * Dark); }
 	for (const TPair<int32, FSight>& S : Sights)
 	{
 		if (UPointLightComponent* Lamp = S.Value.Lamp.Get()) { Lamp->SetVisibility(Dark > 0.f); Lamp->SetIntensity(90000.f * Dark); }

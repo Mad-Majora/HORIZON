@@ -10,6 +10,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonCountry.h"
+#include "HorizonMasonry.h"
 #include "HorizonShapes.h"
 #include "HorizonTownSubsystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -75,6 +76,7 @@ void AHorizonTownPreview::BeginPlay()
 	}
 	BuildGround();
 	BuildTown();
+	Adorn();
 }
 
 void AHorizonTownPreview::EndPlay(const EEndPlayReason::Type Reason)
@@ -208,10 +210,8 @@ void AHorizonTownPreview::BuildGround()
 			{
 				const double H = Dice.FRandRange(0.6f, 1.2f);
 				const int32 Fir = Dice.FRand() < 0.3f ? 1 : 0;
-				const int32 Grown = Trees[Fir]->AddInstance(FTransform(FRotator(0, Dice.FRandRange(0.f, 360.f), 0), FVector(Cx, Cy, Street) * 100.0, FVector(H)));
-				const hz::Country::Colour Green = GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetCountry()->leaves(Fir ? 3 : 0, static_cast<float>(GetActorLocation().X / 100.0 + Cx), static_cast<float>(GetActorLocation().Y / 100.0 + Cy), Dice.FRand());
-				const float Dye[] = { Green.r, Green.g, Green.b };
-				Trees[Fir]->SetCustomData(Grown, MakeArrayView(Dye), true);
+				const int32 Number = Trees[Fir]->AddInstance(FTransform(FRotator(0, Dice.FRandRange(0.f, 360.f), 0), FVector(Cx, Cy, Street) * 100.0, FVector(H)));
+				Grown.Add({ Fir, Number, static_cast<float>(GetActorLocation().X / 100.0 + Cx), static_cast<float>(GetActorLocation().Y / 100.0 + Cy), Dice.FRand() });
 				break;
 			}
 			case hz::Tile::Rock:
@@ -317,7 +317,7 @@ void AHorizonTownPreview::BuildTown()
 			// Two slopes that meet over the longer side.
 			const FVector2D Size = Top.GetSize(), Mid = Top.GetCenter();
 			const bool bRidgeX = Size.X >= Size.Y;
-			const double Half = (bRidgeX ? Size.Y : Size.X) / 2 + 0.4, Rise = Half * 0.7, Length = (bRidgeX ? Size.X : Size.Y) + 0.8;
+			const double Half = (bRidgeX ? Size.Y : Size.X) / 2 + 0.4, Rise = Half * hz::masonry::Pitch, Length = (bRidgeX ? Size.X : Size.Y) + 0.8;
 			const double Slope = FMath::Sqrt(Half * Half + Rise * Rise), Tilt = FMath::RadiansToDegrees(FMath::Atan2(Rise, Half));
 			for (int32 S = -1; S <= 1; S += 2)
 			{
@@ -429,6 +429,104 @@ void AHorizonTownPreview::BuildTown()
 	}
 }
 
+// The plain boxes above are what people bump into. This is what they see: how the Vale builds.
+void AHorizonTownPreview::Adorn()
+{
+	const hz::Town* Town = GetTown();
+	if (!Town || LeafPaint == Paint) { return; }  // without the painted material there are no colours to show
+	Masonry = Mix(this, LeafPaint, FLinearColor::White, EFinish::Open);
+	if (UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_Moon.M_Moon"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		LampLight = UMaterialInstanceDynamic::Create(Glow, this);
+		LampLight->SetScalarParameterValue(TEXT("Flat"), 1.f);
+	}
+	auto Join = [](hz::figure::Mesh& To, const hz::figure::Mesh& From)
+	{
+		const int32 First = static_cast<int32>(To.at.size());
+		To.at.insert(To.at.end(), From.at.begin(), From.at.end());
+		To.out.insert(To.out.end(), From.out.begin(), From.out.end());
+		To.colour.insert(To.colour.end(), From.colour.begin(), From.colour.end());
+		for (const int32 F : From.faces) { To.faces.push_back(First + F); }
+	};
+	auto Make = [this](bool bShadow)
+	{
+		UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this);
+		C->SetupAttachment(RootComponent);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(bShadow);
+		C->RegisterComponent();
+		return C;
+	};
+	// By quarters of the town, so that those out of sight cost nothing.
+	constexpr int32 Quarter = 32;
+	TMap<FIntPoint, hz::masonry::Work> Quarters;
+	auto In = [&](int32 Tx, int32 Ty) -> hz::masonry::Work& { return Quarters.FindOrAdd(FIntPoint(Tx / Quarter, Ty / Quarter)); };
+	Crowns = Make(true);
+	for (const hz::Place& Pl : Town->places())
+	{
+		if (Pl.outdoor || !Pl.built) { continue; }
+		const hz::masonry::Work Whole = hz::masonry::dress(Pl);
+		hz::masonry::Work& Here = In(Pl.tx, Pl.ty);
+		Join(Here.walls, Whole.walls);
+		Join(Here.glow, Whole.glow);
+		if (!bDrawRoofs || Whole.crown.faces.empty()) { continue; }
+		RoofCrowns.Add({ Pl.id, Crowns->GetNumSections() });
+		HorizonShapes::Lay(Crowns, Whole.crown, Masonry, false);
+	}
+	const hz::TownMap& Map = Town->map();
+	for (int32 Y = 0; Y < Map.h; ++Y)
+	{
+		for (int32 X = 0; X < Map.w; ++X)
+		{
+			// Lamps hang in the trees beside the streets.
+			if (Map.at(X, Y) != hz::Tile::Tree || (X * 31 + Y * 17) % 5 > 2) { continue; }
+			bool bStreet = false;
+			for (int32 Dy = -2; Dy <= 2; ++Dy)
+			{
+				for (int32 Dx = -2; Dx <= 2; ++Dx)
+				{
+					if (X + Dx < 0 || Y + Dy < 0 || X + Dx >= Map.w || Y + Dy >= Map.h) { continue; }
+					const hz::Tile T = Map.at(X + Dx, Y + Dy);
+					bStreet |= T == hz::Tile::Road || T == hz::Tile::Paving;
+				}
+			}
+			if (!bStreet) { continue; }
+			const double Turn = X * 1.7 + Y * 2.3;
+			const FVector At((X + 0.5) * hz::kTile + FMath::Cos(Turn) * 1.1, (Y + 0.5) * hz::kTile + FMath::Sin(Turn) * 1.1, Street + 3.1);
+			hz::masonry::treeLamp(In(X, Y), { static_cast<float>(At.X), static_cast<float>(At.Y), static_cast<float>(At.Z) }, static_cast<uint32>(X * 991 + Y));
+			Flames.Add({ GetActorLocation() + (At - FVector(0, 0, 0.3)) * 100.0, true });
+		}
+	}
+	const hz::masonry::Work Wall = hz::masonry::ramparts(Map);
+	hz::masonry::Work& First = In(0, 0);
+	Join(First.walls, Wall.walls);
+	Join(First.walls, Wall.crown);
+	Join(First.glow, Wall.glow);
+	for (const TPair<FIntPoint, hz::masonry::Work>& Q : Quarters)
+	{
+		UProceduralMeshComponent* C = Make(false);
+		if (!Q.Value.walls.faces.empty()) { HorizonShapes::Lay(C, Q.Value.walls, Masonry, false); }
+		if (LampLight && !Q.Value.glow.faces.empty()) { HorizonShapes::Lay(C, Q.Value.glow, LampLight, false); }
+	}
+	UE_LOG(LogTemp, Display, TEXT("Dressed %d roofs in %d quarters of town %d"), RoofCrowns.Num(), Quarters.Num(), TownIndex);
+}
+
+void AHorizonTownPreview::DyeTrees()
+{
+	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
+	const float Autumn = Sim->GetAutumn();
+	if (FMath::Abs(Autumn - ShownAutumn) < 0.08f) { return; }
+	ShownAutumn = Autumn;
+	UInstancedStaticMeshComponent* Trees[] = { Parts.FindRef(TEXT("Broadleaves")), Parts.FindRef(TEXT("Firs")) };
+	for (const FGrown& G : Grown)
+	{
+		const hz::Country::Colour Green = Sim->GetCountry()->leaves(G.Kind ? 3 : 0, G.X, G.Y, G.Luck, Autumn);
+		const float Dye[] = { Green.r, Green.g, Green.b };
+		if (Trees[G.Kind]) { Trees[G.Kind]->SetCustomData(G.Instance, MakeArrayView(Dye), false); }
+	}
+	for (UInstancedStaticMeshComponent* T : Trees) { if (T) { T->MarkRenderStateDirty(); } }
+}
+
 void AHorizonTownPreview::HangCloth(const FVector& Metres, double Yaw, float Width, float Height, const FLinearColor& Color, bool bLaundry)
 {
 	UHorizonCloth* Cloth = NewObject<UHorizonCloth>(this);
@@ -490,6 +588,14 @@ void AHorizonTownPreview::UpdateRoofs()
 	const hz::Town* Town = GetTown();
 	const TObjectPtr<UInstancedStaticMeshComponent>* Roofs = Parts.Find(TEXT("Roofs"));
 	if (!Town || !Roofs) { return; }
+	for (FCrown& Crown : RoofCrowns)
+	{
+		if (Crown.Place >= static_cast<int32>(Town->places().size())) { continue; }
+		const bool bFallen = Town->places()[static_cast<size_t>(Crown.Place)].damage >= 0.5f;
+		if (bFallen == Crown.bFallen) { continue; }
+		Crown.bFallen = bFallen;
+		Crowns->SetMeshSectionVisible(Crown.Section, !bFallen);
+	}
 	for (FRoof& Half : RoofHalves)
 	{
 		if (Half.Place >= static_cast<int32>(Town->places().size())) { continue; }
@@ -512,6 +618,9 @@ void AHorizonTownPreview::UpdateLights(float DeltaTime, float Hour)
 	{
 		UntilRelight = 0.5f;
 		UpdateRoofs();
+		DyeTrees();
+		// A lamp in every window, from dusk until dawn.
+		if (LampLight) { LampLight->SetScalarParameterValue(TEXT("Strength"), 0.3f + 14.f * FMath::Clamp(FMath::Max(Hour - 17.5f, 7.f - Hour) * 1.5f, 0.f, 1.f)); }
 		FVector Eye = GetActorLocation();
 		if (const APlayerController* Player = GetWorld()->GetFirstPlayerController())
 		{

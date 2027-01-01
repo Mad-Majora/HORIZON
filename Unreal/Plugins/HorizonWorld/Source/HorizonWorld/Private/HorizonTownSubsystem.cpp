@@ -91,6 +91,15 @@ int32 UHorizonTownSubsystem::GetLandmark(const FVector& At) const
 }
 
 float UHorizonTownSubsystem::GetDistanceToTown(const FVector& At) const { return Country ? Country->toSettlement(static_cast<float>(At.X / 100.0), static_cast<float>(At.Y / 100.0)) * 100.f : 0.f; }
+float UHorizonTownSubsystem::GetAutumn() const
+{
+	if (ForcedAutumn >= 0.f) { return ForcedAutumn; }
+	if (!Region) { return 0.f; }
+	const hz::Date Day = hz::dateOf(Region->now());
+	const float Since = static_cast<float>(Day.dayOfYear - 2 * hz::kDaysPerSeason);  // days since autumn began
+	return FMath::SmoothStep(-8.f, 24.f, Since) * (1.f - 0.5f * FMath::SmoothStep(70.f, 100.f, Since));
+}
+float UHorizonTownSubsystem::GetMeadowGlow(const FVector& Where) const { return Country ? Country->glow(static_cast<float>(Where.X / 100.0), static_cast<float>(Where.Y / 100.0)) : 0.f; }
 float UHorizonTownSubsystem::GetTreeChance(const FVector& Where) const { return Country ? Country->trees(static_cast<float>(Where.X / 100.0), static_cast<float>(Where.Y / 100.0)) : 0.f; }
 
 float UHorizonTownSubsystem::GetLandHeight(const FVector& At) const { return Country ? Country->height(static_cast<float>(At.X / 100.0), static_cast<float>(At.Y / 100.0)) * 100.f : 0.f; }

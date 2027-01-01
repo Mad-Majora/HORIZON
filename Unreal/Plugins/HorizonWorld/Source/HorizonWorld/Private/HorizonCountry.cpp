@@ -606,12 +606,25 @@ int Country::treeKind(float x, float y, float z, float luck) const
 	return group < -0.1f || luck > 0.92f ? Birch : Oak;
 }
 
-Country::Colour Country::leaves(int kind, float x, float y, float luck) const
+Country::Colour Country::leaves(int kind, float x, float y, float luck, float autumn) const
 {
-	const Colour green[5] = {{0.1f, 0.19f, 0.035f}, {0.23f, 0.24f, 0.05f}, {0.055f, 0.13f, 0.05f}, {0.035f, 0.095f, 0.045f}, {0.1f, 0.1f, 0.05f}}, turned[5] = {{0.3f, 0.2f, 0.035f}, {0.42f, 0.28f, 0.035f}, {0.1f, 0.15f, 0.05f}, {0.05f, 0.11f, 0.06f}, {0.1f, 0.1f, 0.05f}};
-	const float gold = std::clamp(ease(0.12f, 0.45f, rough(seed_ + 33, x / 130, y / 130, 3) + (luck - 0.5f) * 0.5f), 0.0f, 0.85f), light = 0.85f + 0.3f * luck;
-	const Colour &a = green[std::clamp(kind, 0, 4)], &b = turned[std::clamp(kind, 0, 4)];
-	return {mix(a.r, b.r, gold) * light, mix(a.g, b.g, gold) * light, mix(a.b, b.b, gold) * light, 0};
+	// The Vale is known by its emberleaf: here and there a copper tree all year, and every old wood red in autumn.
+	const Colour green[5] = {{0.1f, 0.19f, 0.035f}, {0.2f, 0.24f, 0.05f}, {0.055f, 0.13f, 0.05f}, {0.035f, 0.095f, 0.045f}, {0.1f, 0.1f, 0.05f}};
+	const Colour copper[5] = {{0.36f, 0.15f, 0.03f}, {0.42f, 0.26f, 0.035f}, {0.1f, 0.14f, 0.045f}, {0.045f, 0.1f, 0.05f}, {0.1f, 0.1f, 0.05f}};
+	const Colour red[5] = {{0.44f, 0.07f, 0.018f}, {0.52f, 0.22f, 0.025f}, {0.12f, 0.13f, 0.04f}, {0.05f, 0.1f, 0.045f}, {0.1f, 0.1f, 0.05f}};
+	kind = std::clamp(kind, 0, 4);
+	const float patch = rough(seed_ + 33, x / 130, y / 130, 3) + (luck - 0.5f) * 0.5f, hint = ease(0.2f, 0.42f, patch) * 0.9f;
+	// Not every tree turns on the same day.
+	const float turned = ease(0, 0.45f, autumn * 1.45f - 0.5f + patch * 0.5f + 0.25f * luck), light = 0.8f + 0.4f * luck;
+	const Colour &a = green[kind], &b = copper[kind], &c = red[kind];
+	auto one = [&](float g, float h, float r) { return mix(mix(g, h, std::max(hint, std::min(1.0f, turned * 2) * 0.8f)), r, turned * (0.65f + 0.35f * luck)) * light; };
+	return {one(a.r, b.r, c.r), one(a.g, b.g, c.g), one(a.b, b.b, c.b), 0};
+}
+
+float Country::glow(float x, float y) const
+{
+	if (land(x, y) != Land::Meadow || toRoad(x, y) < 1.5f || toWater(x, y) < 2 || toSettlement(x, y) < 8) { return 0; }
+	return ease(0.04f, 0.2f, rough(seed_ + 51, x / 110, y / 110, 3));
 }
 
 Country::Colour Country::colour(float x, float y, float z, float steepness) const

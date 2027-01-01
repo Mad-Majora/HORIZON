@@ -82,6 +82,7 @@ bool FHorizonTownRunsTest::RunTest(const FString& Parameters)
 
 		TestTrue(FString::Printf(TEXT("There are loose things to pick up (%d)"), Preview->GetPropCount()), Preview->GetPropCount() > 50);
 		TestTrue(FString::Printf(TEXT("Fires are lit (%d)"), Preview->GetLitCount()), Preview->GetLitCount() > 0);
+		TestTrue(FString::Printf(TEXT("Buildings have their painted roofs on (%d)"), Preview->GetDressedCount()), Preview->GetDressedCount() > 40);
 
 		// People: by day some are up and doing things, by night they lie in bed.
 		TActorIterator<AHorizonFolk> Folk(World);
