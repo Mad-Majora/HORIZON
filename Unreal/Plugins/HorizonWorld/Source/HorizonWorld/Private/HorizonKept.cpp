@@ -197,7 +197,10 @@ void AHorizonKept::Tick(float DeltaTime)
 				Pet.bHere = Where >= 0 && Where < static_cast<hz::Id>(Here->places().size());
 				if (Pet.bHere)
 				{
-					if (A.kind == hz::Kin::Dog && A.owner >= 0 && !bMine) { Pet.Owner = Here->localOf(A.owner); }
+					if (A.kind == hz::Kin::Dog && A.owner >= 0 && !bMine)
+					{
+						for (const hz::Person& P : Here->people()) { if (P.soul == A.owner && P.alive && P.inTown) { Pet.Owner = P.id; break; } }
+					}
 					const hz::Place& Pl = Here->places()[static_cast<size_t>(Where)];
 					const FVector Out = Pl.facing == 0 ? FVector(0, 1, 0) : Pl.facing == 1 ? FVector(-1, 0, 0) : Pl.facing == 2 ? FVector(0, -1, 0) : FVector(1, 0, 0), Side(-Out.Y, Out.X, 0);
 					FVector Spot = Pl.outdoor ? FVector(Pl.tx + Pl.tw / 2.0, Pl.ty + Pl.th / 2.0, 0) * (hz::kTile * 100.0) : FVector(Pl.doorX + 0.5, Pl.doorY + 0.5, 0) * (hz::kTile * 100.0);
