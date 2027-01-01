@@ -793,6 +793,24 @@ static void delver() {
   printf("%d places entered, %d halls, %d fights, %d laid to rest, %d opened, %d sold, %d given back, %d saved, %d times badly hurt, nerve %.0f\n", entered, halls, fights, named, opened, sold, given, saved, hurt, top);
 }
 
+// The same places, for somebody the game has already walked to the door. They come out where they went in.
+static void wayfarer() {
+  Region r = region(5); r.addPlayer(0, "Ryn", "Ashford"); r.advance(8 * 60); const Depths& w = r.depths(); int entered = 0, halls = 0, out = 0;
+  auto me = [&]() -> const Person& { const Town& t = r.town(r.playerTown()); return t.people()[(size_t)t.player()]; }; auto flee = [&]() { for (int k = 0; k < 8 && !r.facingText().empty(); ++k) r.face(Stance::Run); return r.facingText().empty(); };
+  for (int mark = 0; mark < (int)w.delves.size() && entered < 14; ++mark) {
+    const Mark& m = r.history().marks[(size_t)mark]; if (me().injury > 0.2f) { CHECK(r.placePlayer(0).ok); r.advance(12 * kDay); } const Vec2 door{(float)m.x + 0.9f, (float)m.y + 0.2f}; CHECK(r.placeOutside({door.x > 4 ? door.x - 3 : door.x + 3, door.y})); CHECK(!r.enter(mark, 0, 0).ok, "from far off"); CHECK(r.placeOutside(door));
+    if (!flee()) continue;
+    const float coin = r.town(r.playerTown()).households()[(size_t)me().household].coin; const int torches = coin > 20 ? 4 : 0; const Minute t0 = r.now(); CHECK(!r.enter(mark, 1, 0).ok, "helpers out of nowhere"); const DeedResult in = r.enter(mark, 0, torches); if (!in.ok) { CHECK(!in.text.empty()); continue; }
+    ++entered; CHECK(w.inside == mark && r.now() == t0 && r.playerOutside() && me().away && !me().inTown); CHECK(!r.placeOutside(door) && !r.placePlayer(0).ok); wholeRegion(r);
+    { Region z; CHECK(z.load(r.save()) && z.hash() == r.hash()); z.advance(300); r.advance(300); CHECK(z.hash() == r.hash() && r.facingText().empty(), "met by something from outside"); if (entered == 2) { z.advance(5 * kDay); CHECK(z.depths().inside < 0 && z.playerOutside()); wholeRegion(z); } }
+    const Delve& d = w.delves[(size_t)mark];
+    for (int turn = 0; turn < 60 && w.inside >= 0; ++turn) { if (w.haunt >= 0 || w.band >= 0) { r.stand(r.deepOdds(Stance::Fight) > 0.45f ? Stance::Fight : turn % 2 ? Stance::Run : Stance::Hide); continue; } const int k = turn * 7 % (int)d.gaps.size(); const Gap g = d.gaps[(size_t)k]; if (g.a != w.at && g.b != w.at) continue; if (g.shut) { r.force(k); continue; } halls += r.step(g.a == w.at ? g.b : g.a, true).ok; }
+    for (int k = 0; k < 60 && w.inside >= 0; ++k) { if (w.haunt >= 0 || w.band >= 0) { r.stand(k % 2 ? Stance::Run : Stance::Hide); continue; } out += r.leaveDeep().ok; }
+    CHECK(w.inside < 0 && r.playerOutside() && me().away && !me().inTown && me().alive); CHECK(std::fabs(r.playerCell().x - door.x) < 0.01f); wholeRegion(r); CHECK(r.placeOutside(door));
+  }
+  CHECK(r.placePlayer(1).ok && !r.playerOutside() && me().inTown); wholeRegion(r); CHECK(entered >= 8 && halls > 8 && out > 4, "%d entered, %d halls, %d left", entered, halls, out); printf("%d places entered on foot, %d halls, walked out of %d\n", entered, halls, out);
+}
+
 static Region hamlet(uint64_t seed) { RegionConfig c; c.seed = seed; c.towns = 1; c.villages = 2; return Region(c); }  // small enough to live a whole life in
 
 static void lifeOf(uint64_t seed) {
@@ -974,7 +992,7 @@ static void founding() {
 }
 
 int main(int c, char** v) {
-  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"depths", depths}, {"delver", delver}, {"strolling", strolling}, {"placing", placing}, {"roaming", roaming}, {"magic", magic}, {"gifted", gifted}, {"skyline", skyline}, {"matter", matter}, {"hands", hands}, {"raising", raising}, {"founding", founding}, {"settling", settling}, {"rooted", rooted}, {"heirs", heirs}, {"lineage", lineage}, {"year_a", year_a}, {"believing", believing}, {"crown_a", crown_a}, {"crown_b", crown_b}, {"peoples", peoples}, {"mana", mana}, {"court_a", court_a}, {"court_b", court_b}, {"verdicts", verdicts}, {"righted", righted}, {"gallows", gallows}, {"festival", festival}, {"kindred", kindred}, {"year_b", year_b}};
+  struct { const char* n; void (*f)(); } all[] = {{"world", world}, {"determinism", determinism}, {"save", save}, {"longrun_a", longrun_a}, {"longrun_b", longrun_b}, {"longrun_c", longrun_c}, {"society", society}, {"gossip", gossip}, {"player", player}, {"disaster", disaster}, {"fuzz", fuzz}, {"land", land}, {"roadwise", roadwise}, {"carried", carried}, {"roads", roads}, {"everywhere", everywhere}, {"past", past}, {"power", power}, {"career", career}, {"doorways", doorways}, {"wilds", wilds}, {"hunter", hunter}, {"depths", depths}, {"delver", delver}, {"wayfarer", wayfarer}, {"strolling", strolling}, {"placing", placing}, {"roaming", roaming}, {"magic", magic}, {"gifted", gifted}, {"skyline", skyline}, {"matter", matter}, {"hands", hands}, {"raising", raising}, {"founding", founding}, {"settling", settling}, {"rooted", rooted}, {"heirs", heirs}, {"lineage", lineage}, {"year_a", year_a}, {"believing", believing}, {"crown_a", crown_a}, {"crown_b", crown_b}, {"peoples", peoples}, {"mana", mana}, {"court_a", court_a}, {"court_b", court_b}, {"verdicts", verdicts}, {"righted", righted}, {"gallows", gallows}, {"festival", festival}, {"kindred", kindred}, {"year_b", year_b}};
   for (auto& t : all) if (c < 2 || !strcmp(v[1], t.n)) t.f();
   printf("%d checks, %d failed\n", checks, fails); return fails ? 1 : 0;
 }

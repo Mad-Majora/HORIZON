@@ -5,7 +5,7 @@
 #include "Templates/UniquePtr.h"
 #include "HorizonTownSubsystem.generated.h"
 
-namespace hz { class Town; class Region; class Country; }
+namespace hz { class Town; class Region; class Country; struct DeedResult; namespace depths { struct Plan; } }
 
 UENUM(BlueprintType)
 enum class EHorizonTopic : uint8 { Greeting, Self, Work, Family, Feelings, News, Dream, About, Town, Farewell };
@@ -40,7 +40,7 @@ struct HORIZONWORLD_API FHorizonResident
 struct FHorizonStanding { int32 Id = -1; FVector Location = FVector::ZeroVector; bool bWalking = false; };
 
 /** One list of things the player can do now, numbered from 0. */
-struct FHorizonSheet { FString Title, Note; TArray<FString> Labels; TArray<bool> Dark; };
+struct FHorizonSheet { FString Title, Note; TArray<FString> Labels; TArray<bool> Dark; bool bNext = false; };  // bNext: the last choice led here
 
 USTRUCT(BlueprintType)
 struct HORIZONWORLD_API FHorizonWeather
@@ -125,7 +125,29 @@ public:
 	/** A spot in the street facing the tavern's front door, on the ground. */
 	bool GetStart(FVector& OutFeet, FRotator& OutFacing) const;
 	/** Tells the simulation where the player stands, so that deeds are seen by whoever is there. Takes no simulated time. */
-	void PlacePlayer(const FVector& Feet);
+	void PlacePlayer(const FVector& Feet, bool bCareful = true);
+
+	// Inside an old place. Its halls are built high over the spot where it stands, out of sight of everything else.
+	bool IsInside() const;
+	/** The corner its halls are measured from. */
+	FVector GetHallOrigin() const;
+	/** 0 under the open sky, 1 in a hall where no daylight comes. */
+	float GetShelter(const FVector& Eye) const;
+	/** Where somebody would stand in the middle of a hall of the place the player is in, and how wide and deep it is. */
+	bool GetHall(int32 Index, FVector& OutFeet, FVector2D& OutSize) const;
+	/** Minutes of torchlight left. */
+	int32 GetTorchlight() const;
+	/** True once when the player has to be somewhere else: going in, coming out, or driven back. */
+	bool TakeMove(FVector& OutFeet);
+	/** Keeps these feet in the hall where something is facing the player, and on a floor. */
+	FVector KeepInHall(const FVector& Feet) const;
+	/** What is within reach of someone inside who looks this way, in a few words, or empty. */
+	FString GetAtHand(const FVector& Eye, const FVector& Direction) const;
+	/** Takes, reads, opens or climbs it, and says how that went. */
+	FString UseAtHand(const FVector& Eye, const FVector& Direction);
+	/** Names of the dead that the player has read here, to call out to whatever stands before them. */
+	TArray<FString> GetNamesKnown() const;
+	FString SayName(int32 Which);
 	/** The name of that place. */
 	FString GetPlayerPlace() const;
 	/** The person nearest the middle of the view, or -1. */
@@ -190,6 +212,9 @@ public:
 private:
 	TUniquePtr<hz::Region> Region;
 	TUniquePtr<hz::Country> Country;
+	TUniquePtr<hz::depths::Plan> Halls;
+	int32 Inside = -1, Hall = -1;  // as of the last look
+	TOptional<FVector> Move, Doorstep;
 	int32 Home = 0, Here = 0, Lay = 0, Roads = -1;
 	double Fraction = 0.0;
 	struct FOffered;
@@ -203,6 +228,11 @@ private:
 	TOptional<FHorizonWeather> Forced;
 	float GroundWet = 0.f, SnowCover = 0.f;
 
+	/** Notices that the player has gone in or out, or is in another hall. */
+	void Attend(bool bMove = true);
+	/** Just inside the front door of a building of this town, or the middle of an open place. */
+	TOptional<FVector> GetFoothold(int32 Place) const;
+	FString Reach(const FVector& Eye, const FVector& Direction, TFunction<hz::DeedResult()>* Act) const;
 	void SettleGround();
 	void LayOut();
 	void Survey();

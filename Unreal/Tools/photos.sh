@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Takes pictures of the town on a machine with no graphics card. Mesa's
 # "lavapipe" does the drawing on the processor, so it is very slow.
-# usage (as root, after in-engine.sh build): photos.sh <engine folder> <shader cache folder>
+# usage (as root, after in-engine.sh build): photos.sh <engine folder> <shader cache folder> [first digits of the pictures wanted]
 set -euo pipefail
 root=$1 cache=$2
 repo=$(cd "$(dirname "$0")/../.." && pwd)
@@ -26,7 +26,7 @@ setpriv --reuid "$user" --regid "$group" --clear-groups env -i HOME=/home/ue4 US
   timeout 105m /home/ue4/UnrealEngine/Engine/Binaries/Linux/UnrealEditor /horizon/Unreal/HORIZON.uproject \
   -game -RenderOffscreen -vulkan -AllowCPUDevices -ResX=1280 -ResY=720 -ForceRes -UseFixedTimeStep -FPS=30 \
   -unattended -nosound -nosplash -nothreadtimeout -stdout -FullStdOutLogOutput \
-  -HorizonPhotos=/horizon/Unreal/Saved/Photos || echo "Unreal ended with code $?"
+  -HorizonPhotos=/horizon/Unreal/Saved/Photos ${3:+"-HorizonShots=$3"} || echo "Unreal ended with code $?"
 chmod -R a+rX "$cache"
 du -sh "$cache"
 ls -la "$repo/Unreal/Saved/Photos"

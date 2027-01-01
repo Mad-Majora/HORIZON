@@ -4,11 +4,12 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonCountry.h"
+#include "HorizonDepths.h"
 #include "HorizonDoings.h"
 #include "Stats/Stats.h"
 #include "horizon/region.h"
 
-struct UHorizonTownSubsystem::FOffered { std::vector<hz::Sheet> Sheets; };
+struct UHorizonTownSubsystem::FOffered { std::vector<hz::Sheet> Sheets; hz::Bench Bench; };
 
 // The generated code destroys the TUniquePtr members, so it has to be compiled here, where their types are complete.
 #include UE_INLINE_GENERATED_CPP_BY_NAME(HorizonTownSubsystem)
@@ -98,6 +99,11 @@ FVector UHorizonTownSubsystem::GetTownOrigin(int32 Index) const
 
 FString UHorizonTownSubsystem::GetWhereabouts() const
 {
+	if (IsInside())
+	{
+		const hz::Depths& W = Region->depths();
+		return FString::Printf(TEXT("%s, %s"), *ToF(hz::hallName(W.delves[static_cast<size_t>(W.inside)].halls[static_cast<size_t>(W.at)].kind)), *ToF(Region->history().marks[static_cast<size_t>(W.inside)].name));
+	}
 	const APlayerController* Player = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	const APawn* Body = Player ? Player->GetPawn() : nullptr;
 	const int32 Mark = Body ? GetLandmark(Body->GetActorLocation()) : -1;
@@ -212,9 +218,25 @@ bool UHorizonTownSubsystem::GetStart(FVector& OutFeet, FRotator& OutFacing) cons
 	return false;
 }
 
-void UHorizonTownSubsystem::PlacePlayer(const FVector& Feet)
+void UHorizonTownSubsystem::PlacePlayer(const FVector& Feet, bool bCareful)
 {
 	if (!Region) { return; }
+	if (IsInside())
+	{
+		Attend();
+		const FVector Spot = (Feet - GetHallOrigin()) / 100.0;
+		const int32 To = Halls ? Halls->hallAt({ static_cast<float>(Spot.X), static_cast<float>(Spot.Y), static_cast<float>(Spot.Z) }) : -1;
+		if (Move || To < 0 || To == Hall) { return; }
+		++Changes;
+		const hz::DeedResult Told = Region->step(To, bCareful);
+		Region->sync();
+		if (Told.ok && Region->depths().inside == Inside && Region->depths().at == To) { Hall = To; }
+		else if (Region->depths().inside == Inside) { Hall = -1; }  // turned back at the threshold
+		Attend();
+		if (!Told.text.empty()) { Notice = ToF(Told.text); }
+		return;
+	}
+	Doorstep = Feet;
 	// The nearest settlement, but do not flutter between two that are as near.
 	auto Away = [&](int32 I)
 	{
@@ -280,6 +302,21 @@ int32 UHorizonTownSubsystem::FindResident(const FVector& Eye, const FVector& Dir
 
 bool UHorizonTownSubsystem::FindStairs(const FVector& InFeet, bool bUp, FVector& OutFeet) const
 {
+	if (IsInside())
+	{
+		if (!Halls) { return false; }
+		const FVector Corner = GetHallOrigin(), Spot = (InFeet - Corner) / 100.0;
+		const int32 At = Region->depths().at;
+		for (const hz::depths::Steps& S : Halls->steps)
+		{
+			const bool bDown = S.upper == At;
+			if ((!bDown && S.lower != At) || FVector2D::Distance(FVector2D(Spot.X, Spot.Y), FVector2D(S.top.x, S.top.y)) > 1.75) { continue; }
+			const hz::figure::V3& To = bDown ? S.below : S.above;
+			OutFeet = Corner + FVector(To.x, To.y, To.z) * 100.0;
+			return true;
+		}
+		return false;
+	}
 	const hz::Town* Town = GetTown();
 	if (!Town) { return false; }
 	const FVector Origin = GetTownOrigin(Here), Feet = InFeet - Origin;
@@ -408,10 +445,207 @@ bool UHorizonTownSubsystem::FindBeasts(int32 Kind, const FVector& Near, FVector&
 	return Least < TNumericLimits<double>::Max();
 }
 
-FString UHorizonTownSubsystem::GetThreat() const { return Region ? ToF(Region->facingText()) : FString(); }
+FString UHorizonTownSubsystem::GetThreat() const { return !Region ? FString() : ToF(IsInside() ? Region->deepFacing() : Region->facingText()); }
+
+bool UHorizonTownSubsystem::IsInside() const { return Region && Region->depths().inside >= 0; }
+int32 UHorizonTownSubsystem::GetTorchlight() const { return Region ? Region->depths().light : 0; }
+
+FVector UHorizonTownSubsystem::GetHallOrigin() const
+{
+	if (!IsInside() || !Country) { return FVector::ZeroVector; }
+	const hz::Country::Landmark& L = Country->landmarks[static_cast<size_t>(Region->depths().inside)];
+	return FVector(L.x - 32.f, L.y, L.z + 1500.f) * 100.0;
+}
+
+float UHorizonTownSubsystem::GetShelter(const FVector& Eye) const
+{
+	if (!IsInside() || !Halls) { return 0.f; }
+	const FVector Spot = (Eye - GetHallOrigin()) / 100.0;
+	const int32 In = Halls->hallAt({ static_cast<float>(Spot.X), static_cast<float>(Spot.Y), static_cast<float>(Spot.Z) });
+	return Halls->halls[static_cast<size_t>(In >= 0 ? In : Region->depths().at)].sky ? 0.f : 1.f;
+}
+
+bool UHorizonTownSubsystem::GetHall(int32 Index, FVector& OutFeet, FVector2D& OutSize) const
+{
+	if (!IsInside() || !Halls || Index < 0 || Index >= static_cast<int32>(Halls->halls.size())) { return false; }
+	const hz::depths::Chamber& C = Halls->halls[static_cast<size_t>(Index)];
+	OutFeet = GetHallOrigin() + FVector(C.x + C.w / 2, C.y + C.h / 2, C.floor) * 100.0;
+	OutSize = FVector2D(C.w, C.h) * 100.0;
+	return true;
+}
+
+void UHorizonTownSubsystem::Attend(bool bMove)
+{
+	const hz::Depths& W = Region->depths();
+	auto Stand = [this](const hz::figure::V3& At) { return GetHallOrigin() + FVector(At.x, At.y, At.z) * 100.0; };
+	if (W.inside != Inside)
+	{
+		const int32 Was = Inside;
+		Inside = W.inside;
+		Hall = Inside >= 0 ? W.at : -1;
+		Halls.Reset();
+		if (Inside >= 0)
+		{
+			Halls = MakeUnique<hz::depths::Plan>(hz::depths::plan(W.delves[static_cast<size_t>(Inside)]));
+			if (bMove) { Move = Stand(Halls->door); }
+		}
+		else if (bMove)
+		{
+			// Back where they went in, or beside the place if nobody knows where that was.
+			const hz::Country::Landmark& L = Country->landmarks[static_cast<size_t>(Was)];
+			FVector Feet = Doorstep ? *Doorstep : FVector(L.x + L.flat + 3.f, L.y, 0.f) * 100.0;
+			if (!Region->playerOutside()) { FRotator Unused; GetStart(Feet, Unused); }
+			else { Feet.Z = GetLandHeight(Feet); }
+			Move = Feet;
+		}
+		return;
+	}
+	if (Inside < 0 || W.at == Hall) { return; }
+	Hall = W.at;
+	if (bMove && Halls) { Move = Stand(Halls->halls[static_cast<size_t>(Hall)].middle()); }
+}
+
+TOptional<FVector> UHorizonTownSubsystem::GetFoothold(int32 Place) const
+{
+	const hz::Town* Town = GetTown();
+	if (!Town || Place < 0 || Place >= static_cast<int32>(Town->places().size())) { return {}; }
+	const hz::Place& Pl = Town->places()[static_cast<size_t>(Place)];
+	const FVector Corner = GetTownOrigin(Here);
+	if (!Pl.outdoor && Pl.built)
+	{
+		const FVector Inward = Pl.facing == 0 ? FVector(0, -1, 0) : Pl.facing == 1 ? FVector(1, 0, 0) : Pl.facing == 2 ? FVector(0, 1, 0) : FVector(-1, 0, 0);
+		for (const hz::Door& D : Pl.doors) { if (D.b == -1) { return Corner + FVector(D.x * 100.0, D.y * 100.0, 0) + Inward * 110.0; } }
+	}
+	if (!Pl.outdoor) { return {}; }  // a plot with nothing on it yet, where they are standing already
+	return Corner + FVector((Pl.tx + Pl.tw / 2.0) * hz::kTile * 100.0, (Pl.ty + Pl.th / 2.0) * hz::kTile * 100.0, -StreetDrop);
+}
+
+bool UHorizonTownSubsystem::TakeMove(FVector& OutFeet)
+{
+	if (!Move) { return false; }
+	OutFeet = *Move;
+	Move.Reset();
+	return true;
+}
+
+FVector UHorizonTownSubsystem::KeepInHall(const FVector& Feet) const
+{
+	if (!IsInside() || !Halls) { return Feet; }
+	const hz::Depths& W = Region->depths();
+	const hz::depths::Chamber& C = Halls->halls[static_cast<size_t>(W.at)];
+	const FVector Origin = GetHallOrigin(), Spot = (Feet - Origin) / 100.0;
+	const bool bFacing = W.haunt >= 0 || W.band >= 0;
+	// On the steps to another level, and not fallen through the floor.
+	const int32 In = Halls->hallAt({ static_cast<float>(Spot.X), static_cast<float>(Spot.Y), static_cast<float>(Spot.Z) });
+	if (!bFacing && In >= 0 && Spot.Z > Halls->halls[static_cast<size_t>(In)].floor - 0.3) { return Feet; }
+	if (Spot.Z < C.floor - 0.8)
+	{
+		const hz::figure::V3 M = C.middle();
+		return Origin + FVector(M.x, M.y, M.z) * 100.0;
+	}
+	if (!bFacing) { return Feet; }
+	return Origin + FVector(FMath::Clamp(Spot.X, C.x + 0.35, C.x + C.w - 0.35), FMath::Clamp(Spot.Y, C.y + 0.35, C.y + C.h - 0.35), Spot.Z) * 100.0;
+}
+
+FString UHorizonTownSubsystem::Reach(const FVector& Eye, const FVector& Direction, TFunction<hz::DeedResult()>* Act) const
+{
+	if (!IsInside() || !Halls) { return FString(); }
+	const hz::Depths& W = Region->depths();
+	if (W.haunt >= 0 || W.band >= 0) { return FString(); }
+	const hz::Delve& D = W.delves[static_cast<size_t>(W.inside)];
+	const FVector Origin = GetHallOrigin();
+	hz::Region* R = Region.Get();
+	FString Best;
+	double Least = 1e9;
+	// The nearest of whatever is close by and roughly ahead.
+	auto Offer = [&](const hz::figure::V3& At, double Up, double Near, const FString& Label, TFunction<hz::DeedResult()> Do)
+	{
+		const FVector To = Origin + FVector(At.x, At.y, At.z + Up) * 100.0 - Eye;
+		const double Far = To.Size(), Flat = To.Size2D();
+		if (Flat > Near || FMath::Abs(To.Z) > 220.0 || Far >= Least) { return; }
+		if (Flat > 60.0 && (FVector(To.X, To.Y, 0).GetSafeNormal() | FVector(Direction.X, Direction.Y, 0).GetSafeNormal()) < 0.7) { return; }
+		Least = Far;
+		Best = Label;
+		if (Act) { *Act = MoveTemp(Do); }
+	};
+	for (size_t I = 0; I < D.relics.size(); ++I)
+	{
+		const hz::Relic& Q = D.relics[I];
+		if (Q.hall != W.at || Q.hidden || Q.held != hz::Held::There) { continue; }
+		const int Id = hz::relicId(W.inside, static_cast<int>(I));
+		const hz::figure::V3 At = hz::depths::relicSpot(*Halls, D, static_cast<int>(I));
+		if (Q.kind == hz::RelicKind::Stone) { Offer(At, 1.0, 190.0, TEXT("read the words in the stone"), [R, Id] { return R->readRelic(Id); }); }
+		else { Offer(At, 0.2, 170.0, TEXT("take ") + ToF(R->relicName(Id)), [R, Id] { return R->take(Id); }); }
+	}
+	for (size_t I = 0; I < D.gaps.size(); ++I)
+	{
+		const hz::Gap& G = D.gaps[I];
+		if (!G.shut || G.kind == hz::GapKind::Hidden || (G.a != W.at && G.b != W.at)) { continue; }
+		const hz::figure::V3 A = Halls->halls[static_cast<size_t>(G.a)].middle(), B = Halls->halls[static_cast<size_t>(G.b)].middle();
+		const hz::depths::Chamber& C = Halls->halls[static_cast<size_t>(W.at)];
+		// Somewhere on the wall of this hall, on the way to the other.
+		const hz::figure::V3 Mid = (A + B) * 0.5f;
+		const hz::figure::V3 At{ FMath::Clamp(Mid.x, C.x, C.x + C.w), FMath::Clamp(Mid.y, C.y, C.y + C.h), C.floor };
+		const int Gap = static_cast<int>(I);
+		Offer(At, 1.3, 260.0, G.kind == hz::GapKind::Rubble ? TEXT("clear the stones away") : TEXT("open the door"), [R, Gap] { return R->force(Gap); });
+	}
+	for (const hz::depths::Steps& S : Halls->steps)
+	{
+		if (S.upper == W.at) { Offer(S.top, 0.5, 175.0, TEXT("go down the steps"), nullptr); }
+		else if (S.lower == W.at) { Offer(S.foot, 1.0, 175.0, TEXT("climb the steps"), nullptr); }
+	}
+	if (W.at == 0)
+	{
+		hz::figure::V3 Out = Halls->door;
+		Out.y -= 0.9f;
+		Offer(Out, 1.3, 190.0, TEXT("go back outside"), [R] { return R->leaveDeep(); });
+	}
+	return Best;
+}
+
+FString UHorizonTownSubsystem::GetAtHand(const FVector& Eye, const FVector& Direction) const { return Reach(Eye, Direction, nullptr); }
+
+FString UHorizonTownSubsystem::UseAtHand(const FVector& Eye, const FVector& Direction)
+{
+	TFunction<hz::DeedResult()> Act;
+	if (Reach(Eye, Direction, &Act).IsEmpty() || !Act) { return FString(); }
+	++Changes;
+	const FString Told = ToF(Act().text);
+	Region->sync();
+	Attend();
+	return Told;
+}
+
+TArray<FString> UHorizonTownSubsystem::GetNamesKnown() const
+{
+	TArray<FString> Out;
+	if (!IsInside() || Region->depths().haunt < 0) { return Out; }
+	for (const int32_t Figure : Region->namesKnown()) { Out.Add(ToF(Region->history().nameOf(Figure))); }
+	if (Out.Num() > 5) { Out.SetNum(5); }
+	return Out;
+}
+
+FString UHorizonTownSubsystem::SayName(int32 Which)
+{
+	if (!IsInside() || Which < 0 || Which >= GetNamesKnown().Num()) { return FString(); }
+	++Changes;
+	const FString Told = ToF(Region->speakName(Region->namesKnown()[static_cast<size_t>(Which)]).text);
+	Region->sync();
+	Attend();
+	return Told;
+}
 
 FString UHorizonTownSubsystem::FaceThreat(EHorizonStance Stance)
 {
+	if (IsInside())
+	{
+		if (Region->deepFacing().empty()) { return FString(); }
+		++Changes;
+		const FString Went = ToF(Region->stand(static_cast<hz::Stance>(Stance)).text);
+		Region->sync();
+		Attend();
+		return Went;
+	}
 	if (!Region || Region->facingText().empty()) { return FString(); }
 	++Changes;
 	const FString Told = ToF(Region->face(static_cast<hz::Stance>(Stance)).text);
@@ -432,18 +666,20 @@ FString UHorizonTownSubsystem::DoDeed(EHorizonDeed Deed, int32 Target, int32 Abo
 TArray<FHorizonSheet> UHorizonTownSubsystem::GetDoings(int32 Id, int32 Other, const FVector& At)
 {
 	TArray<FHorizonSheet> Out;
-	Offered.Reset();
+	if (Offered) { Offered->Sheets.clear(); }
 	if (!Region || Region->playerTown() < 0) { return Out; }
-	Offered = MakeUnique<FOffered>();
-	if (Id < 0) { Offered->Sheets = hz::doingsHere(*Region, GetLandmark(At), Region->playerTown() == Here ? GetPlot(At) : -1); }
+	if (!Offered) { Offered = MakeUnique<FOffered>(); }
+	if (Id < 0) { Offered->Sheets = hz::doingsHere(*Region, GetLandmark(At), Region->playerTown() == Here ? GetPlot(At) : -1, &Offered->Bench); }
 	else if (Region->playerTown() == Here && !Region->playerOutside()) { Offered->Sheets = hz::doingsWith(*Region, Id, Other); }
 	for (const hz::Sheet& Sheet : Offered->Sheets)
 	{
 		FHorizonSheet& Shown = Out.AddDefaulted_GetRef();
 		Shown.Title = ToF(Sheet.title);
 		Shown.Note = ToF(Sheet.note);
+		Shown.bNext = !Offered->Bench.next.empty() && Sheet.title == Offered->Bench.next;
 		for (const hz::Doing& Each : Sheet.list) { Shown.Labels.Add(ToF(Each.label)); Shown.Dark.Add(Each.dark); }
 	}
+	Offered->Bench.next.clear();
 	return Out;
 }
 
@@ -453,11 +689,16 @@ FString UHorizonTownSubsystem::DoThis(int32 Sheet, int32 Which)
 	const std::vector<hz::Doing>& List = Offered->Sheets[static_cast<size_t>(Sheet)].list;
 	if (Which >= static_cast<int32>(List.size())) { return FString(); }
 	const std::function<hz::DeedResult()> Act = List[static_cast<size_t>(Which)].act;
-	Offered.Reset();  // what is possible may be different afterwards
+	Offered->Sheets.clear();  // what is possible may be different afterwards
 	++Changes;
+	auto Whereabouts = [this] { const hz::Town& T = Region->town(Region->playerTown()); return Region->playerOutside() || IsInside() ? -1 : T.people()[static_cast<size_t>(T.player())].act.place; };
+	const int32 Town = Region->playerTown(), Place = Whereabouts();
 	const FString Told = ToF(Act().text);
 	Region->sync();
 	Survey();
+	Attend();
+	// A deed can take the player somewhere else: to the watch house, a cell, or home to bed.
+	if (const int32 Now = Whereabouts(); !Move && Now >= 0 && (Now != Place || Region->playerTown() != Town)) { Here = Region->playerTown(); Move = GetFoothold(Now); }
 	PlayerPlace = -1;
 	return Told;
 }
@@ -493,6 +734,10 @@ bool UHorizonTownSubsystem::LoadTown(const TArray<uint8>& Bytes)
 	LayOut();
 	Here = Region->playerTown() >= 0 ? Region->playerTown() : Home;
 	PlayerPlace = -1;
+	Inside = Hall = -1;
+	Doorstep.Reset();
+	Attend(false);
+	Move.Reset();
 	if (!FMath::IsNearlyEqual(Local()->walkMetresPerMinute(), WalkPace())) { Region->setWalkMetresPerMinute(WalkPace()); }  // the day length may have changed since
 	Fraction = 0.0;
 	SettleGround();
@@ -521,6 +766,7 @@ void UHorizonTownSubsystem::Tick(float DeltaTime)
 	{
 		Region->advance(Whole);
 		Survey();
+		Attend();
 		Fraction = FMath::Frac(Fraction);
 		WeatherGround(static_cast<float>(Whole) / 60.f);
 	}
