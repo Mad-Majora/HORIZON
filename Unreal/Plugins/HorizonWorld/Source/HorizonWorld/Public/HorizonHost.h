@@ -71,6 +71,9 @@ struct Battle
 	int comes = 0;
 	uint32_t seed = 1;
 	float pace = 5;           // real seconds to a minute
+	// Where the horses of each side are aimed, in the field's own measure. Without a mark they go for the end of the other line.
+	bool marked[2] = {};
+	float markX[2] = {}, markY[2] = {};
 };
 /** What there is to talk about with somebody in an army. */
 struct Mood
@@ -87,6 +90,11 @@ std::string shout(uint32_t who, int turn);
 std::string thanks(uint32_t who, bool foe);
 
 constexpr float FormsUp = -40, Meets = 5, Breaks = 24, Over = 48;
+/** How many of a side fight on horseback. Three times in a battle they ride out from the end of their line, through the other one, and back. */
+constexpr int horsemen(int men) { return men < 48 ? 0 : men / 14 < 10 ? men / 14 : 10; }
+constexpr float Charges[] = {7, 12.7f, 18.4f}, ChargeTakes = 4.8f, ChargeTrails = 0.4f;  // trails: how much later the last of them is home
+/** Which charge is under way, and below zero between them. */
+constexpr int charging(float minute) { for (int i = 0; i < 3; ++i) { if (minute >= Charges[i] && minute < Charges[i] + ChargeTakes + ChargeTrails) { return i; } } return -1; }
 /** Where one of them is, measured from the middle of the field along and across its turn. */
 Soldier fighter(const Battle& battle, int side, int who, float minute);
 

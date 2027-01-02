@@ -191,7 +191,7 @@ int32 AHorizonKept::FindFacing(const FVector& Eye, const FVector& Direction) con
 
 void AHorizonKept::Stage(int32 Shape, int32 Coat, const FTransform& Where, float Graze, bool bSaddle, bool bFlies) { Shown.Add({ Shape, Coat, Where, Graze, bSaddle, bFlies }); }
 
-void AHorizonKept::Draw(int32 Shape, const FLinearColor& Coat, const FTransform& Whole, const hz::figure::BeastBody& Body, bool bSaddle)
+void AHorizonKept::Draw(int32 Shape, const FLinearColor& Coat, const FTransform& Whole, const hz::figure::BeastBody& Body, bool bSaddle, bool bReins)
 {
 	using hz::figure::Limb;
 	if (!Skin)
@@ -201,6 +201,8 @@ void AHorizonKept::Draw(int32 Shape, const FLinearColor& Coat, const FTransform&
 		for (TArray<FHorizonCrowd>& Each : Kinds) { Each.SetNum(hz::figure::kBeastShapes); }
 		Made.Init(false, hz::figure::kBeastShapes);
 		Saddles.Make(this, hz::figure::saddle(), Skin);
+		Bridles.Make(this, hz::figure::bridle(), Skin, false);
+		Reins.Make(this, hz::figure::reins(), Skin, false);
 	}
 	if (!Made[Shape])
 	{
@@ -218,7 +220,11 @@ void AHorizonKept::Draw(int32 Shape, const FLinearColor& Coat, const FTransform&
 		Put(L < 2 ? Limb::ForeShin : Limb::HindShin, Body.shin[L]);
 	}
 	if (Build.wings) { Put(Limb::Wing, Body.wing[0]); Put(Limb::Wing, Body.wing[1]); }
-	if (bSaddle) { Saddles.Add(FHorizonCrowd::Place(Body.trunk, Whole), FLinearColor::White); }
+	if (!bSaddle) { return; }
+	Saddles.Add(FHorizonCrowd::Place(Body.trunk, Whole), FLinearColor::White);
+	Bridles.Add(FHorizonCrowd::Place(Body.head, Whole), FLinearColor::White);
+	// With its head in the grass, they would stand up in the air.
+	if (bReins) { Reins.Add(FHorizonCrowd::Place(Body.head, Whole), FLinearColor::White); }
 }
 
 void AHorizonKept::Tick(float DeltaTime)
@@ -404,7 +410,7 @@ void AHorizonKept::Tick(float DeltaTime)
 			hz::figure::spread(Body, Shape, Pet.Beat, Glide);
 			Aim = FRotator(Climb * 22.f, Pet.Yaw, bFalcon ? 24.f : 0.f);
 		}
-		Draw(Shape, CoatOf(Shape, A.coat, A.kind == hz::Kin::Pig), FTransform(Aim, Pet.At, FVector(Size)), Body, bWith && Shape == hz::figure::kHorse);
+		Draw(Shape, CoatOf(Shape, A.coat, A.kind == hz::Kin::Pig), FTransform(Aim, Pet.At, FVector(Size)), Body, bWith && Shape == hz::figure::kHorse, Pet.Graze < 0.2f);
 		++Drawn;
 		Along += bWith;
 	}
@@ -413,9 +419,11 @@ void AHorizonKept::Tick(float DeltaTime)
 	{
 		hz::figure::BeastBody Body = hz::figure::assemble(S.Shape, 0.1f, 0.f, S.Graze, S.bFlies ? 0.6f : 0.f, Time, static_cast<float>(S.Where.GetLocation().X));
 		if (S.bFlies) { hz::figure::spread(Body, S.Shape, 0.2f, 0.6f); }
-		Draw(S.Shape, S.Coat < 0 ? Blackest : CoatOf(S.Shape, S.Coat), S.Coat < 0 ? FTransform(S.Where.GetRotation(), S.Where.GetLocation(), FVector(OmenSize())) : S.Where, Body, S.bSaddle);
+		Draw(S.Shape, S.Coat < 0 ? Blackest : CoatOf(S.Shape, S.Coat), S.Coat < 0 ? FTransform(S.Where.GetRotation(), S.Where.GetLocation(), FVector(OmenSize())) : S.Where, Body, S.bSaddle, S.Graze < 0.2f);
 	}
 	for (TArray<FHorizonCrowd>& Limb : Kinds) { for (FHorizonCrowd& Part : Limb) { Part.Flush(); } }
 	Saddles.Flush();
+	Bridles.Flush();
+	Reins.Flush();
 	for (auto It = Pets.CreateIterator(); It; ++It) { if (It.Value().Seen != GFrameCounter) { It.RemoveCurrent(); } }
 }

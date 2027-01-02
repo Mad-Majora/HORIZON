@@ -47,12 +47,12 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> Skin;
 	TArray<FHorizonCrowd> Kinds[hz::figure::Limbs];  // for each limb, one for each kind of body, made when first needed
 	TArray<bool> Made;
-	FHorizonCrowd Saddles;
+	FHorizonCrowd Saddles, Bridles, Reins;
 	TMap<int32, FPet> Pets;
 	FPet Omen;
 	TArray<FStaged> Shown;
 	int32 Town = -1, Drawn = 0, Along = 0;
 
 	void DrawOmen(float DeltaTime, const FVector& Eye, const FRotator& View, const FVector& Feet, bool bPlayer);
-	void Draw(int32 Shape, const FLinearColor& Coat, const FTransform& Whole, const hz::figure::BeastBody& Body, bool bSaddle);
+	void Draw(int32 Shape, const FLinearColor& Coat, const FTransform& Whole, const hz::figure::BeastBody& Body, bool bSaddle, bool bReins = true);
 };

@@ -897,10 +897,61 @@ void spread(BeastBody& body, int kind, float beat, float glide)
 	}
 }
 
-Mesh saddle()
+Mesh saddle(V3 cloth)
 {
-	const V3 hide{0.16f, 0.07f, 0.03f}, cloth{0.28f, 0.05f, 0.045f};
-	return sculpt(std::vector<Lump>{{{17, 0, 3}, {-20, 0, 3}, 27.5f, 27, 1, 0.95f, cloth}, {{13, 0, 27}, {-14, 0, 28}, 9, 10, 1.5f, 0.55f, hide}, {{15, 0, 27}, {18, 0, 35}, 5, 3, 1.5f, 1, hide}, {{-16, -8, 31}, {-16, 8, 31}, 5, 5, 1, 1, hide}, {{2, -25, 14}, {3, -28, -24}, 4.5f, 2.6f, 0.6f, 1, hide}, {{2, 25, 14}, {3, 28, -24}, 4.5f, 2.6f, 0.6f, 1, hide}}, 2.2f, 2);
+	const V3 hide{0.15f, 0.065f, 0.028f}, worn{0.24f, 0.115f, 0.05f}, hem{0.42f, 0.3f, 0.1f}, iron{0.3f, 0.3f, 0.32f};
+	// The cloth, the seat with its pommel and cantle, the flaps, the girth under the belly, and stirrups on their leathers.
+	std::vector<Lump> l{{{19, 0, 2.5f}, {-22, 0, 3}, 28.2f, 27.6f, 0.93f, 0.97f, cloth}, {{24, 0, 2.5f}, {-31, 0, 3}, 27.6f, 27, 0.93f, 0.97f, hem}, {{11, 0, 27.5f}, {-12, 0, 28.5f}, 7.5f, 9, 1.5f, 0.5f, worn},
+		{{15, -5, 29}, {15, 5, 29}, 4, 4, 1, 1, hide}, {{16, 0, 31}, {18, 0, 37}, 3.6f, 2.4f, 1.3f, 1, hide}, {{-17, -10, 31}, {-17, 10, 31}, 3.6f, 3.6f, 1, 1, hide}, {{-18, -6, 35}, {-18, 6, 35}, 2.8f, 2.8f, 1, 1, hide}};
+	for (float s : {-1.0f, 1.0f})
+	{
+		l.push_back({{5, s * 23, 16}, {3, s * 28.5f, -4}, 8, 6.5f, 0.28f, 1, hide});
+		l.push_back({{2, s * 29.5f, 4}, {3, s * 31, -28}, 2, 1.8f, 0.9f, 1, worn});
+		for (float e : {-1.0f, 1.0f}) { l.push_back({{3, s * 31, -28}, {3 + e * 5.5f, s * 31, -38}, 1.1f, 1.1f, 1, 1, iron}); }
+		l.push_back({{-3, s * 31, -39}, {9, s * 31, -39}, 1.3f, 1.3f, 2.2f, 0.8f, iron});
+	}
+	for (int i = 0; i < 9; ++i)
+	{
+		auto at = [](int n) { const float t = (static_cast<float>(n) / 9 - 0.5f) * Pi * 1.15f; return V3{5, std::sin(t) * 24.6f, -6 - std::cos(t) * 28.6f}; };
+		l.push_back({at(i), at(i + 1), 2, 2, 1, 1, hide});
+	}
+	return sculpt(l, 1.9f, 0.7f);
+}
+
+Mesh bridle()
+{
+	const V3 hide{0.13f, 0.055f, 0.025f}, iron{0.42f, 0.42f, 0.44f};
+	const Looks& k = Look[Horse];
+	const Face f = faceOf(Horse);
+	std::vector<Lump> l;
+	auto ring = [&](float along, float wide, float tall, float low, float thick)
+	{
+		auto at = [&](int n) { const float t = static_cast<float>(n) / 12 * 2 * Pi; return f.poll + f.way * along + V3{0, std::sin(t) * wide, 0} + f.over * (std::cos(t) * tall + low); };
+		for (int i = 0; i < 12; ++i) { l.push_back({at(i), at(i + 1), thick, thick, 1, 1, hide}); }
+	};
+	ring(k.headLong * 0.68f, 7.2f, 8.4f, -0.6f, 0.95f);
+	ring(k.headLong * 0.2f, 10.4f, 12.2f, -0.3f, 0.95f);
+	for (float s : {-1.0f, 1.0f})
+	{
+		const V3 bit = f.poll + f.way * (k.headLong * 0.84f) - f.over * 1.6f + V3{0, s * 6.6f, 0};
+		l.push_back({f.poll + f.way * (k.headLong * 0.2f) + V3{0, s * 10.6f, 0}, f.poll + f.way * (k.headLong * 0.68f) - f.over * 0.8f + V3{0, s * 7.6f, 0}, 0.95f, 0.95f, 1, 1, hide});
+		l.push_back({f.poll + f.way * (k.headLong * 0.68f) - f.over * 0.8f + V3{0, s * 7.6f, 0}, bit, 0.95f, 0.9f, 1, 1, hide});
+		l.push_back({bit, bit, 1.9f, 1.9f, 0.5f, 1, iron});
+	}
+	return sculpt(l, 0.8f, 0.3f);
+}
+
+Mesh reins()
+{
+	const V3 hide{0.13f, 0.055f, 0.025f};
+	const Face f = faceOf(Horse);
+	std::vector<Lump> l;
+	for (float s : {-1.0f, 1.0f})
+	{
+		const V3 path[] = {f.poll + f.way * (Look[Horse].headLong * 0.84f) - f.over * 1.6f + V3{0, s * 6.8f, 0}, {42, s * 13, 8}, {22, s * 16.5f, 5}, {0, s * 17, 9}, {-22, s * 15, 17}, {-42, s * 9, 17.5f}, {-56, 0, 16}};
+		for (int i = 0; i < 6; ++i) { l.push_back({path[i], path[i + 1], 0.85f, 0.85f, 1, 1, hide}); }
+	}
+	return sculpt(l, 0.8f, 0.2f);
 }
 
 float backOf(int kind) { return frame(kind).shoulder + Look[std::clamp(kind, 0, Kinds - 1)].girth * 0.95f; }

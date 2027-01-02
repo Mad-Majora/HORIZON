@@ -607,6 +607,19 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 						AddInfo(FString::Printf(TEXT("Helping: %d up again, %.0f cm from them, %d blows"), Hosts->GetSaved(), FVector::Dist2D(Me->GetActorLocation(), Lies), Hosts->GetBlows()));
 						TestTrue(TEXT("Somebody who is down can be helped"), Hosts->GetSaved() > 0);
 					}
+					// The other side's horses come for whoever is in the line.
+					Hosts->StopPretending();
+					Sim->MinutesPerSecond = 0.2f;
+					Hosts->Pretend(War, 12.3f);
+					Wait(0.1f);
+					Stand(Field + Ours * 150.0 + FRotator(0, Turn, 0).RotateVector(FVector(0, 1200, 0)));
+					int32 Most = 0;
+					for (int32 I = 0; I < 70 && Hosts->GetRidden() == 0; ++I) { Wait(0.2f); Most = FMath::Max(Most, Hosts->GetCharging()); }
+					Sim->MinutesPerSecond = 0.f;
+					AddInfo(FString::Printf(TEXT("A charge: %d at a gallop, %d through the player, %d still fighting"), Most, Hosts->GetRidden(), Hosts->GetFightingCount()));
+					TestTrue(TEXT("Horsemen charge"), Most > 5);
+					TestTrue(TEXT("They ride at the player"), Hosts->GetRidden() > 0);
+
 					War.part = static_cast<int8_t>(hz::WarDeed::Bow);
 					Hosts->StopPretending();
 					Hosts->Pretend(War, 9.f);
