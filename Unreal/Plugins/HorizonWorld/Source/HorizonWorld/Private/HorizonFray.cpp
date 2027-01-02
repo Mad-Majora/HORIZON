@@ -122,6 +122,20 @@ void Fray::move(Animal& a, float dx, float dy, float speed, float dt, const Grou
 	}
 }
 
+// Mostly whoever is nearest, and the player a little more than the rest.
+void Fray::choose(Animal& a, float px, float py, bool reachable)
+{
+	a.at = -1;
+	if (others.empty() || kind_ == kFists) { return; }
+	float least = reachable ? std::hypot(px - a.x, py - a.y) * dice(0.5f, 1.3f) : 1e9f;
+	for (size_t i = 0; i < others.size(); ++i)
+	{
+		if (!others[i].up) { continue; }
+		const float far = std::hypot(others[i].x - a.x, others[i].y - a.y) * dice(0.7f, 1.5f);
+		if (far < least && far < 30) { least = far; a.at = static_cast<int>(i); }
+	}
+}
+
 std::vector<Blow> Fray::step(float dt, float px, float py, float raised, const Ground& open)
 {
 	std::vector<Blow> out;
@@ -135,14 +149,18 @@ std::vector<Blow> Fray::step(float dt, float px, float py, float raised, const G
 		if (a.up_() && a.mood != Mood::Flee) { nearest = std::min(nearest, std::hypot(px - a.x, py - a.y)); }
 	}
 	const int many = standing(), most = k.atOnce + (many >= 6 ? 1 : 0);
-	const bool reachable = k.flies || raised < (kind_ == 7 || kind_ == 10 ? 3.5f : 2.0f);
+	const bool within = k.flies || raised < (kind_ == 7 || kind_ == 10 ? 3.5f : 2.0f);
 
 	for (size_t i = 0; i < all.size(); ++i)
 	{
 		Animal& a = all[i];
 		a.t += dt; a.sore += dt;
 		a.pain = std::max(0.0f, a.pain - dt * k.life * 0.04f);
-		const float dx = px - a.x, dy = py - a.y, far = near0(std::hypot(dx, dy)), ux = dx / far, uy = dy / far;
+		if (a.at >= static_cast<int>(others.size()) || (a.at >= 0 && !others[static_cast<size_t>(a.at)].up) || (a.at < 0 && !within && a.mood == Mood::Circle && a.t > 0.5f)) { choose(a, px, py, within); }
+		const Other* const on = a.at < 0 || a.mood == Mood::Flee ? nullptr : &others[static_cast<size_t>(a.at)];
+		const bool reachable = on || within;
+		const float above = on ? 0.0f : raised;
+		const float dx = (on ? on->x : px) - a.x, dy = (on ? on->y : py) - a.y, far = near0(std::hypot(dx, dy)), ux = dx / far, uy = dy / far;
 		float high = k.flies && end_ == End::None ? k.high : 0.0f;
 		switch (a.mood)
 		{
@@ -159,7 +177,7 @@ std::vector<Blow> Fray::step(float dt, float px, float py, float raised, const G
 			if (!reachable) { move(a, -uy * a.side, ux * a.side, k.speed * 0.5f, dt, open); face(a, dx, dy, dt, 5); break; }
 			move(a, -uy * a.side + ux * in * 1.3f, ux * a.side + uy * in * 1.3f, k.speed * (many > 1 || k.flies ? 1.0f : 0.55f), dt, open);
 			if (k.flies) { face(a, -uy * a.side, ux * a.side, dt, 4); } else { face(a, dx, dy, dt, 7); }
-			if (a.t > a.wait && calm_ <= 0 && busy < most) { become(a, Mood::Close); ++busy; }
+			if (a.t > a.wait && calm_ <= 0 && busy < most) { choose(a, px, py, within); become(a, Mood::Close); ++busy; }
 			break;
 		}
 		case Mood::Close:
@@ -189,13 +207,13 @@ std::vector<Blow> Fray::step(float dt, float px, float py, float raised, const G
 			if (k.flies) { a.up = a.from * (1 - std::min(1.0f, a.t / k.spring)); high = a.up; }
 			else if (kind_ == 5 || kind_ == kSpiders) { a.up = 0.45f * std::sin(std::min(1.0f, a.t / k.spring) * 3.14159f); high = a.up; }
 			const bool now = k.charges ? true : a.t >= k.spring * (k.flies ? 0.7f : 0.55f);
-			if (now && !a.landed && raised < 2.0f + (kind_ == 7 || kind_ == 10 ? 1.5f : 0.0f) + a.up)
+			if (now && !a.landed && above < 2.0f + (kind_ == 7 || kind_ == 10 ? 1.5f : 0.0f) + a.up)
 			{
 				const float ahead = ux * a.goX + uy * a.goY;
 				if (far < k.reach + (k.charges ? k.bulk : 0.0f) && ahead > (k.charges ? 0.0f : 0.5f))
 				{
 					a.landed = true;
-					out.push_back({static_cast<int>(i), k.power * dice(0.75f, 1.25f), a.x, a.y, k.power > 0.12f});
+					out.push_back({static_cast<int>(i), k.power * dice(0.75f, 1.25f), a.x, a.y, k.power > 0.12f, a.at});
 				}
 			}
 			if (a.t >= k.spring) { become(a, Mood::Rest, k.rest * dice(0.85f, 1.2f)); calm_ = many > 1 ? dice(0.15f, 0.9f) : 0.2f; a.side = -a.side; }
@@ -238,12 +256,13 @@ std::vector<Blow> Fray::step(float dt, float px, float py, float raised, const G
 		};
 		for (size_t j = 0; j < all.size(); ++j) { if (j != i && all[j].up_()) { apart(all[j].x, all[j].y, k.bulk * 2.4f); } }
 		if (a.up < 1.5f && a.mood != Mood::Spring && raised < 2) { apart(px, py, k.bulk + 0.5f); }
+		if (a.up < 1.5f && a.mood != Mood::Spring) { for (const Other& o : others) { if (o.up) { apart(o.x, o.y, k.bulk + 0.4f); } } }
 	}
 
 	if (end_ != End::None) { return out; }
 	if (std::none_of(all.begin(), all.end(), [](const Animal& a) { return a.up_() && a.mood != Mood::Flee; })) { end_ = End::Won; return out; }
 	if (k.shy) { return out; }
-	away_ = !reachable ? away_ + dt : std::max(0.0f, away_ - dt * 2);
+	away_ = !within && others.empty() ? away_ + dt : std::max(0.0f, away_ - dt * 2);
 	met_ = met_ || nearest < k.ring * 2;
 	far_ = nearest > k.gives + (met_ ? 0.0f : 35.0f) ? far_ + dt : 0;
 	if (away_ > 10 || far_ > 2.5f) { end_ = End::Left; for (Animal& a : all) { if (a.up_()) { become(a, Mood::Flee, dice(0, 0.8f)); } } }

@@ -9,7 +9,9 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonBeasts.h"
+#include "HorizonCompany.h"
 #include "HorizonCountry.h"
+#include "HorizonFolk.h"
 #include "HorizonKept.h"
 #include "HorizonOldPlace.h"
 #include "HorizonTownSubsystem.h"
@@ -51,6 +53,24 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 			}
 			return false;
 		};
+		// Two people from the town come along.
+		APlayerController* Mind = World->SpawnActor<APlayerController>();
+		Mind->SetAsLocalPlayerController();
+		Mind->Possess(Me);
+		Mind->SetViewTarget(Me);  // there is no screen here, and so no camera
+		// The game has brought these with it, and two of them would be in each other's way.
+		TActorIterator<AHorizonFolk> Folk(World);
+		TActorIterator<AHorizonCompany> Company(World);
+		if (!TestTrue(TEXT("There is somebody to lead them"), static_cast<bool>(Folk) && static_cast<bool>(Company))) { return false; }
+		{
+			const hz::Region& Region = *Sim->GetRegion();
+			const hz::Town& Home = Region.town(Region.playerTown());
+			const_cast<hz::Household&>(Home.households()[static_cast<size_t>(Home.people()[static_cast<size_t>(Home.player())].household)]).coin += 100.f;
+			TestEqual(TEXT("Two people say they will come"), Sim->AskAnyAlong(2), 2);
+			Pass(0.2f, [] {});
+			TestEqual(TEXT("But not before the player goes"), Company->GetCount(), 0);
+		}
+		auto Farthest = [&] { double Far = 0.0; for (int32 I = 0; I < Company->GetCount(); ++I) { FVector At; Company->GetPlace(I, At); Far = FMath::Max(Far, FVector::Dist(At, Stand())); } return Far; };
 		FVector Doorstep = FVector::ZeroVector;
 		const size_t Marks = Sim->GetRegion()->history().marks.size();
 		for (size_t M = 0; M < Marks && !Sim->IsInside(); ++M)
@@ -68,6 +88,10 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 		{
 			Pass(1.f, [] {});
 			AddInfo(FString::Printf(TEXT("%s: %d triangles of walls, %d of things"), *Sim->GetWhereabouts(), Halls->GetWalls(), Halls->GetThings()));
+			TestEqual(TEXT("They go in together"), Company->GetCount(), 2);
+			TestEqual(TEXT("They are drawn"), Folk->GetGuestCount(), 2);
+			TestTrue(FString::Printf(TEXT("They are beside the player (%.1f m)"), Farthest() / 100.0), Farthest() < 400.0);
+			TestTrue(TEXT("One of them carries a torch"), Folk->GetTorches().Num() == 1);
 			TestTrue(TEXT("The halls are drawn"), Halls->GetWalls() > 5000 && Halls->GetThings() > 20);
 			FVector Middle;
 			FVector2D Size;
@@ -79,6 +103,7 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 			const hz::Delve& Delve = Deep.delves[static_cast<size_t>(Deep.inside)];
 			TSet<int32> Been = { 0 };
 			TMap<int32, int32> Times;
+			double Strays = 0.0;
 			int32 Walked = 0, Climbed = 0, Tried = 0, Stuck = 0;
 			for (int32 Turn = 0; Turn < 14 && Sim->IsInside(); ++Turn)
 			{
@@ -123,11 +148,19 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 				if (Sim->IsInside())
 				{
 					Been.Add(Deep.at);
+					Pass(2.5f, [] {});
+					TActorIterator<AHorizonBeasts> Near(World);
+					const bool bBusy = Near && Near->IsFighting();
+					if (!bBusy) { Strays = FMath::Max(Strays, Farthest()); }
+					FString Who;
+					for (int32 I = 0; I < Company->GetCount(); ++I) { FVector At; Company->GetPlace(I, At); Who += TEXT(" ") + (At - Stand()).ToCompactString(); }
+					AddInfo(FString::Printf(TEXT("After %s: the others are at%s%s"), Way->kind == hz::GapKind::Stair ? TEXT("steps") : TEXT("a passage"), *Who, bBusy ? TEXT(", in a fight") : TEXT("")));
 					Sim->GetHall(Deep.at, Here, Size);
 					if (FMath::Abs(Stand().Z - Here.Z) > 20.0) { AddError(FString::Printf(TEXT("Not on the floor of %s, but %.0f cm from it"), *Sim->GetWhereabouts(), Stand().Z - Here.Z)); }
 				}
 			}
 			AddInfo(FString::Printf(TEXT("Saw %d halls: walked into %d, climbed %d times of %d, turned back %d times"), Been.Num(), Walked, Climbed, Tried, Stuck));
+			TestTrue(FString::Printf(TEXT("The others keep up (%.1f m behind at most)"), Strays / 100.0), Strays < 700.0);
 			TestTrue(TEXT("The steps lead somewhere"), Tried > 0 && Climbed == Tried);
 			TestTrue(TEXT("The player walks from hall to hall"), Walked >= 1 && Been.Num() >= 3);
 
@@ -147,9 +180,6 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 			if (Sim->IsInside() && TestTrue(TEXT("Something minds what lives here"), static_cast<bool>(Beasts)))
 			{
 				// One of each thing that lives in such places, met with a sword in hand.
-				APlayerController* Mind = World->SpawnActor<APlayerController>();
-				Mind->SetAsLocalPlayerController();
-				Mind->Possess(Me);
 				hz::Depths& Dark = const_cast<hz::Depths&>(Sim->GetRegion()->depths());  // not the one from before the game was loaded
 				hz::Delve& Den = Dark.delves[static_cast<size_t>(Dark.inside)];
 				hz::Craft& Made = const_cast<hz::Craft&>(Sim->GetRegion()->craft());
@@ -187,12 +217,15 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 						Took = Beasts->GetAge();
 						Mind->SetControlRotation((Foe + FVector(0, 0, 60) - Me->GetActorLocation() - FVector(0, 0, 75)).Rotation());
 						Beasts->Guard(Beasts->GetWarning() > 0.4f || Beasts->IsAnyStriking());
-						Me->Throw();
+						if (Beasts->GetAge() > 7.f) { Me->Throw(); }  // the others have to manage without the player for a bit
 					});
 					Beasts->Guard(false);
 					AddInfo(FString::Printf(TEXT("%s: %.0f s, %d felt, %d kept off, hurt %.2f. %s"), Names[K], Took, Beasts->GetBlows(), Beasts->GetBlocked(), Sim->GetInjury(), *Me->GetHeard()));
 					TestTrue(FString::Printf(TEXT("%s can be beaten"), Names[K]), Sim->IsInside() && Den.haunts[0].gone && Dark.haunt < 0);
 				}
+				AddInfo(FString::Printf(TEXT("The others struck %d times, were hit %d times, and %d are down"), Company->GetStruck(), Company->GetHits(), Company->GetDownCount()));
+				TestTrue(TEXT("They fight beside the player"), Company->GetStruck() > 5);
+				TestTrue(TEXT("They draw some of it on themselves"), Company->GetHits() > 0);
 				// Nobody has to stay and fight.
 				int32 Beside = -1;
 				for (const hz::Gap& G : Den.gaps) { if (!G.shut && (G.a == Dark.at || G.b == Dark.at)) { Beside = G.a == Dark.at ? G.b : G.a; } }
@@ -206,18 +239,18 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 					TestTrue(TEXT("The player can run from them"), Dark.at == Beside && !Beasts->IsFighting() && !Den.haunts[0].gone);
 				}
 				Beasts->SetPeace(true);
-				Mind->UnPossess();
 				Heal();
 			}
 			for (int32 K = 0; K < 20 && Sim->IsInside(); ++K) { Brave(); Do(TEXT("Go back out")); }
 			Pass(1.f, [] {});
 			TestFalse(TEXT("The player comes out"), Sim->IsInside());
+			TestEqual(TEXT("And whoever is left comes out too"), Company->GetCount(), Sim->GetCompanySize());
+			TestTrue(FString::Printf(TEXT("Near the player (%.1f m)"), Farthest() / 100.0), Farthest() < 700.0);
 			TestTrue(FString::Printf(TEXT("Under the open sky again, %.1f m from where they went in"), FVector::Dist2D(Stand(), Doorstep) / 100.0), FVector::Dist2D(Stand(), Doorstep) < 6000.0 && Stand().Z > Sim->GetLandHeight(Stand()) - 120.0 && Stand().Z < Sim->GetLandHeight(Stand()) + 5000.0);
 			TestEqual(TEXT("The halls are taken down"), Halls->GetWalls(), 0);
 
 			// A black dog, later that night.
 			AHorizonKept* Herd = World->SpawnActor<AHorizonKept>();
-			APlayerController* Mind = World->GetFirstPlayerController();
 			if (Herd && Mind && !Sim->IsInside())
 			{
 				if (static_cast<bool>(Beasts)) { Beasts->SetPeace(true); }

@@ -16,6 +16,7 @@
 #include "HorizonBeasts.h"
 #include "HorizonClimb.h"
 #include "HorizonHosts.h"
+#include "HorizonCompany.h"
 #include "HorizonKept.h"
 #include "HorizonMages.h"
 #include "HorizonReactor.h"
@@ -286,6 +287,7 @@ void AHorizonWalker::Use()
 		return;
 	}
 	if (Facing >= 0) { Ask(EHorizonTopic::Greeting); return; }
+	if (Fellow >= 0 && Company.IsValid()) { Say(Company->Use(Fellow)); return; }
 	if (Sim())
 	{
 		if (const FString Told = Sim()->UseAtHand(From, Ahead); !Told.IsEmpty()) { Say(Told); Follow(); return; }
@@ -348,6 +350,9 @@ void AHorizonWalker::Brave()
 
 void AHorizonWalker::Muster()
 {
+	if (!Company.IsValid()) { if (const TActorIterator<AHorizonCompany> Found(GetWorld()); Found) { Company = *Found; } }
+	Fellow = Company.IsValid() && Page < 0 ? Company->Find(Eyes->GetComponentLocation(), GetViewRotation().Vector(), 260.f) : -1;
+	if (Company.IsValid() && Page < 0) { if (const FString Told = Company->TakeWord(); !Told.IsEmpty()) { Say(Told); } }
 	if (!Hosts.IsValid()) { if (const TActorIterator<AHorizonHosts> Found(GetWorld()); Found) { Hosts = *Found; } }
 	Soldier = -1;
 	if (!Hosts.IsValid()) { return; }

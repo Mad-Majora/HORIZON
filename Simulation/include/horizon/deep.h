@@ -38,6 +38,9 @@ struct Depths {
   bool rested = false;                        // laid someone to rest
   float nerve = 5;                            // how good at this the player has become, 0..100
   int32_t found = 0, perished = 0, rescued = 0;
+  // Those who have said they will come along when the player walks out of town, and are with them once they have. Kept apart from party, who are inside with them.
+  std::vector<Id> company; int16_t companyTown = -1; int32_t companyDay = 0;
+  bool together = false, delved = false;      // out with the player, and been inside something with them
 };
 
 constexpr int relicId(int delve, int relic) { return delve * 256 + relic; }

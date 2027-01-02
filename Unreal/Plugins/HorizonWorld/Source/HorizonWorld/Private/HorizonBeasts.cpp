@@ -353,6 +353,14 @@ void AHorizonBeasts::Hit(int32 Who, float Force, bool bArrow)
 	}
 }
 
+std::vector<hz::follow::Foe> AHorizonBeasts::GetFoes() const
+{
+	std::vector<hz::follow::Foe> Out;
+	if (!IsFighting() || Whom >= 0 || Fray.parleying() || hz::fray::temper(Fray.kind()).shy) { return Out; }
+	for (const hz::fray::Animal& Who : Fray.all) { Out.push_back({ Who.x, Who.y, Who.up, hz::fray::temper(Fray.kind()).bulk, Who.up_() && Who.mood != Mood::Flee && Who.mood != Mood::Eat }); }
+	return Out;
+}
+
 float AHorizonBeasts::GetWarning() const { return Fray.warning(); }
 bool AHorizonBeasts::IsAnyStriking() const { return std::any_of(Fray.all.begin(), Fray.all.end(), [](const hz::fray::Animal& Who) { return Who.mood == Mood::Spring; }); }
 
@@ -476,6 +484,7 @@ void AHorizonBeasts::Fight(float DeltaTime)
 	for (const hz::fray::Blow& Blow : Fray.step(Step, F(Feet.X / 100.0), F(Feet.Y / 100.0), Up, Open))
 	{
 		if (bSettled) { continue; }
+		if (Blow.at >= 0) { FriendBlows.Add({ Blow.at, Blow.power }); Ring(NoiseHit::Thud, FVector(Blow.fromX * 100.0, Blow.fromY * 100.0, Feet.Z + 100.0), 0.8f, 3000.f, 0.9f); continue; }
 		const FVector Toward = (FVector(Blow.fromX, Blow.fromY, 0) * 100.0 - Eye).GetSafeNormal2D();
 		const bool bMet = bGuard && (Toward | Look.Vector().GetSafeNormal2D()) > 0.3;
 		float Power = Blow.power * (bMet ? Blow.heavy ? 0.45f : 0.12f : 1.f);
@@ -770,7 +779,7 @@ void AHorizonBeasts::DrawDead(const hz::fray::Animal& Who, const FLook& Self, co
 		Add(Bit::Shoe, B.shoe[I], Flesh * 0.5f);
 	}
 	// Point forward from the fist.
-	if (bKeeper) { Kits[static_cast<int32>(Kit::Sword)].Add(FHorizonCrowd::Place(B.hand[1] * Joint::make({ 0, 0, -6 }, 92.f), Whole), FLinearColor(0.55f, 0.6f, 0.65f)); }
+	if (bKeeper) { Kits[static_cast<int32>(Kit::Sword)].Add(FHorizonCrowd::Place(B.hand[1] * Joint::make({ 0, 0, -6 }, -125.f), Whole), FLinearColor(0.55f, 0.6f, 0.65f)); }
 }
 
 void AHorizonBeasts::DrawTough(const hz::fray::Animal& Who, const FLook& Self, const FVector& At, float Seed, float Sore)
@@ -814,7 +823,7 @@ void AHorizonBeasts::DrawTough(const hz::fray::Animal& Who, const FLook& Self, c
 	}
 	if (!bArmed || !Who.up_()) { return; }
 	// A cudgel, held near its end.
-	Joint Stick = B.hand[1] * Joint::make({ 0, 0, -6 }, 92.f);
+	Joint Stick = B.hand[1] * Joint::make({ 0, 0, -6 }, -125.f);
 	Stick.at = Stick.point({ 0, 0, 30 });
 	Stick.z = Stick.z * 0.6f;
 	Kits[static_cast<int32>(Kit::Staff)].Add(FHorizonCrowd::Place(Stick, Whole), FLinearColor(0.8f, 0.7f, 0.6f));

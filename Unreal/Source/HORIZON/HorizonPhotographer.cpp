@@ -20,6 +20,7 @@
 #include "HorizonReactor.h"
 #include "HorizonSky.h"
 #include "HorizonBeasts.h"
+#include "HorizonCompany.h"
 #include "HorizonHosts.h"
 #include "HorizonWork.h"
 #include "Misc/App.h"
@@ -68,6 +69,9 @@ const FView Views[] = {
 	{ TEXT("x-spiders"), 11.f, FVector(2, 26, 165), -12.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
 	{ TEXT("a-deep-tomb"), 11.f, FVector(1, 22, 165), -9.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
 	{ TEXT("b-old-street"), 15.5f, FVector(0, 1, 165), -3.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Hall },
+	// People who have come along, underground and above it.
+	{ TEXT("D-down-together"), 11.f, FVector(1, 22, 165), -7.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
+	{ TEXT("B-on-the-way"), 17.2f, FVector(-350, 250, 165), -4.f, 0.f, Sky(0.35f, 0.25f), false, true, 25.f, EFind::Nothing },
 	// Magic, a moment after it is cast, and a morning when the Mana has gone Dark.
 	{ TEXT("c-mending"), 17.3f, FVector(330, 0, 165), -5.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Peoples, 0.f, 0.f, 0, 2.7f },
 	{ TEXT("d-curse"), 17.3f, FVector(330, 0, 165), -5.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Peoples, 0.f, 0.f, 4, 1.2f },
@@ -152,6 +156,18 @@ bool AHorizonPhotographer::SetUpShot()
 		}
 		if (Sim->IsInside()) { UE_LOG(LogTemp, Warning, TEXT("Still in an old place, so the pictures after this one are wrong")); }
 		Sim->PlacePlayer(Feet);
+	}
+	for (TActorIterator<AHorizonCompany> Company(GetWorld()); Company; ++Company) { Company->ClearStage(); }
+	if (Sim->IsCompanyOut()) { Sim->PlacePlayer(Feet); }
+	const bool bTogether = View.Name[0] == TEXT('D') || View.Name[0] == TEXT('B');
+	if (bTogether)
+	{
+		Sim->SkipToHour(View.Hour);
+		Sim->PlacePlayer(Feet);
+		const hz::Region& Whole = *Sim->GetRegion();
+		const hz::Town& Home = Whole.town(Whole.playerTown());
+		const_cast<hz::Household&>(Home.households()[static_cast<size_t>(Home.people()[static_cast<size_t>(Home.player())].household)]).coin += 200.f;
+		Sim->AskAnyAlong(3);
 	}
 	if (View.bFire)
 	{
@@ -630,7 +646,7 @@ bool AHorizonPhotographer::SetUpShot()
 		Torch->SetupAttachment(Camera->GetCameraComponent());
 		Torch->SetRelativeLocation(FVector(35.f, 30.f, -35.f));
 		Torch->SetIntensityUnits(ELightUnits::Lumens);
-		Torch->SetIntensity(1100.f);
+		Torch->SetIntensity(View.Name[0] == TEXT('D') ? 250.f : 1100.f);  // somebody else carries the light
 		Torch->SetLightColor(FLinearColor(1.f, 0.6f, 0.3f));
 		Torch->RegisterComponent();
 	}
@@ -676,6 +692,14 @@ bool AHorizonPhotographer::SetUpShot()
 		const FVector Stand = View.bCountry ? Where + Ahead * 1100.0 : Where - FVector(0, 0, View.Offset.Z);
 		if (View.Spell >= 0) { Magic->Show(Spell, View.bCountry ? FVector(Stand.X, Stand.Y, Sim->GetLandHeight(Stand)) : Stand, Aim.Yaw, View.Moment); }
 		else { Magic->Stop(); }
+	}
+	if (bTogether)
+	{
+		FVector At = Where + FRotator(0, Aim.Yaw, 0).Vector() * (View.bCountry ? 420.0 : 330.0);
+		At.Z = View.bCountry ? Sim->GetLandHeight(At) : Where.Z - View.Offset.Z;
+		if (View.bCountry) { Sim->PlacePlayer(At); }
+		for (TActorIterator<AHorizonCompany> Company(GetWorld()); Company; ++Company) { Company->Stage(At, static_cast<float>(Aim.Yaw) + (View.bCountry ? 35.f : 150.f)); }
+		UE_LOG(LogTemp, Display, TEXT("Together: %d"), Sim->GetCompanySize());
 	}
 	for (TActorIterator<AHorizonWork> Work(GetWorld()); Work; ++Work) { Work->Stage(Place, static_cast<int32>(hz::BizKind::Smithy), 2, Where, Aim); }
 	return true;

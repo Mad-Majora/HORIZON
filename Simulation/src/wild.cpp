@@ -603,6 +603,7 @@ std::string Region::homeFromTheWild() {
   if (mauled_ >= 0) { const int32_t code = mauled_; mauled_ = -1; Wildlife g(*this); const int32_t e = g.event(player_, Ev::Mauled, None, c.player_, gate, code, 2); c.witness(e, gate); }
   float coin = 0; const std::vector<int32_t> won = std::move(trophies_); trophies_.clear(); for (int32_t code : won) coin += celebrate(code, {});
   if (coin >= 1) text = "There was a price on what you killed, and " + coinText(coin) + " are yours.";
+  if (const std::string bye = disband(); !bye.empty()) text += (text.empty() ? "" : " ") + bye;
   return text;
 }
 DeedResult Region::face(Stance s) {

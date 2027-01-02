@@ -8,6 +8,7 @@
 class AHorizonBeasts;
 class AHorizonMages;
 class AHorizonHosts;
+class AHorizonCompany;
 class AHorizonKept;
 class AHorizonReact;
 class AHorizonWork;
@@ -60,6 +61,9 @@ public:
 	int32 GetPet() const { return Pet; }
 	/** The soldier the player is looking at, or -1. */
 	int32 GetSoldier() const { return Soldier; }
+	/** Whoever has come along that the player is looking at, or -1. */
+	int32 GetFellow() const { return Fellow; }
+	const AHorizonCompany* GetCompany() const { return Company.Get(); }
 	const AHorizonHosts* GetHosts() const { return Hosts.Get(); }
 	const AHorizonBeasts* GetBeasts() const { return Beasts.Get(); }
 	/** What is in the player's hands, and on the next line what can be done with it. */
@@ -73,7 +77,7 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UPhysicsHandleComponent> Hands;
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UPointLightComponent> Lantern;
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UHorizonClimb> Climb;
-	int32 Facing = -1, Page = -1, Pet = -1, Soldier = -1;
+	int32 Facing = -1, Page = -1, Pet = -1, Soldier = -1, Fellow = -1;
 	/** The person last spoken to, and the one before, who can be spoken about. */
 	int32 Last = -1, Before = -1;
 	TArray<FHorizonSheet> Pages;
@@ -83,6 +87,7 @@ private:
 	TWeakObjectPtr<AHorizonKept> Animals;
 	TWeakObjectPtr<AHorizonReact> React;
 	TWeakObjectPtr<AHorizonHosts> Hosts;
+	TWeakObjectPtr<AHorizonCompany> Company;
 	TWeakObjectPtr<AHorizonBeasts> Beasts;
 	TWeakObjectPtr<AHorizonMages> Mages;
 	FString Heard, Threat, AtHand, Holding;

@@ -247,8 +247,8 @@ struct Delving {
   std::string hauntName(const Haunt& q, bool sure) const {
     switch (q.kind) { case HauntKind::Rats: return "a swarm of rats"; case HauntKind::Bats: return "a ceiling full of bats"; case HauntKind::Spiders: return q.count > 1 ? "spiders the size of dogs" : "a spider the size of a dog"; case HauntKind::Dead: return many(q.count, "of the dead", "of the dead"); default: return sure && q.figure >= 0 ? "what is left of " + h.nameOf(q.figure) : "someone who should have been buried long ago"; }
   }
-  std::string wound(float hit) {  // whoever is in front takes it
-    if (!w.party.empty() && rng.chance(0.55f)) {
+  std::string wound(float hit, bool mine = false) {  // whoever is in front takes it, unless it is known to be the player
+    if (!mine && !w.party.empty() && rng.chance(0.55f)) {
       const size_t k = ix(rng.below(static_cast<int>(w.party.size()))); const Id v = w.party[k]; Town& c = r.at(r.player_); const std::string n = c.P(v).given;
       if (hit > 0.3f && rng.chance(0.13f)) { const std::string full = c.fullName(v); lose(r.player_, v, w.inside, w.at, true); w.missing.back().until = 0; w.missing.back().found = true; w.party.erase(w.party.begin() + static_cast<std::ptrdiff_t>(k)); return " " + full + " does not get up again."; }
       r.harm(r.player_, v, hit); return " " + n + " is hurt.";
@@ -262,7 +262,8 @@ struct Delving {
     if (w.inside < 0) return "";
     const int t = r.player_, delve = w.inside; Town& c = r.at(t); Person& p = me(); const Id gate = c.findPlace(PlaceKind::Gate, None); std::string text; int got = 0;
     const bool wild = r.outside_;  // they walked here themselves, and come out where they went in
-    if (!wild) { p.inTown = true; p.away = false; p.act = {}; p.act.place = gate; c.L(gate).occupants.push_back(p.id); p.from = None; p.departT = p.arriveT = c.now_; p.endT = INT64_MAX; } for (Id i : w.party) r.homecome(t, i);
+    if (!wild) { p.inTown = true; p.away = false; p.act = {}; p.act.place = gate; c.L(gate).occupants.push_back(p.id); p.from = None; p.departT = p.arriveT = c.now_; p.endT = INT64_MAX; }
+    if (wild) { w.company = w.party; w.together = w.delved = !w.party.empty(); } else for (Id i : w.party) r.homecome(t, i);  // those who walked here with the player walk back with them
     for (const Relic& q : here().relics) got += q.held == Held::Carried && q.worth >= 20;
     const int result = w.rested ? 2 : got > 0 ? 1 : p.injury > 0.3f ? 3 : 0; const int weight = result == 1 || result == 2 ? 2 : 1;
     const int32_t e = wild ? c.happen(Ev::Delved, c.player_, None, gate, static_cast<float>(delve * 8 + result), weight) : event(t, Ev::Delved, c.player_, None, delve * 8 + result, weight); const std::vector<Id> party = w.party; for (Id i : party) c.learn(c.P(i), e, c.player_, None, 0, 1);
@@ -274,7 +275,8 @@ struct Delving {
     return text;
   }
   // Too hurt to go on: what you carried from here stays here.
-  std::string collapse() { for (Relic& q : here().relics) if (q.held == Held::Carried && q.kind != RelicKind::Key) { if (rng.chance(0.5f)) { q.held = Held::There; q.hidden = false; q.hall = w.at; } } w.haunt = w.band = -1; me().injury = 0.8f; return " You don't remember getting out. You remember crawling, and then the gate."; }
+  std::string collapse() { for (Relic& q : here().relics) if (q.held == Held::Carried && q.kind != RelicKind::Key) { if (rng.chance(0.5f)) { q.held = Held::There; q.hidden = false; q.hall = w.at; } } w.haunt = w.band = -1; me().injury = 0.8f; if (!w.party.empty()) return " You don't remember getting out. You remember " + r.at(r.player_).P(w.party[0]).given + "'s voice, telling you to keep moving your feet.";
+    return " You don't remember getting out. You remember crawling, and then the gate."; }
 };
 
 // ---------------------------------------------------------------- the region's side of it
@@ -282,7 +284,10 @@ struct Delving {
 void Region::openDepths() { depths_ = std::make_unique<Depths>(); depths_->dice = rng_.s ^ 0x44454550ULL; for (auto& t : towns_) t->depths_ = depths_.get(); Delving(*this).begin();
   int troll = 0; for (Band& b : wilds_->bands) if (b.kind == Beast::Troll && b.legend < 0) for (; troll < static_cast<int>(history_->marks.size()); ++troll) { const Mark& m = history_->marks[ix(troll)]; if (m.kind != MarkKind::Fort && m.kind != MarkKind::Ruin) continue; float d = 1e9f; for (const Site& s : sites_) d = std::min(d, static_cast<float>(std::abs(s.x - m.x) + std::abs(s.y - m.y))); if (d < 12) continue; b.denX = m.x; b.denY = m.y; b.x = b.px = static_cast<float>(m.x) + 0.5f; b.y = b.py = static_cast<float>(m.y) + 0.5f; ++troll; break; }
 }
-void Region::underground() { if (depths_ && !depths_->delves.empty()) Delving(*this).hourly(); }
+void Region::underground() {
+  // Whoever is out with somebody who is no longer out, for whatever reason, goes home.
+  if (depths_ && !outside_ && depths_->inside < 0 && depths_->together && !depths_->company.empty() && player_ >= 0 && depths_->companyTown >= 0) { const Person& p = town(depths_->companyTown).P(depths_->company[0]); if (p.away) { depths_->delved = true; disband(); } }
+  if (depths_ && !depths_->delves.empty()) Delving(*this).hourly(); }
 int Region::delveMinutes(int mark) const { return player_ < 0 || mark < 0 || mark >= static_cast<int>(depths_->delves.size()) ? 0 : trek(Delving(const_cast<Region&>(*this)).walk(player_, mark)); }
 Vec2 Region::where(const Venture& v, double t) const {
   const Site& s = sites_[ix(v.town)]; const Mark& m = history_->marks[ix(v.delve)]; const float sx = static_cast<float>(s.x) + 0.5f, sy = static_cast<float>(s.y) + 0.5f, mx = static_cast<float>(m.x) + 0.5f, my = static_cast<float>(m.y) + 0.5f; const int walk = delveWalk(v.town, v.delve);
@@ -295,7 +300,7 @@ DeedResult Region::enter(int mark, int helpers, int torches) {
   Depths& w = *depths_; if (w.inside >= 0) return {false, "You are already inside " + history_->marks[ix(w.inside)].name + "."};
   if (wilds_->facing >= 0) return {false, "Something is standing in your way."};
   const Mark& there = history_->marks[ix(mark)]; const bool near = outside_ && std::fabs(static_cast<float>(there.x) + 0.5f - cell_.x) < 1.5f && std::fabs(static_cast<float>(there.y) + 0.5f - cell_.y) < 1.5f;
-  if (outside_ && (!near || helpers > 0)) return {false, near ? "There is nobody here to go with you." : "Set out from a town."};
+  if (outside_ && (!near || helpers > 0)) return {false, near ? "There is nobody here to go with you." : "Set out from a town."};  // whoever came along comes in unasked
   Town& c = at(player_); const Id self = c.player_; helpers = clampi(helpers, 0, 4); torches = clampi(torches, 0, 12); if (c.P(self).injury > 0.6f) return {false, "You are too badly hurt to go anywhere."};
   const int mins = outside_ ? 0 : delveMinutes(mark); if (mins > 720) return {false, "That is more than a day's walk. Get closer first."};
   const float fee = 25.0f * static_cast<float>(helpers), wax = 2.0f * static_cast<float>(torches); if (c.houseOf(c.P(self)).coin < fee + wax) return {false, "That would cost " + coinText(fee + wax) + ", and you don't have it."};
@@ -303,6 +308,7 @@ DeedResult Region::enter(int mark, int helpers, int torches) {
   Household& mine = c.houseOf(c.P(self)); mine.coin -= fee + wax; for (Id i : party) c.houseOf(c.P(i)).coin += 25; bool paid = false; for (Business& b : c.businesses_) if (!paid && b.kind == BizKind::Store) { b.coin += wax; paid = true; }
   if (!outside_) { Person& p = c.P(self); std::vector<Id>& o = c.L(p.act.place).occupants; o.erase(std::remove(o.begin(), o.end(), self), o.end()); p.inTown = false; p.away = true; p.act.place = c.findPlace(PlaceKind::Gate, None); }
   for (Id i : party) depart(player_, i, Why::Delve);
+  if (outside_ && depths_->together && depths_->companyTown == player_) party = depths_->company;
   sights_->list[ix(mark)].seen = 1;
   w.party = party; w.inside = static_cast<int16_t>(mark); w.at = w.was = 0; w.light = torches * 60 + static_cast<int>(120 * charmed(School::Fire)); w.haunt = w.band = -1; w.since = now_ + mins; w.rested = false; w.slain.clear();
   advance(mins); Delving g(*this); g.see(0); ++g.here().visits; if (outside_) return {true, "You go in."}; return {true, "You walk " + std::to_string(std::max(1, static_cast<int>(static_cast<float>(mins) / 19 + 0.5f))) + " km, and there it is."};
@@ -406,10 +412,74 @@ DeedResult Region::stand(Stance s) {
 }
 
 float Region::deepMauled(float hit, std::string& text) {
-  Depths& w = *depths_; if (w.inside < 0 || player_ < 0) return 0; Delving g(*this); text += g.wound(hit);
+  Depths& w = *depths_; if (w.inside < 0 || player_ < 0) return 0; Delving g(*this); text += g.wound(hit, true);
   if (w.haunt >= 0 && g.here().haunts[ix(w.haunt)].kind == HauntKind::Bats) w.light = std::max(0, w.light - 6);
   return g.me().injury;
 }
+float Region::deepStruck(Id who, float hit, std::string& text) {
+  Depths& w = *depths_; if (player_ < 0 || !w.together || std::find(w.company.begin(), w.company.end(), who) == w.company.end()) return 0;
+  Town& c = at(player_); Person& p = c.P(who); const float was = p.injury; harm(player_, who, hit);
+  if (w.inside >= 0 && was <= 0.75f && p.injury > 0.75f) {
+    Delving g(*this);
+    if (hit > 0.1f && g.rng.chance(0.1f)) {
+      text = c.fullName(who) + " does not get up again."; g.lose(player_, who, w.inside, w.at, true); w.missing.back().until = 0; w.missing.back().found = true;
+      for (std::vector<Id>* v : {&w.party, &w.company}) v->erase(std::remove(v->begin(), v->end(), who), v->end());
+      w.together = !w.company.empty(); return -1;
+    }
+    text = p.given + " is down.";
+  }
+  return p.injury;
+}
+
+const std::vector<Id>& Region::company() const { return depths_->company; }
+bool Region::companyOut() const { return depths_->together && outside_; }
+int Region::companyTown() const { return depths_->companyTown; }
+float Region::companyFee(Id who) const { if (player_ < 0) return 0; const Town& c = town(player_); const Rel* q = c.findRel(who, c.player()); return q && q->affection >= 40 ? 0.0f : 25.0f; }
+
+DeedResult Region::askAlong(Id who) {
+  sync(); if (player_ < 0 || outside_ || depths_->inside >= 0) return {false, "There is nobody here to ask."};
+  Depths& w = *depths_; Town& c = at(player_); if (who < 0 || who >= static_cast<Id>(c.people_.size()) || who == c.player_) return {false, "There is nobody here to ask."};
+  const Person& p = c.P(who); const int age = c.age(p); if (!p.alive || !p.inTown) return {false, "They are not here."};
+  if (w.companyTown != player_) { w.company.clear(); w.companyTown = static_cast<int16_t>(player_); }
+  if (std::find(w.company.begin(), w.company.end(), who) != w.company.end()) return {false, "\"I said I'd come. Whenever you're ready.\""};
+  if (w.company.size() >= 3) return {false, "\"You've got three already. Any more and we'd be a parade.\""};
+  if (age < 18) return {false, "\"I'd love to! I'm not allowed.\""};
+  if (age > 60) return {false, "\"Thirty years ago I'd have been out of the gate before you.\""};
+  if (who == c.mayor_) return {false, "\"And who would they all complain to while I was gone?\""};
+  if (p.injury >= 0.3f) return {false, "\"Like this? I can hardly manage the stairs.\""};
+  if (!canGo(player_, p)) return {false, "\"I can't get away. Not now.\""};
+  const Rel* q = c.findRel(who, c.player_); const float warm = q ? q->affection : 0;
+  const float heart = p.trait[Courage] * 1.5f + (p.hobby == Hobby::Foraging ? 0.8f : 0.0f) + (p.business < 0 ? 0.9f : 0.0f) + (p.business >= 0 && c.B(p.business).kind == BizKind::Watch ? 1.2f : 0.0f) + warm / 35;
+  if (warm < -20) return {false, "\"With you? No.\""};
+  if (heart < 0.9f) return {false, p.trait[Courage] < -0.3f ? "\"Down there? In the dark? I have nightmares about the cellar.\"" : "\"I hardly know you, and I do know what's in those places. Ask somebody who has less to lose.\""};
+  w.company.push_back(who); w.companyDay = static_cast<int32_t>(now_ / kDay); w.delved = false; const float fee = companyFee(who);
+  return {true, fee > 0 ? "\"All right. " + coinText(fee) + ", at the gate, and I'm not going first. Walk out when you're ready, and I'll be behind you.\"" : "\"Did you think I'd let you go by yourself? Walk out when you're ready. I'll be right behind you.\""};
+}
+DeedResult Region::sendBack(Id who) {
+  Depths& w = *depths_; const auto at_ = std::find(w.company.begin(), w.company.end(), who); if (at_ == w.company.end() || w.inside >= 0) return {false, "They are not with you."};
+  w.company.erase(at_); const std::string name = town(w.companyTown).P(who).given; if (town(w.companyTown).P(who).away) homecome(w.companyTown, who); if (w.company.empty()) w.together = false;
+  return {true, outside_ ? name + " nods, and turns back for home." : "\"Another time, then.\""};
+}
+// Somebody who can't come after all stays at home, and so does somebody who can't be paid.
+void Region::musterCompany() {
+  Depths& w = *depths_; if (w.company.empty()) return; if (w.companyTown != player_ || now_ / kDay - w.companyDay > 2) { w.company.clear(); w.together = false; return; }
+  Town& c = at(player_); Household& mine = c.houseOf(c.P(c.player_)); std::vector<Id> come;
+  for (Id i : w.company) {
+    Person& p = c.P(i); if (!p.alive || !p.inTown || !canGo(player_, p)) continue;
+    const float fee = w.together ? 0.0f : companyFee(i); if (mine.coin < fee) continue;
+    mine.coin -= fee; c.houseOf(p).coin += fee; depart(player_, i, Why::Delve); come.push_back(i);
+  }
+  w.company = come; w.together = !come.empty(); w.delved = false;
+}
+std::string Region::disband() {
+  Depths& w = *depths_; if (!w.together || w.company.empty()) return ""; const int t = w.companyTown; Town& c = at(t); std::string names; const size_t n = w.company.size();
+  for (size_t k = 0; k < n; ++k) { const Id i = w.company[k]; homecome(t, i); names += (k == 0 ? "" : k + 1 == n ? " and " : ", ") + c.P(i).given;
+    if (w.delved && t == player_) { Rel& q = c.rel(i, c.player_); q.affection = clampf(q.affection + 8, -100, 100); q.trust = clampf(q.trust + 10, -100, 100); q.respect = clampf(q.respect + 8, -100, 100); q.familiarity = clampf(q.familiarity + 12, 0, 100); } }
+  // If all they did was step outside for a moment, the promise still stands, and has been paid for.
+  const bool over = w.delved || t != player_; w.delved = false; if (!over) return "";
+  w.company.clear(); w.together = false; return t == player_ ? names + (n > 1 ? " stop" : " stops") + " at the gate with you for a while. Nobody says much. It is good to see the lamps." : names + (n > 1 ? " turn" : " turns") + " back for home from here.";
+}
+
 DeedResult Region::deepSlip(int hall) {
   sync(); Depths& w = *depths_; if (w.inside < 0 || (w.haunt < 0 && w.band < 0)) return {false, "Nothing has noticed you."};
   { Delving g(*this); bool open = false; for (const Gap& q : g.here().gaps) open = open || (!q.shut && ((q.a == w.at && q.b == hall) || (q.b == w.at && q.a == hall))); if (!open) return {false, "You can't get there from here."};
@@ -634,6 +704,8 @@ bool Region::depthsSound() const {
     for (const Haunt& q : d.haunts) if (q.kind >= HauntKind::Count || q.hall < 0 || q.hall >= m || q.count < 1 || q.count > 500 || q.figure < -1 || q.figure >= figures) return false; }
   if (w.inside >= 0) { const Delve& d = w.delves[ix(w.inside)]; const int m = static_cast<int>(d.halls.size()); if (w.at < 0 || w.at >= m || w.was < 0 || w.was >= m || w.haunt < -1 || w.haunt >= static_cast<int>(d.haunts.size())) return false; for (Id i : w.party) if (!who(player_, i)) return false; }
   else if (!w.party.empty() || w.haunt != -1 || w.band != -1) return false;
+  if (w.companyTown < -1 || w.companyTown >= t || w.company.size() > 4 || (w.together && w.company.empty())) return false;
+  for (Id i : w.company) if (!who(w.companyTown, i)) return false;
   for (const Venture& v : w.ventures) { if (v.delve < 0 || v.delve >= n || v.town < 0 || v.town >= t || v.result < 0 || v.result > 7 || !num(v.coin, 0, 1e6f)) return false; for (Id i : v.party) if (!who(v.town, i)) return false; }
   for (const Missing& q : w.missing) if (!who(q.town, q.who) || q.delve < 0 || q.delve >= n || q.hall < 0 || q.hall >= static_cast<int>(w.delves[ix(q.delve)].halls.size())) return false;
   for (int32_t c : w.slain) if (c < 0 || c >= 2 * kFatal || (c & (kFatal - 1)) % 16 >= kBeasts || (c & (kFatal - 1)) / 16 > static_cast<int>(wilds_->legends.size())) return false;

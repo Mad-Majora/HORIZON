@@ -7,6 +7,7 @@
 #include "HorizonBeasts.h"
 #include "HorizonClimb.h"
 #include "HorizonHosts.h"
+#include "HorizonCompany.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.h"
 #include "HorizonWork.h"
@@ -46,6 +47,11 @@ void AHorizonHUD::DrawHUD()
 	{
 		Line(Rank, H * 0.6f, Pale, 1.5f * Unit);
 		Line(TEXT("E ") + Use, H * 0.6f + 30.f * Unit, Dim, 1.f * Unit);
+	}
+	else if (FString Fellow, Help; Walker->GetCompany() && Walker->GetFellow() >= 0 && Walker->GetCompany()->Get(Walker->GetFellow(), Fellow, Help))
+	{
+		Line(Fellow, H * 0.6f, Pale, 1.5f * Unit);
+		Line(TEXT("E ") + Help, H * 0.6f + 30.f * Unit, Dim, 1.f * Unit);
 	}
 	else if (FString Name, Deed; Walker->GetPet() >= 0 && Sim->GetPet(Walker->GetPet(), Name, Deed))
 	{

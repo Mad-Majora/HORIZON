@@ -50,12 +50,15 @@ struct Animal
 	float wait = 0, side = 1, goX = 1, goY = 0, from = 0;
 	float sore = 9;      // since they were last hit
 	float pain = 0;      // since they last staggered
+	int at = -1;         // whom it is after: one of the others, or -1 for the player
 	bool landed = false, parried = false;  // parried: the last blow at them did little
 	bool up_() const { return mood != Mood::Down && mood != Mood::Gone; }
 };
 
-/** Something lands on the player. */
-struct Blow { int by = 0; float power = 0, fromX = 0, fromY = 0; bool heavy = false; };
+/** Something lands on the player, or on somebody who is with them. */
+struct Blow { int by = 0; float power = 0, fromX = 0, fromY = 0; bool heavy = false; int at = -1; };  // at: one of the others, or -1 for the player
+/** Somebody who fights on the player's side. */
+struct Other { float x = 0, y = 0; bool up = true; };
 
 class Fray
 {
@@ -77,6 +80,8 @@ public:
 	void hold(float seconds);
 	/** They come up and stand around the player, and talk this long first, unless they are hit. */
 	void parley(float seconds) { calm_ = seconds; talks_ = true; }
+	/** Whether they are still at the talking. */
+	bool parleying() const { return talks_ && calm_ > 0; }
 
 	int kind() const { return kind_; }
 	End end() const { return end_; }
@@ -85,6 +90,8 @@ public:
 	/** 0 to 1 while one of them is drawing back, and below zero otherwise. */
 	float warning() const;
 	std::vector<Animal> all;
+	/** Whoever is with the player. Kept up to date by whoever runs the fight. */
+	std::vector<Other> others;
 
 private:
 	int kind_ = 5, felled_ = 0;
@@ -97,5 +104,6 @@ private:
 	void move(Animal& a, float dx, float dy, float speed, float dt, const Ground& open);
 	void face(Animal& a, float dx, float dy, float dt, float quick);
 	void become(Animal& a, Mood mood, float wait = 0);
+	void choose(Animal& a, float px, float py, bool reachable);
 };
 }  // namespace hz::fray
