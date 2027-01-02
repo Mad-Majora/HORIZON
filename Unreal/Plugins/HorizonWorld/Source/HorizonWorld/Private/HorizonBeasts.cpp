@@ -779,7 +779,7 @@ void AHorizonBeasts::DrawDead(const hz::fray::Animal& Who, const FLook& Self, co
 		Add(Bit::Shoe, B.shoe[I], Flesh * 0.5f);
 	}
 	// Point forward from the fist.
-	if (bKeeper) { Kits[static_cast<int32>(Kit::Sword)].Add(FHorizonCrowd::Place(B.hand[1] * Joint::make({ 0, 0, -6 }, 92.f), Whole), FLinearColor(0.55f, 0.6f, 0.65f)); }
+	if (bKeeper) { Kits[static_cast<int32>(Kit::Sword)].Add(FHorizonCrowd::Place(B.hand[1] * Joint::make({ 0, 0, -6 }, -125.f), Whole), FLinearColor(0.55f, 0.6f, 0.65f)); }
 }
 
 void AHorizonBeasts::DrawTough(const hz::fray::Animal& Who, const FLook& Self, const FVector& At, float Seed, float Sore)
@@ -823,7 +823,7 @@ void AHorizonBeasts::DrawTough(const hz::fray::Animal& Who, const FLook& Self, c
 	}
 	if (!bArmed || !Who.up_()) { return; }
 	// A cudgel, held near its end.
-	Joint Stick = B.hand[1] * Joint::make({ 0, 0, -6 }, 92.f);
+	Joint Stick = B.hand[1] * Joint::make({ 0, 0, -6 }, -125.f);
 	Stick.at = Stick.point({ 0, 0, 30 });
 	Stick.z = Stick.z * 0.6f;
 	Kits[static_cast<int32>(Kit::Staff)].Add(FHorizonCrowd::Place(Stick, Whole), FLinearColor(0.8f, 0.7f, 0.6f));

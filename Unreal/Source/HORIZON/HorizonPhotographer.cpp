@@ -646,7 +646,7 @@ bool AHorizonPhotographer::SetUpShot()
 		Torch->SetupAttachment(Camera->GetCameraComponent());
 		Torch->SetRelativeLocation(FVector(35.f, 30.f, -35.f));
 		Torch->SetIntensityUnits(ELightUnits::Lumens);
-		Torch->SetIntensity(1100.f);
+		Torch->SetIntensity(View.Name[0] == TEXT('D') ? 250.f : 1100.f);  // somebody else carries the light
 		Torch->SetLightColor(FLinearColor(1.f, 0.6f, 0.3f));
 		Torch->RegisterComponent();
 	}
@@ -695,10 +695,10 @@ bool AHorizonPhotographer::SetUpShot()
 	}
 	if (bTogether)
 	{
-		FVector At = Where + FRotator(0, Aim.Yaw, 0).Vector() * 190.0;
+		FVector At = Where + FRotator(0, Aim.Yaw, 0).Vector() * (View.bCountry ? 420.0 : 330.0);
 		At.Z = View.bCountry ? Sim->GetLandHeight(At) : Where.Z - View.Offset.Z;
 		if (View.bCountry) { Sim->PlacePlayer(At); }
-		for (TActorIterator<AHorizonCompany> Company(GetWorld()); Company; ++Company) { Company->Stage(At, static_cast<float>(Aim.Yaw) + 180.f); }
+		for (TActorIterator<AHorizonCompany> Company(GetWorld()); Company; ++Company) { Company->Stage(At, static_cast<float>(Aim.Yaw) + (View.bCountry ? 35.f : 150.f)); }
 		UE_LOG(LogTemp, Display, TEXT("Together: %d"), Sim->GetCompanySize());
 	}
 	for (TActorIterator<AHorizonWork> Work(GetWorld()); Work; ++Work) { Work->Stage(Place, static_cast<int32>(hz::BizKind::Smithy), 2, Where, Aim); }

@@ -60,6 +60,8 @@ private:
 
 	float dice(float a, float b);
 	Crumb at(float d) const;
+	/** Somewhere to stand about there, where there is room, and nobody who came before them is standing. */
+	void beside(size_t i, float x, float y, float z, float away, const Ground& ground);
 	void walk(Member& m, float x, float y, float speed, float dt, const Ground& ground);
 };
 }  // namespace hz::follow

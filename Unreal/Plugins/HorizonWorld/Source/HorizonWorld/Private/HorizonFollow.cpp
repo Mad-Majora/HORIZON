@@ -61,23 +61,29 @@ void Band::join(int id, float mettle, float hurt)
 
 void Band::leave(int id) { all.erase(std::remove_if(all.begin(), all.end(), [id](const Member& m) { return m.id == id; }), all.end()); }
 
+void Band::beside(size_t i, float x, float y, float z, float away, const Ground& ground)
+{
+	Member& m = all[i];
+	m.x = x; m.y = y; m.z = z;
+	const float a = away + (static_cast<float>(i) - static_cast<float>(all.size() - 1) / 2) * 55;
+	for (int k = 0; k < 24; ++k)
+	{
+		const float b = (a + static_cast<float>((k % 12 + 1) / 2) * (k % 2 ? 30.0f : -30.0f)) / Deg, far = k < 12 ? 1.6f : 1.0f, tx = x + std::cos(b) * far, ty = y + std::sin(b) * far;
+		float tz = z;
+		bool room = ground(tx, ty, z, tz);
+		for (size_t o = 0; o < all.size(); ++o) { room = room && (o == i || std::fabs(all[o].z - z) > 2 || std::hypot(all[o].x - tx, all[o].y - ty) > 0.7f); }
+		if (room) { m.x = tx; m.y = ty; m.z = tz; return; }
+	}
+}
+
 void Band::place(float x, float y, float z, float yaw, const Ground& ground)
 {
 	way_ = {{x, y, z, 0, false}};
 	for (size_t i = 0; i < all.size(); ++i)
 	{
 		Member& m = all[i];
-		const float a = yaw + 180 + (static_cast<float>(i) - static_cast<float>(all.size() - 1) / 2) * 55;
-		m.x = x; m.y = y; m.z = z; m.yaw = yaw; m.gone = -First;
-		// Behind the player, or wherever else there is room.
-		for (int k = 0; k < 24; ++k)
-		{
-			const float b = (a + static_cast<float>((k % 12 + 1) / 2) * (k % 2 ? 30.0f : -30.0f)) / Deg, far = k < 12 ? 1.6f : 1.0f, tx = x + std::cos(b) * far, ty = y + std::sin(b) * far;
-			float tz = z;
-			bool room = ground(tx, ty, z, tz);
-			for (size_t o = 0; o < i; ++o) { room = room && std::hypot(all[o].x - tx, all[o].y - ty) > 0.7f; }
-			if (room) { m.x = tx; m.y = ty; m.z = tz; break; }
-		}
+		m.yaw = yaw; m.gone = -First;
+		beside(i, x, y, z, yaw + 180, ground);  // behind the player, or wherever else there is room
 		if (m.up()) { become(m, Doing::Follow); }
 	}
 }
@@ -146,7 +152,9 @@ std::vector<Hit> Band::step(float dt, const std::vector<Foe>& foes, const Ground
 			}
 			if (m.doing == Doing::Follow)
 			{
-				const float want = end - First - Next * static_cast<float>(i);
+				float want = end - First - Next * static_cast<float>(i);
+				// Nobody waits at the foot of a stair that the player has just gone up.
+				for (const Crumb& c : way_) { if (c.leap && c.d > m.gone + 1e-3f && c.d > want) { want = c.d; } }
 				// Out of sight and out of reach: they catch up when nobody is looking.
 				if (end - m.gone > 45) { m.gone = end - 16; const Crumb c = at(m.gone); m.x = c.x; m.y = c.y; m.z = c.z; }
 				Crumb to = at(m.gone);
@@ -158,7 +166,7 @@ std::vector<Hit> Band::step(float dt, const std::vector<Foe>& foes, const Ground
 					{
 						const Crumb next = at(m.gone + 0.3f);
 						m.gone = std::min(want, m.gone + 0.3f);
-						if (next.leap) { m.x = next.x; m.y = next.y; m.z = next.z; m.gone += 0.4f; to = at(m.gone); break; }
+						if (next.leap) { beside(i, next.x, next.y, next.z, m.yaw + 180, ground); m.gone = next.d; to = {m.x, m.y, m.z, m.gone, false}; break; }
 						to = next; off = std::hypot(to.x - m.x, to.y - m.y);
 					}
 				}
@@ -167,6 +175,8 @@ std::vector<Hit> Band::step(float dt, const std::vector<Foe>& foes, const Ground
 				const float al = std::hypot(ax, ay);
 				float tx = to.x, ty = to.y, z = m.z;
 				if (al > 0.1f) { ax /= al; ay /= al; if (ground(to.x - ay * m.side * 1.4f, to.y + ax * m.side * 1.4f, to.z, z)) { tx -= ay * m.side; ty += ax * m.side; } }
+				// Close enough already, where the way is too short to string out along.
+				if (std::hypot(to.x - way_.back().x, to.y - way_.back().y) < 1.5f && std::fabs(m.z - way_.back().z) < 1.5f && std::hypot(m.x - way_.back().x, m.y - way_.back().y) < 2.6f) { tx = m.x; ty = m.y; }
 				const float off = std::hypot(tx - m.x, ty - m.y), behind = std::max(0.0f, want - m.gone) + off;
 				// They would sooner stand still than shuffle about.
 				m.wait = behind > 1.1f ? 1.0f : behind < 0.25f ? 0.0f : m.wait;

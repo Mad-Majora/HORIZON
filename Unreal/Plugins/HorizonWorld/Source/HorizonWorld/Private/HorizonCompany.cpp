@@ -332,12 +332,13 @@ void AHorizonCompany::Draw(float DeltaTime)
 			if (M.up() && M.hurt > 0.4f) { Now.v[Pose::Bend] += 12.f; Now.v[Pose::Tilt] += 5.f; if (!bFights) { Now.v[Pose::ShoulderL] = 30.f; Now.v[Pose::ElbowL] = 110.f; } }
 			const float Sore = FMath::Max(0.f, 1.f - M.sore / 0.3f);
 			Now.v[Pose::Bend] -= 12.f * Sore;
+			if (!bFights && M.up()) { Now.v[Pose::ShoulderR] = 22.f + 0.3f * Now.v[Pose::ShoulderR]; Now.v[Pose::ElbowR] = 40.f; Now.v[Pose::OutR] = 12.f; }  // whatever they carry, in front of them
 			const bool bTorch = bLit && !bCarried && M.up();
-			if (bTorch) { bCarried = true; Now.v[Pose::ShoulderL] = 62.f; Now.v[Pose::ElbowL] = 62.f; Now.v[Pose::OutL] = 24.f; }
+			if (bTorch) { bCarried = true; Now.v[Pose::ShoulderL] = 42.f; Now.v[Pose::ElbowL] = 72.f; Now.v[Pose::OutL] = 26.f; }
 			else if (bFights) { Now.v[Pose::ElbowL] *= 0.8f; }
 			const hz::host::Kit Arms[] = { hz::host::Kit::Staff, hz::host::Kit::Axe, hz::host::Kit::Staff, hz::host::Kit::Sword };
 			const hz::host::Kit Arm = M.mettle > 1.7f ? hz::host::Kit::Sword : Arms[M.id % 3];
-			Folk->Visit(Town, M.id, At, Self.Yaw, Now, Self.Roll + 0.05f * Sore, M.up() ? static_cast<int32>(Arm) : -1, bTorch);
+			Folk->Visit(Town, M.id, At, Self.Yaw, Now, Self.Roll + 0.05f * Sore, M.up() ? static_cast<int32>(Arm) : -1, bTorch, bFights);
 		}
 		for (const FBody& Each : Bodies) { Folk->Visit(Each.Town, Each.Id, Each.At, Each.Yaw, hz::figure::pose(hz::figure::Doing::Stand, 0.f, 0.f, 1.f), 1.f); }
 	}

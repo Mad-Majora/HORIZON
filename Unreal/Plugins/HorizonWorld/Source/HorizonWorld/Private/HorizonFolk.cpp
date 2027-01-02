@@ -347,13 +347,15 @@ void AHorizonFolk::Tick(float DeltaTime)
 			using hz::host::Kit;
 			if (Guest->Weapon >= 0 && Guest->Weapon < hz::host::Kits)
 			{
-				Joint Grip = B.hand[1] * Joint::make({ 0, 0, -6 }, 92.f);
-				if (static_cast<Kit>(Guest->Weapon) == Kit::Staff) { Grip.at = Grip.point({ 0, 0, 30 }); Grip.z = Grip.z * 0.6f; }
+				const bool bStaff = static_cast<Kit>(Guest->Weapon) == Kit::Staff;
+				// Forwards and up out of the fist, or upright on the ground beside them.
+				Joint Grip = bStaff && !Guest->bReady ? Joint::make(B.hand[1].point({ 2, 0, -9 }), -4.f) : B.hand[1] * Joint::make({ 0, 0, -6 }, -125.f);
+				if (bStaff && Guest->bReady) { Grip.at = Grip.point({ 0, 0, 30 }); Grip.z = Grip.z * 0.6f; }
 				Kits[Guest->Weapon].Add(FHorizonCrowd::Place(Grip, Whole), FLinearColor::White);
 			}
 			if (Guest->bTorch)
 			{
-				const Joint Grip = B.hand[0] * Joint::make({ 0, 0, -6 }, 92.f) * Joint::make({ 0, 0, -14 });
+				const Joint Grip = Joint::make(B.hand[0].point({ 2, 0, -9 }), -16.f) * Joint::make({ 0, 0, -14 });
 				Torch.Add(FHorizonCrowd::Place(Grip, Whole), FLinearColor::White);
 				const hz::figure::V3 Top = Grip.point({ 0, 0, 52 });
 				Torches.Add(Whole.TransformPosition(FVector(Top.x, Top.y, Top.z)));

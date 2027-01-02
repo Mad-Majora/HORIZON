@@ -57,6 +57,7 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 		APlayerController* Mind = World->SpawnActor<APlayerController>();
 		Mind->SetAsLocalPlayerController();
 		Mind->Possess(Me);
+		Mind->SetViewTarget(Me);  // there is no screen here, and so no camera
 		AHorizonFolk* Folk = World->SpawnActor<AHorizonFolk>();
 		AHorizonCompany* Company = World->SpawnActor<AHorizonCompany>();
 		{
@@ -209,7 +210,7 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 						Took = Beasts->GetAge();
 						Mind->SetControlRotation((Foe + FVector(0, 0, 60) - Me->GetActorLocation() - FVector(0, 0, 75)).Rotation());
 						Beasts->Guard(Beasts->GetWarning() > 0.4f || Beasts->IsAnyStriking());
-						Me->Throw();
+						if (Beasts->GetAge() > 7.f) { Me->Throw(); }  // the others have to manage without the player for a bit
 					});
 					Beasts->Guard(false);
 					AddInfo(FString::Printf(TEXT("%s: %.0f s, %d felt, %d kept off, hurt %.2f. %s"), Names[K], Took, Beasts->GetBlows(), Beasts->GetBlocked(), Sim->GetInjury(), *Me->GetHeard()));
