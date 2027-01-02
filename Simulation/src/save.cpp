@@ -6,7 +6,7 @@
 
 namespace hz {
 namespace {
-constexpr uint32_t kMagic = 0x315a4f48, kVersion = 26, kOldest = 25;  // older ones, back to kOldest, still load
+constexpr uint32_t kMagic = 0x315a4f48, kVersion = 27, kOldest = 25;  // older ones, back to kOldest, still load
 
 struct Writer { std::vector<uint8_t>& out; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); out.insert(out.end(), b, b + n); } };
 struct Hasher { uint64_t h = 1469598103934665603ULL; static constexpr bool reading = false; void raw(const void* p, size_t n) { const uint8_t* b = static_cast<const uint8_t*>(p); for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ULL; } };
@@ -193,6 +193,8 @@ template <class A> void Region::serialize(A& ar) {
   if (history_ && powers_ && wilds_ && depths_ && magic_ && life_ && sights_ && craft_ && homestead_ && realm_ && strife_ && justice_ && customs_ && guilds_ && kept_ && war_ && near_) all(ar, *history_, chronicled_, *powers_, *wilds_, *depths_, *magic_, *life_, *sights_, *craft_, *homestead_, *realm_, *strife_, *justice_, *customs_, *guilds_, *kept_, *war_, *near_, *vigil_);
   if constexpr (A::reading) { if (ar.version < 26) return; }  // black dogs came with 26
   if (omen_) all(ar, *omen_);
+  if constexpr (A::reading) { if (ar.version < 27) return; }  // and getting up again with 27
+  if (life_) all(ar, life_->returns, life_->how, life_->back, life_->backDay, life_->word);
 }
 
 std::vector<uint8_t> Region::save() const {

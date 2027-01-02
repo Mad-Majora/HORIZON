@@ -23,12 +23,17 @@ struct Start {
   BizKind trade = BizKind::Count;                      // for an apprentice; Count lets the world choose
   std::string given, family;                           // empty ones are chosen from their people's own names
 };
+// What is about to end the player: their years, somebody in the night, or the law.
+enum class DeathBy : uint8_t { Years, Knife, Rope, Count };
 struct Life {
   Origin origin = Origin::Count; int32_t began = 0, tie = -1; int16_t where = 0;  // tie: the soul of whoever mattered most at the start, or -1
   std::string opening, odd;                            // how it began, and the one thing about it that nobody could explain
   int32_t dying = 0, chosen = -1;                      // the day it ends, once they have felt it coming; and the soul of whoever they named
   std::vector<Forebear> line;                          // everyone the player has been, oldest first
   uint64_t dice = 1;
+  bool returns = false;                                // chosen by the player: dying is not the end of them, and they get up again
+  DeathBy how = DeathBy::Years; int32_t back = 0, backDay = -999;  // how often they have, and the last time
+  std::string word;                                    // how it was, the last time
 };
 
 struct Heir { int16_t town = 0; Id who = None; int32_t soul = -1; std::string how; };

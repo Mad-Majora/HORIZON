@@ -996,13 +996,16 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 		self.list.push_back({"Confess to it", [r] { return r->answerCharge(Plea::Confess); }});
 		self.list.push_back({"Pay to make it go away", [r] { return r->answerCharge(Plea::Pay); }});
 	}
-	if (region.life().dying) { self.note += " You are dying, and you know it."; }
+	if (region.life().dying) { self.note += region.life().returns ? " You are dying, and something tells you it is not the end." : " You are dying, and you know it."; }
+	if (region.life().back > 0 && town.today() - region.life().backDay < 3) { self.note += " " + region.life().word; }
 	if (region.life().dying || town.age(me) >= 45)
 	{
+		const bool returns = region.life().returns;
+		self.list.push_back({returns ? "When you die, let somebody else carry on" : "When you die, get up again", [r, returns] { return r->setReturns(!returns); }});
 		int offered = 0;
 		for (const Heir& h : region.heirs())
 		{
-			if (h.soul == region.life().chosen || ++offered > 3) { continue; }
+			if (h.soul == region.life().chosen || ++offered > 2) { continue; }
 			const int32_t soul = h.soul;
 			self.list.push_back({"Leave everything to " + region.town(h.town).people()[static_cast<size_t>(h.who)].given + ", " + h.how, [r, soul] { return r->nameHeir(soul); }});
 			if (offered == 1) { self.list.push_back({"Hand your life over to " + region.town(h.town).people()[static_cast<size_t>(h.who)].given + " now", [r, soul] { return r->handOver(soul); }, true}); }

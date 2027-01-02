@@ -360,6 +360,7 @@ std::string Town::describe(const Event& e, Id blamed, Id reader) const {
     case Ev::SpireDark: t = "The light in the Lantern Spire didn't come on"; break;
     case Ev::SpireLit: t = "The Lantern Spire is lit again"; break;
     case Ev::PeaceMade: t = A + " carried the letters that ended the war"; break;
+    case Ev::GotUp: t = A + " died, and then got up again"; break;
     case Ev::PassedOn: t = A + (e.b >= 0 ? " handed everything over to " + B1 : std::string(" laid down their work")); break;
     default: t = "Something happened"; break;
   }
@@ -402,6 +403,7 @@ std::string Town::say(Id speaker, Topic topic, Id about) const {
     case Topic::Greeting: {
       if (player_ >= 0 && a >= 14 && r.familiarity < 18) if (const Past* g = grudgeStory(p, P(player_))) { const Teller tl = teller(p); return "A " + P(player_).family + ". You've some nerve. " + past_->tell(*g, &tl) + "."; }
       if (const std::string t = originTalk(p); !t.empty()) return t;
+      if (const std::string t = backTalk(p); !t.empty()) return t;
       if (const std::string t = spireTalk(p); !t.empty()) return t;
       if (const std::string t = dogTalk(p); !t.empty()) return t;
       if (const std::string t = nearTalk(p); !t.empty()) return t;
