@@ -23,6 +23,7 @@
 #include "HorizonCountryside.h"
 #include "HorizonKept.h"
 #include "HorizonReactor.h"
+#include "HorizonClimb.h"
 #include "HorizonHosts.h"
 #include "HorizonSound.h"
 #include "HorizonWork.h"
