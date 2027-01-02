@@ -14,6 +14,7 @@
 #include "HorizonCountry.h"
 #include "HorizonBeasts.h"
 #include "HorizonCountryside.h"
+#include "HorizonEvidence.h"
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.h"
@@ -247,6 +248,30 @@ bool FHorizonCountryTest::RunTest(const FString& Parameters)
 				AddInfo(FString::Printf(TEXT("Deer: %d before, %d after. %s"), Had, Count(Deer), *Me->GetHeard()));
 				TestTrue(TEXT("An arrow brings down a deer"), Count(Deer) < Had);
 				Wild->Forget();
+			}
+			// Find another by its tracks, from wherever this is.
+			for (const hz::Band& B : Region.wilds().bands)
+			{
+				const FVector Spot = Sim->GetBandSpot(B.id);
+				if (B.kind != hz::Beast::Deer || FVector::Dist2D(Spot, Feet()) < 20000.0 || FVector::Dist2D(Spot, Feet()) > 200000.0) { continue; }
+				const int32 Quarry = B.id;
+				Sim->Track(Quarry);
+				Wait(0.7f);
+				const TActorIterator<AHorizonEvidence> Shown(World);
+				AddInfo(FString::Printf(TEXT("%s %d prints are drawn."), *Sim->GetTrailText(), Shown ? Shown->GetTrackCount() : -1));
+				TestTrue(TEXT("There are tracks to follow"), Shown && Shown->GetTrackCount() > 15 && !Sim->GetTrailText().IsEmpty());
+				FVector Next;
+				int32 Legs = 0;
+				for (; Legs < 400 && Sim->GetTrailAhead(Next) && FVector::Dist2D(Next, Sim->GetBandSpot(Quarry)) > 2500.0; ++Legs)
+				{
+					Me->TeleportTo(Next + FVector(0, 0, 120), FRotator::ZeroRotator, false, true);
+					Wait(0.05f);
+				}
+				AddInfo(FString::Printf(TEXT("After %d legs: %s"), Legs, *Sim->GetTrailText()));
+				TestTrue(TEXT("The tracks lead to the animals"), Sim->GetTrailAhead(Next) && FVector::Dist2D(Next, Sim->GetBandSpot(Quarry)) <= 2500.0);
+				Sim->Track(-1);
+				TestTrue(TEXT("A trail can be given up"), Sim->GetTrailText().IsEmpty());
+				break;
 			}
 			Made.wield = -1;
 			if (const int32 Pack = Meet([](const hz::Band& B) { return B.kind == hz::Beast::Boar || B.kind == hz::Beast::Wolf; }, 2500.0, Herd); TestTrue(TEXT("There are boar or wolves"), Pack >= 0))

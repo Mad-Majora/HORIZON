@@ -1,5 +1,7 @@
 #include "HorizonDoings.h"
 
+#include "HorizonTrail.h"
+
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -531,6 +533,12 @@ void huntSheets(Region& region, std::vector<Sheet>& all)
 		Sheet hunt{"Hunt " + name, (named ? "It is " + beastGroup(b.kind, b.count) + ", " : "Last seen ") + region.beastPlace(b.id, region.playerTown()) + "." + (q.coin > 1 ? " There are " + coins(q.coin - 1) + " for whoever ends it." : ""), {}};
 		const int32_t id = b.id;
 		const int fee = monstrous(b.kind) ? 40 : 15;
+		if (trail::leaves(b.kind))
+		{
+			Doing go{"Follow the tracks yourself, for as long as it takes", [] { return DeedResult{true, "You ask where they were last seen, and which way the prints went. The rest is up to your own eyes."}; }};
+			go.quarry = id;
+			hunt.list.push_back(std::move(go));
+		}
 		auto offer = [&](Way how, const char* label, int help)
 		{
 			hunt.list.push_back({std::string(label) + (help ? std::string(help == 1 ? " with one other, for " : " with three others, for ") + coins(static_cast<float>(fee * help)) : std::string(" alone")) + ": " + hoursOf(region.huntMinutes(id, how)) + ", and " + chanceOf(region.odds(id, how, help)), [r, id, how, help] { return r->hunt(id, how, help); }});

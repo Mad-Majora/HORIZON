@@ -37,7 +37,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate, Wolves, Bear, Crime };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate, Wolves, Bear, Crime, Trail };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; float Mana = 0.f; int32 Spell = -1; float Moment = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -101,6 +101,7 @@ const FView Views[] = {
 	{ TEXT("_top-of-the-spire"), 19.3f, FVector(2.3, 1.1, 2.0), -13.f, 0.f, Sky(0.35f, 0.25f), false, true, 0.f },
 	// What somebody left on the floor of a quiet house. Capital letters are not the same as small ones here.
 	{ TEXT("C-what-was-left"), 10.5f, FVector(0, 0, 160), -38.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Crime },
+	{ TEXT("T-tracks"), 8.2f, FVector(-250, 0, 165), -24.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Trail },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
 };
 }
@@ -272,6 +273,23 @@ bool AHorizonPhotographer::SetUpShot()
 				}
 			}
 			if (Most > 0.0) { Sim->PlacePlayer(Where - FVector(0, 0, View.Offset.Z)); Place = B.place; break; }
+		}
+	}
+	else if (View.Find == EFind::Trail)
+	{
+		for (const hz::Band& B : Sim->GetRegion()->wilds().bands)
+		{
+			const FVector Spot = Sim->GetBandSpot(B.id), From = Spot + FVector(12000, 4000, 0);
+			if (B.kind != hz::Beast::Deer || Sim->GetDistanceToTown(Spot) < 15000.f || Sim->GetDistanceToTown(From) < 3000.f) { continue; }
+			Sim->PlacePlayer(From);
+			Sim->Track(B.id);
+			FVector On;
+			if (!Sim->GetTrailAhead(On) || Sim->GetWaterHeight(On) > Sim->GetLandHeight(On)) { continue; }
+			Aim.Yaw = (Spot - On).Rotation().Yaw;
+			Where = On + FRotator(0, Aim.Yaw, 0).Vector() * View.Offset.X;
+			Where.Z = Sim->GetLandHeight(Where) + View.Offset.Z;
+			for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
+			break;
 		}
 	}
 	else if (View.Find == EFind::Crime)

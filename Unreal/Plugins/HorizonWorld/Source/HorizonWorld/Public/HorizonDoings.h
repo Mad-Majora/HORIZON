@@ -17,6 +17,7 @@ struct Doing
 	bool dark = false;  // people will hold it against you
 	int school = -1, other = -1;  // for magic: which kinds, so that it can be seen
 	Id on = None;                 // and who it is cast on
+	int quarry = -1;              // the band whose trail this takes up
 };
 
 struct Sheet

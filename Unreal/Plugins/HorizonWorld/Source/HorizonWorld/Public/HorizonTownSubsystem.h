@@ -168,6 +168,14 @@ public:
 	FString UseAtHand(const FVector& Eye, const FVector& Direction);
 	/** What was left behind at every crime in this town that is still fresh. Found or not, it stays where it lies. */
 	TArray<FHorizonLeft> GetLeft() const;
+	/** The marks within reach of these feet that whatever the player is tracking has left, and what kind it is, in the order of hz::Beast. */
+	TArray<FTransform> GetTracks(const FVector& Near, double Within, int32& OutKind) const;
+	/** What the player can tell of the trail they are on, or empty when they follow nothing. */
+	FString GetTrailText() const;
+	/** Where the trail goes next from the furthest mark that the player has found. False when they follow nothing. */
+	bool GetTrailAhead(FVector& Out) const;
+	/** Takes up the trail of a band of animals from here, or gives up the one there was, for -1. */
+	void Track(int32 Band);
 	/** Names of the dead that the player has read here, to call out to whatever stands before them. */
 	TArray<FString> GetNamesKnown() const;
 	FString SayName(int32 Which);
@@ -327,6 +335,10 @@ private:
 	double Breath = -100.0;
 	/** The one of those things that the player is bending over, if they have not looked at it yet. */
 	TOptional<FHorizonLeft> Notices(const FVector& Eye, const FVector& Direction) const;
+	struct FFollowed;
+	TUniquePtr<FFollowed> Followed;
+	/** Lays the trail a little further, or ends it. */
+	void FollowOn();
 	TSet<int32> Scenes;  // crimes the player has been told of on going in
 	mutable TSet<int32> Forgetting;
 	mutable int64 ForgettingAt = -1;

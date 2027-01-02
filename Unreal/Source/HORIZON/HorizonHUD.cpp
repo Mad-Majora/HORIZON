@@ -125,6 +125,7 @@ void AHorizonHUD::DrawHUD()
 	const AHorizonBeasts* Beasts = Walker->GetBeasts();
 	const bool bByHand = Beasts && Beasts->IsFighting();
 	if (bByHand && Walker->GetPage() < 0) { Line(Beasts->GetOrders(), 62.f * Unit, FLinearColor(1.f, 0.8f, 0.5f), 1.2f * Unit); }
+	if (!bByHand && Walker->GetPage() < 0 && Walker->GetThreat().IsEmpty()) { Line(Sim->GetTrailText(), 92.f * Unit, FLinearColor(0.8f, 0.85f, 0.6f), 1.15f * Unit); }
 	if (const AHorizonHosts* Hosts = Walker->GetHosts())
 	{
 		if (!Hosts->GetOrders().IsEmpty() && Walker->GetPage() < 0) { Line(Hosts->GetOrders(), 62.f * Unit, FLinearColor(1.f, 0.8f, 0.5f), 1.2f * Unit); }
