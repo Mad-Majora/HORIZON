@@ -378,6 +378,8 @@ class Region {
   std::string clueText(const Case& c, const Clue& k) const;  // "A red hair, caught on the latch"
   float proof(int32_t id, Id who) const;                // what the player could show against somebody: 0 nothing, 1 as good as certain
   DeedResult examine(int32_t id);                       // go and look at the place; forty minutes
+  bool fresh(const Case& c) const;                      // whether what was left behind still lies there
+  DeedResult pickOut(int32_t id, int clue);             // by whoever saw it lying there with their own eyes; three minutes
   DeedResult question(int32_t id, Id who);              // what they saw, or where they were
   DeedResult accuse(int32_t id, Id who);                // at the watch house; also reopens a case that went wrong
   DeedResult testify(int32_t id, bool against);         // about somebody else's charge, before the trial

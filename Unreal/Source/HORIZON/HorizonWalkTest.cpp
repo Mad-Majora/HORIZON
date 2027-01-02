@@ -22,12 +22,14 @@
 #include "HorizonWalker.h"
 #include "HorizonBeasts.h"
 #include "HorizonCountryside.h"
+#include "HorizonEvidence.h"
 #include "HorizonKept.h"
 #include "HorizonReactor.h"
 #include "HorizonClimb.h"
 #include "HorizonHosts.h"
 #include "HorizonSound.h"
 #include "HorizonWork.h"
+#include "horizon/justice.h"
 #include "horizon/region.h"
 #include "horizon/strife.h"
 
@@ -271,6 +273,51 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				TestTrue(FString::Printf(TEXT("Sparks fly (%d)"), Most), Most > 10);
 				TestTrue(FString::Printf(TEXT("It takes a while (%.0f minutes)"), Sim->GetMinutes() - Began), Sim->GetMinutes() - Began >= 10.0);
 				TestTrue(FString::Printf(TEXT("It is paid (%.1f coins before, %.1f after)"), Coins, Town->households()[static_cast<size_t>(Self.household)].coin), Town->households()[static_cast<size_t>(Self.household)].coin > Coins);
+			}
+
+			// Somebody has been through a house in the night. What they left is there to be found by whoever looks.
+			const hz::Place* Robbed = nullptr;
+			for (const hz::Place& Pl : Town->places()) { if (Pl.kind == hz::PlaceKind::House && Pl.usable() && Pl.occupants.size() < 2 && !Pl.doors.empty() && !Robbed) { Robbed = &Pl; } }
+			if (TestNotNull(TEXT("There is a quiet house"), Robbed))
+			{
+				hz::Justice& Court = const_cast<hz::Justice&>(Sim->GetRegion()->justice());
+				hz::Case Theft;
+				Theft.id = 90001;
+				Theft.town = static_cast<int16_t>(Sim->GetTownIndex());
+				Theft.place = Robbed->id;
+				Theft.culprit = Robbed->id == 0 ? 1 : 0;
+				Theft.when = static_cast<hz::Minute>(Sim->GetMinutes());
+				Theft.opened = static_cast<int32_t>(Theft.when / hz::kDay);
+				Theft.clues = { { hz::ClueKind::Hair, 4 }, { hz::ClueKind::Tread, 2 }, { hz::ClueKind::Habit, 0 }, { hz::ClueKind::Trade, 11 } };
+				Court.list.push_back(Theft);
+				Wait(0.7f);
+				const TActorIterator<AHorizonEvidence> Shown(World);
+				TestTrue(TEXT("What was left behind is drawn"), Shown && Shown->GetCount() >= 4);
+				auto Left = [&](int32 Index) { for (const FHorizonLeft& L : Sim->GetLeft()) { if (L.Case == 90001 && L.Index == Index) { return L; } } return FHorizonLeft(); };
+				for (int32 I = 0; I < 4; ++I)
+				{
+					const FHorizonLeft L = Left(I);
+					const bool bPost = L.Kind == static_cast<int32>(hz::ClueKind::Hair);
+					const double Floor = Sim->GetTownOrigin(Sim->GetTownIndex()).Z - (bPost ? UHorizonTownSubsystem::StreetDrop : 0.0);
+					FString Told;
+					for (int32 Turn = 0; Turn < 360 && Told.IsEmpty(); Turn += 30)
+					{
+						FVector Stand = L.At + FRotator(0, L.Yaw + Turn, 0).Vector() * 95.0;
+						Stand.Z = Floor + Half + 3.f;
+						if (!Me->TeleportTo(Stand, FRotator::ZeroRotator, true)) { continue; }
+						Me->TeleportTo(Stand, FRotator::ZeroRotator);
+						Mind->SetControlRotation((L.At - (Stand + FVector(0, 0, 70))).Rotation());
+						Wait(0.2f);
+						if (Me->GetFacing() >= 0 || !Me->GetAtHand().StartsWith(bPost || L.Index == 1 ? TEXT("look at") : TEXT("look closer"))) { continue; }
+						Me->Use();
+						Told = Me->GetHeard();
+					}
+					AddInfo(FString::Printf(TEXT("Clue %d: %s"), I, *Told));
+					TestTrue(FString::Printf(TEXT("Clue %d can be found by looking"), I), !Told.IsEmpty() && Left(I).bFound);
+				}
+				Wait(0.1f);
+				TestTrue(TEXT("There is nothing more to find"), !Me->GetAtHand().StartsWith(TEXT("look")));
+				for (size_t I = 0; I < Court.list.size(); ++I) { if (Court.list[I].id == 90001) { Court.list.erase(Court.list.begin() + static_cast<std::ptrdiff_t>(I)); break; } }
 			}
 
 			// Give the player a horse and a dog, and then a gryphon, and go out on them.

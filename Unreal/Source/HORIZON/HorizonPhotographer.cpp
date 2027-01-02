@@ -25,6 +25,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "horizon/justice.h"
 #if WITH_EDITOR
 #include "ShaderCompiler.h"
 #endif
@@ -36,7 +37,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate, Wolves, Bear };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate, Wolves, Bear, Crime };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; float Mana = 0.f; int32 Spell = -1; float Moment = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -98,6 +99,8 @@ const FView Views[] = {
 	{ TEXT("g-festival"), 18.7f, FVector(1250, 0, 430), -11.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Feast },
 	// The room at the top of the Lantern Spire, on a night when it is dark.
 	{ TEXT("_top-of-the-spire"), 19.3f, FVector(2.3, 1.1, 2.0), -13.f, 0.f, Sky(0.35f, 0.25f), false, true, 0.f },
+	// What somebody left on the floor of a quiet house. Capital letters are not the same as small ones here.
+	{ TEXT("C-what-was-left"), 10.5f, FVector(0, 0, 160), -38.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Crime },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
 };
 }
@@ -112,7 +115,7 @@ bool AHorizonPhotographer::Wanted()
 
 int32 AHorizonPhotographer::Pick(int32 From) const
 {
-	for (int32 I = From; I < UE_ARRAY_COUNT(Views); ++I) { if (Only.IsEmpty() || Only.Contains(FString::Chr(Views[I].Name[0]))) { return I; } }
+	for (int32 I = From; I < UE_ARRAY_COUNT(Views); ++I) { if (Only.IsEmpty() || Only.Contains(FString::Chr(Views[I].Name[0]), ESearchCase::CaseSensitive)) { return I; } }
 	return -1;
 }
 
@@ -269,6 +272,34 @@ bool AHorizonPhotographer::SetUpShot()
 				}
 			}
 			if (Most > 0.0) { Sim->PlacePlayer(Where - FVector(0, 0, View.Offset.Z)); Place = B.place; break; }
+		}
+	}
+	else if (View.Find == EFind::Crime)
+	{
+		for (const hz::Place& Pl : Sim->GetTown()->places())
+		{
+			if (Pl.kind != hz::PlaceKind::House || !Pl.usable() || Pl.occupants.size() > 1) { continue; }
+			const hz::Door* In = nullptr;
+			for (const hz::Door& Door : Pl.doors) { if (Door.b == hz::None && !In) { In = &Door; } }
+			if (!In) { continue; }
+			hz::Case Theft;
+			Theft.id = 90001;
+			Theft.town = static_cast<int16_t>(Sim->GetTownIndex());
+			Theft.place = Pl.id;
+			Theft.culprit = Pl.id == 0 ? 1 : 0;
+			Theft.when = static_cast<hz::Minute>(Sim->GetMinutes());
+			Theft.opened = static_cast<int32_t>(Theft.when / hz::kDay);
+			Theft.clues = { { hz::ClueKind::Tread, 2 }, { hz::ClueKind::Habit, 0 }, { hz::ClueKind::Habit, 5 }, { hz::ClueKind::Trade, 2 } };
+			const_cast<hz::Justice&>(Sim->GetRegion()->justice()).list.push_back(Theft);
+			FVector Middle = FVector::ZeroVector;
+			int32 Count = 0;
+			for (const FHorizonLeft& L : Sim->GetLeft()) { if (L.Case == Theft.id) { Middle += L.At; ++Count; } }
+			if (Count == 0) { break; }
+			Where = Sim->GetTownOrigin(Sim->GetTownIndex()) + FVector(In->x, In->y, 0) * 100.0;
+			Sim->PlacePlayer(Where + (Middle / Count - Where).GetSafeNormal2D() * 60.0);
+			Where.Z += View.Offset.Z;
+			Aim = (Middle / Count - Where).Rotation();
+			break;
 		}
 	}
 	else if (View.Find == EFind::Trial)

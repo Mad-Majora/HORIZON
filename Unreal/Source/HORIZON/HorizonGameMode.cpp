@@ -11,6 +11,7 @@
 #include "HorizonHosts.h"
 #include "HorizonBeasts.h"
 #include "HorizonSound.h"
+#include "HorizonEvidence.h"
 #include "HorizonHUD.h"
 #include "HorizonOldPlace.h"
 #include "HorizonPhotographer.h"
@@ -34,6 +35,7 @@ void AHorizonGameMode::StartPlay()
 	if (!TActorIterator<AHorizonCountryside>(World)) { World->SpawnActor<AHorizonCountryside>(); }
 	if (!TActorIterator<AHorizonFolk>(World)) { World->SpawnActor<AHorizonFolk>(); }
 	if (!TActorIterator<AHorizonKept>(World)) { World->SpawnActor<AHorizonKept>(); }
+	if (!TActorIterator<AHorizonEvidence>(World)) { World->SpawnActor<AHorizonEvidence>(); }
 	if (!TActorIterator<AHorizonSky>(World)) { World->SpawnActor<AHorizonSky>(); }
 	if (!TActorIterator<AHorizonRainfall>(World)) { World->SpawnActor<AHorizonRainfall>(); }
 	if (!TActorIterator<AHorizonFire>(World)) { World->SpawnActor<AHorizonFire>(); }
