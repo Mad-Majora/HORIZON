@@ -6,6 +6,7 @@
 #include "HorizonWalker.generated.h"
 
 class AHorizonBeasts;
+class AHorizonMages;
 class AHorizonHosts;
 class AHorizonKept;
 class AHorizonReact;
@@ -83,6 +84,7 @@ private:
 	TWeakObjectPtr<AHorizonReact> React;
 	TWeakObjectPtr<AHorizonHosts> Hosts;
 	TWeakObjectPtr<AHorizonBeasts> Beasts;
+	TWeakObjectPtr<AHorizonMages> Mages;
 	FString Heard, Threat, AtHand, Holding;
 	float HeardFor = 0.f;
 	float NormalClock = 0.2f;

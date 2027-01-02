@@ -22,6 +22,8 @@ public:
 	int32 GetOtherCount() const { return Others; }
 	/** Somebody who is in a fight stands and moves as it says, for one frame. Afterwards they pick themselves up and walk back to what they were doing. */
 	void Hold(int32 Id, const FVector& At, float Yaw, const hz::figure::Pose& Pose, float Roll);
+	/** Which way somebody faces, as they are drawn. */
+	float GetYaw(int32 Id) const { const FSoul* Soul = Souls.Find(Id); return Soul ? Soul->Yaw : 0.f; }
 	/** How many are doing this right now, of those near. */
 	int32 GetDoingCount(hz::figure::Doing Doing) const { return Doings[static_cast<int32>(Doing)]; }
 

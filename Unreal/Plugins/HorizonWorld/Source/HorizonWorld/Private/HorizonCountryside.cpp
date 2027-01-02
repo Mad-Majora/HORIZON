@@ -294,6 +294,11 @@ void AHorizonCountryside::Sow(FGrove& Out, UStaticMesh* Shape, UMaterialInterfac
 	C->SetNumCustomDataFloats(3);
 	C->SetMaterial(0, Dress);
 	C->SetCastShadow(bShadow);
+	if (!bShadow)  // grass and flowers are too fine to bounce light
+	{
+		C->SetAffectDynamicIndirectLighting(false);
+		C->SetAffectDistanceFieldLighting(false);
+	}
 	C->RegisterComponent();
 	C->AddInstances(Where, false);
 	for (int32 I = 0; I < Dyes.Num(); ++I)

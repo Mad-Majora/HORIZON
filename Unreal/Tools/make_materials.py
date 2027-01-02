@@ -29,7 +29,7 @@ struct FGrain {
   float puddle(float3 p, float3 nrm, float wet) { return smoothstep(0.93, 0.99, nrm.z) * smoothstep(0.74 - 0.19 * wet, 0.8 - 0.19 * wet, n(p / 190) * 0.8 + n(p / 45) * 0.2) * saturate(wet * 2); }
 } z;
 """
-COLOUR = NOISE + """
+PAINT = NOISE + """
 float g = z.f(Pos / 28), big = z.n(Pos / 410);
 float3 c = Tint * lerp(1.0, 0.7 + 0.6 * (0.6 * g + 0.4 * big), Grain);
 // Broad brush strokes: warm where the light would fall and cool in between.
@@ -37,6 +37,8 @@ float3 b = Pos / 95 + 1.4 * float3(z.n(Pos / 230), z.n(Pos / 230 + 17), z.n(Pos 
 float stroke = smoothstep(0.36, 0.64, z.n(b * float3(1, 1, 1.6)) * 0.65 + z.n(b * 2.3 + 9) * 0.35);
 c *= lerp(float3(1, 1, 1), lerp(float3(0.84, 0.92, 1.05), float3(1.14, 1.06, 0.9), stroke), saturate(Grain));
 c *= 1 - 0.45 * Wet * smoothstep(0.1, 0.7, Nrm.z) - 0.12 * Wet;
+// Nothing throws back nearly all the light that falls on it, or light between walls and leaves would grow with every bounce.
+c = min(c, CAP);
 return lerp(c, float3(0.78, 0.81, 0.86), z.snow(Nrm, g, Snow));
 """
 ROUGH = NOISE + """
@@ -165,14 +167,16 @@ def make(name, two_sided=False, see_through=False, land=False, folk=False, leaf=
         assert lib.connect_material_property(e, "", target), "%s: could not connect %s" % (name, target)
 
     P = unreal.MaterialProperty
+    COLOUR = PAINT.replace("CAP", "lerp(0.8, 0.5, Leaf)" if leaf else "0.8")
     if land:
         write(COLOUR.replace("Tint", "Corner * Corner").replace("Snow)", "max(Snow, White))"), FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Corner", "White", "Grain", "Wet", "Snow")
         write(ROUGH.replace("Snow)", "max(Snow, White))"), FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "White", "Wet", "Snow")
     elif leaf:
-        paint = "min(lerp(1, Dye, Leaf) * pow(max(Corner, 0.0001), 2.2) * 8, 0.9)"
+        # A leaf throws back some light and lets some through. Together that has to stay well below all of it, or light between leaves grows with every bounce.
+        paint = "min(lerp(1, Dye, Leaf) * pow(max(Corner, 0.0001), 2.2) * 8, lerp(0.9, 0.5, Leaf))"
         write(COLOUR.replace("Tint", paint), FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Corner", "Dye", "Leaf", "Grain", "Wet", "Snow")
         write(ROUGH, FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "Wet", "Snow")
-        write("return %s * float3(1.1, 1.0, 0.6) * Leaf * 0.45 * (1 - Snow);" % paint, FLOAT3, P.MP_SUBSURFACE_COLOR, "Corner", "Dye", "Leaf", "Snow")
+        write("return %s * float3(1.1, 1.0, 0.6) * Leaf * 0.24 * (1 - Snow);" % paint, FLOAT3, P.MP_SUBSURFACE_COLOR, "Corner", "Dye", "Leaf", "Snow")
     elif folk:
         write(COLOUR.replace("Tint", "min(Dye * pow(max(Corner, 0.0001), 2.2) * 8, 0.9)"), FLOAT3, P.MP_BASE_COLOR, "Pos", "Nrm", "Corner", "Dye", "Grain", "Wet", "Snow")
         write(ROUGH, FLOAT1, P.MP_ROUGHNESS, "Pos", "Nrm", "Rough", "Wet", "Snow")
@@ -278,7 +282,7 @@ def make_thread(name):
         unreal.EditorAssetLibrary.delete_asset(path)
     m = tools.create_asset(name, "/Game/Horizon", unreal.Material, unreal.MaterialFactoryNew())
     m.set_editor_property("two_sided", True)
-    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE)  # bright threads add their light and hide nothing, dark ones cover
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property("enable_responsive_aa", True)
     corner = lib.create_material_expression(m, unreal.MaterialExpressionVertexColor, -900, 0)

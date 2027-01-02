@@ -13,6 +13,7 @@
 #include "HorizonCountry.h"
 #include "HorizonCountryside.h"
 #include "HorizonFeast.h"
+#include "HorizonMages.h"
 #include "HorizonSpell.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonKept.h"
@@ -24,6 +25,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "UObject/UObjectIterator.h"
 #include "UnrealClient.h"
 #include "horizon/justice.h"
 #if WITH_EDITOR
@@ -37,7 +39,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate, Wolves, Bear, Crime, Trail };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate, Wolves, Bear, Crime, Trail, Mage };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; float Mana = 0.f; int32 Spell = -1; float Moment = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -103,6 +105,8 @@ const FView Views[] = {
 	// What somebody left on the floor of a quiet house. Capital letters are not the same as small ones here.
 	{ TEXT("C-what-was-left"), 10.5f, FVector(0, 0, 160), -38.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Crime },
 	{ TEXT("T-tracks"), 8.2f, FVector(-250, 0, 165), -24.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Trail },
+	// Somebody of the town, with their hands full of Mana.
+	{ TEXT("M-somebody-casting"), 16.8f, FVector(300, 0, 150), -3.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Mage },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
 };
 }
@@ -158,6 +162,7 @@ bool AHorizonPhotographer::SetUpShot()
 	// Full moons for every picture, except the one that is about having none.
 	for (TActorIterator<AHorizonSky> Above(GetWorld()); Above; ++Above) { Above->ForceStage(View.Name[0] == TEXT('t') ? 0.02f : 0.46f); }
 	FVector Subject = FVector::ZeroVector;
+	int32 Caster = -1;
 	int32 Place = -1;  // where somebody is at work
 	if (Player->GetHUD()) { Player->GetHUD()->bShowHUD = false; }
 	FVector Where = Feet + FRotationMatrix(Facing).TransformVector(View.Offset);
@@ -284,6 +289,29 @@ bool AHorizonPhotographer::SetUpShot()
 				}
 			}
 			if (Most > 0.0) { Sim->PlacePlayer(Where - FVector(0, 0, View.Offset.Z)); Place = B.place; break; }
+		}
+	}
+	else if (View.Find == EFind::Mage)
+	{
+		// Whoever stands out of doors, with room in front of them for a camera.
+		for (const FHorizonStanding& P : Sim->GetStanding())
+		{
+			FHitResult Hit;
+			const FVector Chest = P.Location + FVector(0, 0, 130);
+			if (P.bWalking || !AHorizonMages::IsGrown(*Sim, P.Id) || GetWorld()->LineTraceSingleByChannel(Hit, Chest, Chest + FVector(0, 0, 1500), ECC_Visibility)) { continue; }
+			for (int32 Turn = 0; Turn < 360 && Caster < 0; Turn += 45)
+			{
+				const FVector At = P.Location + FRotator(0, Turn, 0).Vector() * View.Offset.X + FVector(0, 0, View.Offset.Z);
+				if (GetWorld()->LineTraceSingleByChannel(Hit, Chest, At, ECC_Visibility) || GetWorld()->LineTraceSingleByChannel(Hit, At, At + FVector(0, 0, 1500), ECC_Visibility)) { continue; }
+				// Nor anybody else in the way.
+				bool bHidden = false;
+				for (const FHorizonStanding& Other : Sim->GetStanding()) { bHidden |= Other.Id != P.Id && FMath::PointDistToSegment(FVector(Other.Location.X, Other.Location.Y, 0), FVector(At.X, At.Y, 0), FVector(P.Location.X, P.Location.Y, 0)) < 75.0; }
+				if (bHidden) { continue; }
+				Caster = P.Id;
+				Where = At;
+				Aim.Yaw = (P.Location - At).Rotation().Yaw;
+			}
+			if (Caster >= 0) { break; }
 		}
 	}
 	else if (View.Find == EFind::Trail)
@@ -537,8 +565,8 @@ bool AHorizonPhotographer::SetUpShot()
 		else if (View.Name[0] == TEXT('S') && Hosts->GetPost(Post) && Hosts->GetLadder(Base, Out))
 		{
 			// Just over the edge, looking along the wall at whoever holds it.
-			Where = Post + FVector(0, 0, 165);
-			Aim.Yaw = FVector(-Out.Y, Out.X, 0).Rotation().Yaw + 12.f;
+			Where = Post - FVector(-Out.Y, Out.X, 0) * 170.0 + FVector(0, 0, 175);
+			Aim.Yaw = FVector(-Out.Y, Out.X, 0).Rotation().Yaw - 4.f;
 		}
 		else if (View.Find == EFind::Ladders) { FVector At, Turned; if (Hosts->GetLadder(At, Turned)) { Look(At, Turned.Rotation().Yaw); } }
 		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
@@ -617,8 +645,14 @@ bool AHorizonPhotographer::SetUpShot()
 		if (View.Name[0] == TEXT('0') && !Subject.IsZero()) { Kept->Stage(hz::figure::kDog, -1, FTransform(FRotator(0, Aim.Yaw + 168.0, 0), Subject + Aim.RotateVector(FVector(270, 75, 0)) * FVector(1, 1, 0)), 0.f, false); }
 		if (View.Find == EFind::Flight) { Kept->Stage(static_cast<int32>(hz::Beast::Gryphon), 2, FTransform(FRotator(4, Aim.Yaw + 24.0, -14), Where + Turned.RotateVector(FVector(620, 60, -190))), 0.f, false, true); }
 	}
+	for (TActorIterator<AHorizonMages> Mages(GetWorld()); Mages; ++Mages)
+	{
+		Mages->ClearStage();
+		if (Caster >= 0) { Mages->Stage(Caster, static_cast<int32>(hz::School::Grow), 1.05f); }
+	}
 	for (TActorIterator<AHorizonSpell> Magic(GetWorld()); Magic; ++Magic)
 	{
+		if (!Magic->IsMine()) { continue; }
 		FHorizonSpell Spell{ 0, View.Spell, View.Spell, true, {} };
 		if (!Subject.IsZero()) { Spell.On = Subject; }
 		const FVector Ahead = FRotator(0, Aim.Yaw, 0).Vector();
@@ -670,6 +704,18 @@ void AHorizonPhotographer::Tick(float DeltaTime)
 	}
 #endif
 	if (Frames % 10 == 0) { UE_LOG(LogTemp, Display, TEXT("Picture %d, frame %d"), Shot + 1, Frames); }
+	if (Frames == SettleFrames && Player)
+	{
+		// What shines near the camera, for when a picture comes out in a strange colour.
+		FVector From;
+		FRotator Unused;
+		Player->GetPlayerViewPoint(From, Unused);
+		for (TObjectIterator<UPointLightComponent> Lamp; Lamp; ++Lamp)
+		{
+			if (Lamp->GetWorld() != GetWorld() || !Lamp->IsVisible() || FVector::Dist(Lamp->GetComponentLocation(), From) > Lamp->AttenuationRadius + 1000.f) { continue; }
+			UE_LOG(LogTemp, Display, TEXT("Shining: %s of %s, %.0f at %.0f cm, reaching %.0f"), *Lamp->GetName(), *GetNameSafe(Lamp->GetOwner()), Lamp->Intensity, FVector::Dist(Lamp->GetComponentLocation(), From), Lamp->AttenuationRadius);
+		}
+	}
 	if (Frames == SettleFrames) { FScreenshotRequest::RequestScreenshot(FPaths::Combine(Folder, FString(Views[Shot].Name) + TEXT(".png")), false, false); }
 	if (Frames < SettleFrames + SaveFrames) { return; }
 	Frames = 0;

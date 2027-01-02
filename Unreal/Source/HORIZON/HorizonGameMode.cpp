@@ -4,6 +4,7 @@
 #include "EngineUtils.h"
 #include "HorizonCountryside.h"
 #include "HorizonFire.h"
+#include "HorizonMages.h"
 #include "HorizonSpell.h"
 #include "HorizonFolk.h"
 #include "HorizonKept.h"
@@ -40,6 +41,7 @@ void AHorizonGameMode::StartPlay()
 	if (!TActorIterator<AHorizonRainfall>(World)) { World->SpawnActor<AHorizonRainfall>(); }
 	if (!TActorIterator<AHorizonFire>(World)) { World->SpawnActor<AHorizonFire>(); }
 	if (!TActorIterator<AHorizonSpell>(World)) { World->SpawnActor<AHorizonSpell>(); }
+	if (!TActorIterator<AHorizonMages>(World)) { World->SpawnActor<AHorizonMages>(); }
 	if (!TActorIterator<AHorizonWork>(World)) { World->SpawnActor<AHorizonWork>(); }
 	if (!TActorIterator<AHorizonReact>(World)) { World->SpawnActor<AHorizonReact>(); }
 	if (!TActorIterator<AHorizonHosts>(World)) { World->SpawnActor<AHorizonHosts>(); }

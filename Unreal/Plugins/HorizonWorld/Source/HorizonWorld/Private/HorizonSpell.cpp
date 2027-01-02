@@ -72,7 +72,7 @@ void AHorizonSpell::Tick(float DeltaTime)
 	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const APawn* Body = Player ? Player->GetPawn() : nullptr;
-	if (Sim && Body && Sim->GetSpell().Serial != Seen)
+	if (bMine && Sim && Body && Sim->GetSpell().Serial != Seen)
 	{
 		Seen = Sim->GetSpell().Serial;
 		Show(Sim->GetSpell(), Body->GetActorLocation() - FVector(0, 0, Body->GetDefaultHalfHeight()), Body->GetControlRotation().Yaw);
@@ -81,7 +81,7 @@ void AHorizonSpell::Tick(float DeltaTime)
 	if (Held < 0.f)
 	{
 		Seconds += DeltaTime;
-		if (Body && Seconds < hz::weaving::Gather)
+		if (bMine && Body && Seconds < hz::weaving::Gather)
 		{
 			// Until it leaves them, it follows the hands.
 			const FVector Feet = Body->GetActorLocation() - FVector(0, 0, Body->GetDefaultHalfHeight()), Ahead = FRotator(0, Body->GetControlRotation().Yaw, 0).Vector();
@@ -128,11 +128,11 @@ void AHorizonSpell::Draw()
 	// Bright enough to see by day, and not blinding at night or indoors.
 	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
 	const float Hour = Sim ? Sim->GetHour() : 12.f, Day = FMath::SmoothStep(5.8f, 8.f, Hour) * (1.f - FMath::SmoothStep(16.f, 18.2f, Hour)) * (Sim ? 1.f - 0.8f * Sim->GetShelter(Eye) : 1.f);
-	if (Paint) { Paint->SetScalarParameterValue(TEXT("Strength"), FMath::Lerp(5.f, 38.f, Day)); }
+	if (Paint) { Paint->SetScalarParameterValue(TEXT("Strength"), FMath::Lerp(4.f, 13.f, Day)); }
 	const float Shine = hz::weaving::shine(Seconds) * (Work.fails && Seconds > hz::weaving::Gather ? FMath::Max(0.f, 1.f - (Seconds - hz::weaving::Gather) * 2.f) : 1.f);
 	const hz::figure::V3 Hue = hz::weaving::colour(Work.a);
 	Light->SetVisibility(Shine > 0.01f);
 	Light->SetLightColor(FLinearColor(Hue.x, Hue.y, Hue.z));
-	Light->SetIntensity((hz::weaving::isDark(Work.a) ? 900.f : 1500.f) * Shine * (1.f + Day));
-	Light->SetRelativeLocation(Centimetres(hz::weaving::heart(Work, Seconds)));
+	Light->SetIntensity((hz::weaving::isDark(Work.a) ? 900.f : 1500.f) * Shine * (bMine ? 1.f + Day : 0.2f + 0.2f * Day));
+	Light->SetRelativeLocation(Centimetres(hz::weaving::heart(Work, Seconds)) + Centimetres(Work.ahead) * (bMine ? 0.0 : 0.3));
 }

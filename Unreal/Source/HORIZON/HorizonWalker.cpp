@@ -17,6 +17,7 @@
 #include "HorizonClimb.h"
 #include "HorizonHosts.h"
 #include "HorizonKept.h"
+#include "HorizonMages.h"
 #include "HorizonReactor.h"
 #include "HorizonSound.h"
 #include "HorizonWork.h"
@@ -341,6 +342,8 @@ void AHorizonWalker::Brave()
 		if (Camera) { Camera->StartCameraFade(1.f, 0.f, 4.f, FLinearColor::Black); }
 	}
 	if (const FString Told = Beasts->TakeWord(); !Told.IsEmpty()) { Say(Told); }
+	if (!Mages.IsValid()) { if (const TActorIterator<AHorizonMages> Found(GetWorld()); Found) { Mages = *Found; } }
+	if (Mages.IsValid() && Page < 0) { if (const FString Told = Mages->TakeWord(); !Told.IsEmpty()) { Say(Told); } }
 }
 
 void AHorizonWalker::Muster()
