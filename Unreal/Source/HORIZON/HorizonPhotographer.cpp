@@ -24,6 +24,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "UObject/UObjectIterator.h"
 #include "UnrealClient.h"
 #include "horizon/justice.h"
 #if WITH_EDITOR
@@ -537,8 +538,8 @@ bool AHorizonPhotographer::SetUpShot()
 		else if (View.Name[0] == TEXT('S') && Hosts->GetPost(Post) && Hosts->GetLadder(Base, Out))
 		{
 			// Just over the edge, looking along the wall at whoever holds it.
-			Where = Post + FVector(0, 0, 165);
-			Aim.Yaw = FVector(-Out.Y, Out.X, 0).Rotation().Yaw + 12.f;
+			Where = Post - FVector(-Out.Y, Out.X, 0) * 170.0 + FVector(0, 0, 175);
+			Aim.Yaw = FVector(-Out.Y, Out.X, 0).Rotation().Yaw - 4.f;
 		}
 		else if (View.Find == EFind::Ladders) { FVector At, Turned; if (Hosts->GetLadder(At, Turned)) { Look(At, Turned.Rotation().Yaw); } }
 		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
@@ -670,6 +671,18 @@ void AHorizonPhotographer::Tick(float DeltaTime)
 	}
 #endif
 	if (Frames % 10 == 0) { UE_LOG(LogTemp, Display, TEXT("Picture %d, frame %d"), Shot + 1, Frames); }
+	if (Frames == SettleFrames && Player)
+	{
+		// What shines near the camera, for when a picture comes out in a strange colour.
+		FVector From;
+		FRotator Unused;
+		Player->GetPlayerViewPoint(From, Unused);
+		for (TObjectIterator<UPointLightComponent> Lamp; Lamp; ++Lamp)
+		{
+			if (Lamp->GetWorld() != GetWorld() || !Lamp->IsVisible() || FVector::Dist(Lamp->GetComponentLocation(), From) > Lamp->AttenuationRadius + 1000.f) { continue; }
+			UE_LOG(LogTemp, Display, TEXT("Shining: %s of %s, %.0f at %.0f cm, reaching %.0f"), *Lamp->GetName(), *GetNameSafe(Lamp->GetOwner()), Lamp->Intensity, FVector::Dist(Lamp->GetComponentLocation(), From), Lamp->AttenuationRadius);
+		}
+	}
 	if (Frames == SettleFrames) { FScreenshotRequest::RequestScreenshot(FPaths::Combine(Folder, FString(Views[Shot].Name) + TEXT(".png")), false, false); }
 	if (Frames < SettleFrames + SaveFrames) { return; }
 	Frames = 0;
