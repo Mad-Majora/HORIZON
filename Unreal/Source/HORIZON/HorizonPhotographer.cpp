@@ -13,6 +13,7 @@
 #include "HorizonCountry.h"
 #include "HorizonCountryside.h"
 #include "HorizonFeast.h"
+#include "HorizonMages.h"
 #include "HorizonSpell.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonKept.h"
@@ -38,7 +39,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate, Wolves, Bear, Crime, Trail };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate, Wolves, Bear, Crime, Trail, Mage };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; float Mana = 0.f; int32 Spell = -1; float Moment = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -104,6 +105,8 @@ const FView Views[] = {
 	// What somebody left on the floor of a quiet house. Capital letters are not the same as small ones here.
 	{ TEXT("C-what-was-left"), 10.5f, FVector(0, 0, 160), -38.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Crime },
 	{ TEXT("T-tracks"), 8.2f, FVector(-250, 0, 165), -24.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Trail },
+	// Somebody of the town, with their hands full of Mana.
+	{ TEXT("M-somebody-casting"), 16.8f, FVector(330, 0, 150), -3.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Mage },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
 };
 }
@@ -159,6 +162,7 @@ bool AHorizonPhotographer::SetUpShot()
 	// Full moons for every picture, except the one that is about having none.
 	for (TActorIterator<AHorizonSky> Above(GetWorld()); Above; ++Above) { Above->ForceStage(View.Name[0] == TEXT('t') ? 0.02f : 0.46f); }
 	FVector Subject = FVector::ZeroVector;
+	int32 Caster = -1;
 	int32 Place = -1;  // where somebody is at work
 	if (Player->GetHUD()) { Player->GetHUD()->bShowHUD = false; }
 	FVector Where = Feet + FRotationMatrix(Facing).TransformVector(View.Offset);
@@ -285,6 +289,25 @@ bool AHorizonPhotographer::SetUpShot()
 				}
 			}
 			if (Most > 0.0) { Sim->PlacePlayer(Where - FVector(0, 0, View.Offset.Z)); Place = B.place; break; }
+		}
+	}
+	else if (View.Find == EFind::Mage)
+	{
+		// Whoever stands out of doors, with room in front of them for a camera.
+		for (const FHorizonStanding& P : Sim->GetStanding())
+		{
+			FHitResult Hit;
+			const FVector Chest = P.Location + FVector(0, 0, 130);
+			if (P.bWalking || Sim->GetTown()->age(Sim->GetTown()->people()[static_cast<size_t>(P.Id)]) < 18 || GetWorld()->LineTraceSingleByChannel(Hit, Chest, Chest + FVector(0, 0, 1500), ECC_Visibility)) { continue; }
+			for (int32 Turn = 0; Turn < 360 && Caster < 0; Turn += 45)
+			{
+				const FVector At = P.Location + FRotator(0, Turn, 0).Vector() * View.Offset.X + FVector(0, 0, View.Offset.Z);
+				if (GetWorld()->LineTraceSingleByChannel(Hit, Chest, At, ECC_Visibility) || GetWorld()->LineTraceSingleByChannel(Hit, At, At + FVector(0, 0, 1500), ECC_Visibility)) { continue; }
+				Caster = P.Id;
+				Where = At;
+				Aim.Yaw = (P.Location - At).Rotation().Yaw;
+			}
+			if (Caster >= 0) { break; }
 		}
 	}
 	else if (View.Find == EFind::Trail)
@@ -618,8 +641,14 @@ bool AHorizonPhotographer::SetUpShot()
 		if (View.Name[0] == TEXT('0') && !Subject.IsZero()) { Kept->Stage(hz::figure::kDog, -1, FTransform(FRotator(0, Aim.Yaw + 168.0, 0), Subject + Aim.RotateVector(FVector(270, 75, 0)) * FVector(1, 1, 0)), 0.f, false); }
 		if (View.Find == EFind::Flight) { Kept->Stage(static_cast<int32>(hz::Beast::Gryphon), 2, FTransform(FRotator(4, Aim.Yaw + 24.0, -14), Where + Turned.RotateVector(FVector(620, 60, -190))), 0.f, false, true); }
 	}
+	for (TActorIterator<AHorizonMages> Mages(GetWorld()); Mages; ++Mages)
+	{
+		Mages->ClearStage();
+		if (Caster >= 0) { Mages->Stage(Caster, static_cast<int32>(hz::School::Grow), 1.35f); }
+	}
 	for (TActorIterator<AHorizonSpell> Magic(GetWorld()); Magic; ++Magic)
 	{
+		if (!Magic->IsMine()) { continue; }
 		FHorizonSpell Spell{ 0, View.Spell, View.Spell, true, {} };
 		if (!Subject.IsZero()) { Spell.On = Subject; }
 		const FVector Ahead = FRotator(0, Aim.Yaw, 0).Vector();

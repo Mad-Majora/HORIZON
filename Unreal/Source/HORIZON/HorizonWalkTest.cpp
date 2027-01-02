@@ -17,6 +17,7 @@
 #include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonSky.h"
+#include "HorizonMages.h"
 #include "HorizonSpell.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.h"
@@ -203,6 +204,37 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				TestTrue(FString::Printf(TEXT("Threads of Mana gather (%d corners)"), Magic->GetThreadCount()), Magic->GetThreadCount() > 500);
 				Wait(5.f);
 				TestEqual(TEXT("And are gone afterwards"), Magic->GetThreadCount(), 0);
+			}
+
+			// Somebody else with a gift, known for it, who uses it without being asked.
+			TActorIterator<AHorizonMages> Mages(World);
+			if (TestTrue(TEXT("Something shows other people's magic"), static_cast<bool>(Mages)))
+			{
+				const hz::Town& Here = *Sim->GetTown();
+				hz::Magic& Gifts = const_cast<hz::Magic&>(Sim->GetRegion()->magic());
+				const hz::Magic Were = Gifts;
+				Gifts.mages.clear();
+				for (float& Liking : Gifts.temper) { Liking = 20.f; }
+				int32 Near = 0;
+				for (const FHorizonStanding& P : Sim->GetStanding())
+				{
+					const hz::Person& Who = Here.people()[static_cast<size_t>(P.Id)];
+					if (Who.player || P.bWalking || FVector::Dist(P.Location, Me->GetActorLocation()) > 4000.0) { continue; }
+					hz::Mage Gift;
+					Gift.soul = Who.soul;
+					Gift.school = hz::School::Grow;
+					Gift.renown = hz::Renown::Known;
+					Gifts.mages.push_back(Gift);
+					++Near;
+				}
+				const int32 Since = Mages->GetCastCount();
+				int32 Busiest = 0;
+				Pass(30.f, [&] { Busiest = FMath::Max(Busiest, Mages->GetCasting()); });
+				AddInfo(FString::Printf(TEXT("%d people near with a gift: %d cast in half a minute, %d at once"), Near, Mages->GetCastCount() - Since, Busiest));
+				TestTrue(TEXT("Other people cast"), Near == 0 || Mages->GetCastCount() > Since);
+				Gifts = Were;
+				Wait(5.f);
+				TestEqual(TEXT("And stop"), Mages->GetCasting(), 0);
 			}
 
 			// Save, live a little, and come back.

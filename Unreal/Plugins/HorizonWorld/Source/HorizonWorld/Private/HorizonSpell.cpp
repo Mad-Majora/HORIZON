@@ -72,7 +72,7 @@ void AHorizonSpell::Tick(float DeltaTime)
 	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const APawn* Body = Player ? Player->GetPawn() : nullptr;
-	if (Sim && Body && Sim->GetSpell().Serial != Seen)
+	if (bMine && Sim && Body && Sim->GetSpell().Serial != Seen)
 	{
 		Seen = Sim->GetSpell().Serial;
 		Show(Sim->GetSpell(), Body->GetActorLocation() - FVector(0, 0, Body->GetDefaultHalfHeight()), Body->GetControlRotation().Yaw);
@@ -81,7 +81,7 @@ void AHorizonSpell::Tick(float DeltaTime)
 	if (Held < 0.f)
 	{
 		Seconds += DeltaTime;
-		if (Body && Seconds < hz::weaving::Gather)
+		if (bMine && Body && Seconds < hz::weaving::Gather)
 		{
 			// Until it leaves them, it follows the hands.
 			const FVector Feet = Body->GetActorLocation() - FVector(0, 0, Body->GetDefaultHalfHeight()), Ahead = FRotator(0, Body->GetControlRotation().Yaw, 0).Vector();
