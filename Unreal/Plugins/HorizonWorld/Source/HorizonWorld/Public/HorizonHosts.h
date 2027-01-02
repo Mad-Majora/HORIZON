@@ -37,6 +37,8 @@ public:
 	bool GetLadder(FVector& OutAt, FVector& OutWay) const;
 	/** Where somebody would stand on the wall at the head of it. */
 	bool GetPost(FVector& OutAt) const;
+	/** Whether the player has come up over the edge of a wall that their own side is storming. */
+	bool IsOver() const { return bAtop; }
 	/** How many ladders the player has pushed away. */
 	int32 GetPushed() const { return Pushed.Num(); }
 	/** How many have come over the wall at the player. */
@@ -111,6 +113,7 @@ private:
 	TMap<int32, int32> Overs;      // those who got over the wall beside the player, and which ladder they came up
 	static constexpr int32 LadderKey = 9000;  // and up: a ladder, among the spots
 	bool bWall = false;            // the player's part is on the wall
+	bool bStorm = false;           // or is to get over it from outside
 	TMap<int32, int32> Cuts, Turns;
 	TArray<FLoosed> Loosed;
 	FString Orders, Word;
@@ -120,6 +123,7 @@ private:
 	/** The ladder nearest the player, or -1, and how far along the ground it is. */
 	int32 NearLadder(const FBattle& Battle, int32 Town, double& OutFar) const;
 	FVector HeadOf(const FBattle& Battle, int32 Town, int32 Ladder, double In) const;
+	bool bAtop = false, bToldOver = false;
 	bool bArmed = false, bGuard = false, bDrawingBattle = false, bDone = false;
 	TOptional<hz::Campaign> Pretended;
 	TWeakObjectPtr<AHorizonFire> Fire;

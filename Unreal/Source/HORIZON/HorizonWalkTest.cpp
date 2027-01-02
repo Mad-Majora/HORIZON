@@ -631,8 +631,52 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 						TestEqual(TEXT("And pushed away"), Hosts->GetPushed(), 1);
 					}
 				}
+
+				// And over it from outside, by hand, with whoever is storming it.
+				War.part = static_cast<int8_t>(hz::WarDeed::Line);
+				War.sworn = War.partSide = War.clashes[0].side;
+				Hosts->StopPretending();
+				Hosts->Pretend(War, 7.f);
+				Wait(0.3f);
+				if (FVector Base; TestTrue(TEXT("There is a ladder to run to"), Hosts->GetLadder(Base, Out)))
+				{
+					const FVector Under = Base + Out * 130.0;
+					Me->TeleportTo(FVector(Under.X, Under.Y, Sim->GetLandHeight(Under) + Half + 5.f), (-Out).Rotation(), false, true);
+					Mind->SetControlRotation((-Out).Rotation());
+					Wait(0.2f);
+					AddInfo(Hosts->GetOrders());
+					TestTrue(TEXT("Armed, at the foot of the wall"), Hosts->IsArmed() && !Hosts->IsOver());
+					const float Begun = Hosts->GetBlows();
+					FString Trail;
+					Me->AddMovementInput(-Out, 1.f);
+					Me->Leap();
+					for (int32 Count = 0; Count < 14 && !Hosts->IsOver(); ++Count)
+					{
+						Pass(1.f, [&] { if (!Hosts->IsOver()) { Me->AddMovementInput(-Out, 1.f); } });
+						const FVector Gone = Me->GetActorLocation() - FVector(0, 0, Half) - Base;
+						Trail += FString::Printf(TEXT("%.0f up, %.0f in, %s. "), Gone.Z, Gone | -Out, Me->GetClimb()->IsBusy() ? TEXT("climbing") : *Me->GetCharacterMovement()->GetMovementName());
+					}
+					Me->EndLeap();
+					Wait(0.5f);
+					AddInfo(FString::Printf(TEXT("Up the wall: %s%s, %.0f blows on the way"), *Trail, Hosts->IsOver() ? TEXT("over") : TEXT("not over"), Hosts->GetBlows() - Begun));
+					TestTrue(TEXT("The wall can be climbed"), Hosts->IsOver());
+					const int32 Were = Hosts->GetFelled();
+					Hosts->Guard(true);
+					Pass(6.f, [&] { if (Hosts->FindNear(Me->GetActorLocation(), false, Enemy) >= 0) { Mind->SetControlRotation((Enemy + FVector(0, 0, 110) - Me->GetActorLocation() - FVector(0, 0, 75)).Rotation()); } });
+					Hosts->Guard(false);
+					Pass(10.f, [&]
+					{
+						const FVector From = Me->GetActorLocation() + FVector(0, 0, 75);
+						if (Hosts->FindNear(From, false, Enemy) < 0) { return; }
+						Mind->SetControlRotation((Enemy + FVector(0, 0, 110) - From).Rotation());
+						Hosts->Strike(From, (Enemy + FVector(0, 0, 110) - From).GetSafeNormal());
+					});
+					AddInfo(FString::Printf(TEXT("On their wall: %d blows kept off, %d felt, %d of them down"), Hosts->GetBlocked(), Hosts->GetBlows(), Hosts->GetFelled() - Were));
+					TestTrue(TEXT("Whoever holds the wall fights back"), Hosts->GetBlocked() + Hosts->GetBlows() > 0);
+					TestTrue(TEXT("And can be beaten"), Hosts->GetFelled() > Were);
+				}
 				Sim->MinutesPerSecond = 0.f;
-				War.part = War.partSide = -1;
+				War.part = War.partSide = War.sworn = -1;
 
 				War.clashes.clear();
 				War.hosts.clear();

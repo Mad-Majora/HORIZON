@@ -581,7 +581,7 @@ V3 markOf(int kind, Limb limb, V3 at, float up, float luck)
 	auto blend = [&](V3 to, float t) { c = c + (to - c) * clamp01(t); };
 	switch (kind)
 	{
-	case Wolf: if (trunk) { blend(grey(0.34f), clamp01((up - 0.25f) * 2.2f)); blend({1.7f, 1.6f, 1.45f}, clamp01(-up * 1.3f - 0.1f)); } if (shin) { blend({1.6f, 1.45f, 1.25f}, 0.9f); } if (limb == Limb::Tail) { blend(grey(0.4f), at.z < -22 ? 1.0f : 0.2f); } if (head) { blend(grey(0.5f), spine); blend({1.9f, 1.8f, 1.65f}, clamp01(0.35f - up) * 0.9f); } break;
+	case Wolf: if (trunk) { blend(grey(0.42f), clamp01((up - 0.35f) * 2.2f)); blend({2.3f, 2.15f, 1.9f}, std::max(clamp01(-up * 1.5f), clamp01((at.x - h * 0.85f) / 14) * clamp01(0.7f - up))); } if (shin) { blend({1.6f, 1.45f, 1.25f}, 0.9f); } if (limb == Limb::Tail) { blend(grey(0.4f), at.z < -22 ? 1.0f : 0.2f); } if (head) { blend(grey(0.55f), spine); blend({2.6f, 2.45f, 2.2f}, clamp01(0.45f - up)); } break;
 	case Bear: if (trunk) { blend({1.9f, 1.65f, 1.35f}, clamp01((at.x - h * 0.2f) / h) * spine * 0.8f); } if (shin) { blend(grey(0.68f), 1); } if (head) { blend({2.3f, 2.0f, 1.7f}, clamp01((at.x - k.neckLong - k.headLong * 0.35f) / 10) * 0.7f); } break;
 	case Boar: blend(grey(0.35f), spine * 0.9f); if (trunk && luck > 0.75f) { blend({2.0f, 1.8f, 1.5f}, 0.7f); } if (shin) { blend(grey(0.5f), 1); } break;
 	case Aurochs: if (trunk && std::fabs(at.y) < 4) { blend({3.4f, 3.2f, 2.8f}, spine * 0.9f); } if (head) { blend({3.2f, 3.1f, 3}, clamp01((at.x - k.neckLong - k.headLong * 0.62f) / 8) * 0.8f); } break;
