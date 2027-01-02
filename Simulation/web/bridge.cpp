@@ -197,6 +197,14 @@ EMSCRIPTEN_KEEPALIVE const char* hz_quest_do(int what, int a) {
   DeedResult r{true, ""}; switch (what) { case 0: R->spireShown(); break; case 1: r = R->askSpire(a); break; case 2: r = R->climbSpire(); break; case 3: r = R->giveOwn(a); break; case 4: r = R->takeOffer(); break; case 5: r = R->refuseOffer(); break; case 6: r = R->askSmall(a); break; case 7: r = R->lightTogether(); break; case 8: r = R->leaveDark(); break; default: r = R->meetAgain(a); break; }
   R->sync(); return done(result(r));
 }
+// ---------- black dogs
+EMSCRIPTEN_KEEPALIVE int hz_dog_news() { return R->omen().state == DogState::Near && !R->omen().shown ? 1 : 0; }
+EMSCRIPTEN_KEEPALIVE const char* hz_dog() {
+  const Omen& w = R->omen(); const int day = static_cast<int>(R->now() / kDay); Arr notes; for (size_t i = w.notes.size(), k = 0; i-- > 0 && k < 8; ++k) notes.add("[" + n(day - int(w.notes[i].day)) + "," + q(w.notes[i].text) + "]");
+  const bool me = w.soul == kPlayerSoul; Spot at; at.town = -1; if (w.state == DogState::Near && !me) at = locate(w.soul); const int hour = static_cast<int>(R->now() % kDay) / 60;
+  return done(Obj().num("near", w.state == DogState::Near ? 1 : 0).num("me", me ? 1 : 0).num("known", w.known ? 1 : 0).num("night", hour >= 20 || hour < 5 ? 1 : 0).num("walked", w.walked == day ? 1 : 0).num("tried", w.tried == day ? 1 : 0).num("p", at.town >= 0 ? at.id : -1).num("t", at.town).str("name", at.town >= 0 ? R->town(at.town).fullName(at.id) : "").str("text", R->dogText()).str("no", R->dogRefusal()).str("opening", w.opening).raw("notes", notes.end()).end());
+}
+EMSCRIPTEN_KEEPALIVE const char* hz_dog_do(int what) { DeedResult r{true, ""}; switch (what) { case 0: R->dogShown(); break; case 1: r = R->followDog(); break; case 2: r = R->warnDog(); break; default: r = R->stayBy(); break; } R->sync(); return done(result(r)); }
 EMSCRIPTEN_KEEPALIVE const char* hz_five() {
   const Guilds& w = R->guilds(); const int mt = R->playerTown(); const Town& c = R->town(mt); const int day = static_cast<int>(R->now() / kDay); Arr hands, jobs, notes;
   for (int h = 0; h < kHands; ++h) { const Hand x = static_cast<Hand>(h); Arr who; for (Id i : R->handPeople(x)) who.add("[" + n(int(i)) + "," + q(c.fullName(i)) + "," + q(c.jobTitle(c.people()[static_cast<size_t>(i)])) + "]"); hands.add("[" + n(h) + "," + q(handName(x)) + "," + q(handTrade(x)) + "," + n(int(w.rank[h])) + "," + q(handRank(w.rank[h])) + "," + n(w.standing[h]) + "," + n(hiddenHand(x) ? 1 : 0) + "," + who.end() + "," + n(int(w.mine[h])) + "," + q(w.rank[h] ? "" : R->joinRefusal(x)) + "]"); }
