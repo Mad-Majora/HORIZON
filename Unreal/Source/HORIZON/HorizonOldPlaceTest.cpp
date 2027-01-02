@@ -149,7 +149,7 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 				APlayerController* Mind = World->SpawnActor<APlayerController>();
 				Mind->SetAsLocalPlayerController();
 				Mind->Possess(Me);
-				hz::Depths& Dark = const_cast<hz::Depths&>(Deep);
+				hz::Depths& Dark = const_cast<hz::Depths&>(Sim->GetRegion()->depths());  // not the one from before the game was loaded
 				hz::Delve& Den = Dark.delves[static_cast<size_t>(Dark.inside)];
 				hz::Craft& Made = const_cast<hz::Craft&>(Sim->GetRegion()->craft());
 				hz::Thing Sword;
