@@ -118,6 +118,7 @@ class Town {
   std::string originTalk(const Person& p) const;  // what people make of how the player turned up, or empty. origin.cpp
   std::string nearTalk(const Person& p) const;   // what is between them and the player: an invitation, a promise, something repeated. near.cpp
   std::string spireTalk(const Person& p) const;  // the night the Spire went out, and what it took. quest.cpp
+  std::string backTalk(const Person& p) const;   // what people say to somebody who died and got up again. own.cpp
   std::string dogTalk(const Person& p) const;    // what people say about a black dog. omen.cpp
   std::string quirk(const Person& p, int which) const;  // a habit of theirs, 0 or 1; children have one. near.cpp
   bool windowLamp(Id home) const;          // a lamp burns in the window for the first nine nights of a child's life

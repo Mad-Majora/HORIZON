@@ -162,7 +162,7 @@ struct Broker {
     Town& c = T(j.town); if (r.player_ != j.town || r.outside_ || r.depths_->inside >= 0 || c.P(c.player_).away) { j.due = today() + 2; if (++j.missed > 15) finish(j, false); return; }
     const Id me = c.player_; const HandMember* m = w.member(c.P(by).soul); const Hand h = m ? m->hand : Hand::Red; const std::string n = c.fullName(by);
     if (rng.chance(watchful())) { escape(j.town, by, me, true, 0.08f); r.harm(j.town, by, 0.45f); w.found[ix(j.town)] = static_cast<uint8_t>(w.found[ix(j.town)] | 1u << static_cast<int>(h)); note("Somebody came for you in the night, and you were awake. It was " + n + ". They left in a hurry, and not in one piece."); j.taker = -1; finish(j, false); w.standing[static_cast<size_t>(h)] = std::max(w.standing[static_cast<size_t>(h)], -35.0f); return; }
-    const bool grave = c.P(me).injury > 0.6f; escape(j.town, by, me, false, 0.5f); if (grave) r.life_->dying = today() + 1; j.taker = -1; const bool paidFor = j.client >= 0; finish(j, paidFor); w.standing[static_cast<size_t>(h)] = std::max(w.standing[static_cast<size_t>(h)], -20.0f);
+    const bool grave = c.P(me).injury > 0.6f; escape(j.town, by, me, false, 0.5f); if (grave) { r.life_->dying = today() + 1; r.life_->how = DeathBy::Knife; } j.taker = -1; const bool paidFor = j.client >= 0; finish(j, paidFor); w.standing[static_cast<size_t>(h)] = std::max(w.standing[static_cast<size_t>(h)], -20.0f);
     note(std::string("You wake up on the floor, and it hurts. Somebody was in the room. ") + (paidFor ? "On the table is a strip of red cloth." : "On the table there is a note. It says: \"Settled.\"") + (grave ? " You were hurt already. You will not see another morning." : ""));
   }
   void grudges() {

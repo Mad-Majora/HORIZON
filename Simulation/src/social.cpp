@@ -144,6 +144,7 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::CutDown: return {0, 1.0f, 0.95f}; case Ev::Quartered: return {0, 0.2f, 0.3f}; case Ev::StoodFast: return {0.35f, 0, 0.5f}; case Ev::CarriedOut: return {0.5f, 0, 0.6f}; case Ev::Championed: return {0.4f, 0, 0.9f}; case Ev::Smuggled: return {0.5f, 0, 0.6f}; case Ev::Buried: return {0.35f, 0, 0.4f}; case Ev::PeaceMade: return {0.7f, 0, 0.95f};
     case Ev::Righted: return {0, -0.9f, 0.8f};
     case Ev::LampCarried: return {0.05f, 0.35f, 0.2f};
+    case Ev::GotUp: return {0, 0.1f, 0.95f};
     case Ev::PassedOn: return {0.1f, -0.2f, 0.6f};
     case Ev::Crafted: return {0.2f, 0, 0.4f};      case Ev::Made: return {0.4f, -0.5f, 0.25f};
     case Ev::Raised: return {0.25f, 0, 0.5f};

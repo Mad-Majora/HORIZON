@@ -285,7 +285,7 @@ EMSCRIPTEN_KEEPALIVE const char* hz_own() {
   Arr kids, heirs, line; std::vector<int32_t> seen; for (int i = 0; i < R->size(); ++i) { const Town& t = R->town(i); if (t.player() < 0) continue; for (Id c : t.people()[static_cast<size_t>(t.player())].children) { const Person& k = t.people()[static_cast<size_t>(c)]; if (std::find(seen.begin(), seen.end(), k.soul) != seen.end()) continue; seen.push_back(k.soul); const Spot sp = locate(k.soul); if (sp.town < 0) continue; const Town& u = R->town(sp.town); kids.add("[" + n(sp.id) + "," + n(sp.town) + "," + q(u.fullName(sp.id)) + "," + n(u.age(u.people()[static_cast<size_t>(sp.id)])) + "," + q(u.jobTitle(u.people()[static_cast<size_t>(sp.id)])) + "]"); } }
   const Life& l = R->life(); for (const Heir& h : R->heirs()) { const Town& t = R->town(h.town); heirs.add("[" + n(int(h.soul)) + "," + n(h.who) + "," + n(int(h.town)) + "," + q(t.fullName(h.who)) + "," + q(h.how) + "," + n(t.age(t.people()[static_cast<size_t>(h.who)])) + "," + n(l.chosen == h.soul ? 1 : 0) + "]"); }
   for (const Forebear& f : l.line) line.add("[" + q(f.name) + "," + n(static_cast<int>(f.born / kDaysPerYear)) + "," + n(static_cast<int>(f.ended / kDaysPerYear)) + "," + n(f.died ? 1 : 0) + "," + q(siteOf(f.town)) + "," + q(f.heir) + "]");
-  return done(o.raw("kids", kids.end()).raw("heirs", heirs.end()).raw("line", line.end()).num("dying", l.dying ? std::max(0, l.dying - day) + 1 : 0).num("tired", here.age(me) >= 45 || l.dying ? 1 : 0).end());
+  return done(o.raw("kids", kids.end()).raw("heirs", heirs.end()).raw("line", line.end()).num("dying", l.dying ? std::max(0, l.dying - day) + 1 : 0).num("tired", here.age(me) >= 45 || l.dying ? 1 : 0).num("returns", l.returns ? 1 : 0).num("back", l.back).str("word", l.word).end());
 }
 EMSCRIPTEN_KEEPALIVE const char* hz_between(int id) {  // what the player and this person could be to each other
   if (!okP(id) || view != R->playerTown()) return done("null"); const Person& p = T->people()[static_cast<size_t>(id)]; const Id me = T->player(); const Person& you = T->people()[static_cast<size_t>(me)]; const Id shop = T->playerShop(); const bool kid = T->playersChild(id); const int a = T->age(p);
@@ -305,6 +305,7 @@ EMSCRIPTEN_KEEPALIVE const char* hz_life(int what, int a, int b) {
   }
   R->sync(); return done(result(r));
 }
+EMSCRIPTEN_KEEPALIVE const char* hz_returns(int on) { return done(result(R->setReturns(on != 0))); }
 EMSCRIPTEN_KEEPALIVE int hz_name_child(int id, const char* given) { return okP(id) && view == R->playerTown() && home().nameChild(id, given) ? 1 : 0; }
 
 // ---------- the region
