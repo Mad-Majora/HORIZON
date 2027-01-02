@@ -550,11 +550,11 @@ bool AHorizonPhotographer::SetUpShot()
 			if (View.Name[0] == TEXT('S')) { War.sworn = War.partSide = Clash.side; War.part = static_cast<int8_t>(hz::WarDeed::Line); Minute = 11.f; }
 			if (bCharge)
 			{
-				Minute = 8.3f - static_cast<float>(SettleFrames / 30.0 * Sim->MinutesPerSecond);
+				Minute = 8.68f - static_cast<float>(SettleFrames / 30.0 * Sim->MinutesPerSecond);
 				const FRotator Across(0, Turn, 0);
-				Where = Field + Across.RotateVector(FVector(-600, 1900, 0));
+				Where = Field + Across.RotateVector(FVector(-1500, 1950, 0));
 				Where.Z = Sim->GetLandHeight(Where) + View.Offset.Z;
-				Aim.Yaw = (Field + Across.RotateVector(FVector(1200, 3000, 0)) - Where).Rotation().Yaw;
+				Aim.Yaw = (Field + Across.RotateVector(FVector(-300, 2500, 0)) - Where).Rotation().Yaw;
 			}
 			if (View.Find == EFind::Rank) { War.sworn = War.partSide = 0; War.part = static_cast<int8_t>(hz::WarDeed::Line); Minute = 9.f; }
 		}

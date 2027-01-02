@@ -93,7 +93,7 @@ private:
 	struct FBattle { hz::host::Battle Plan; double Starts = 0.0; bool bSettled = false; std::vector<hz::host::Foot> Feet; FVector2D From = FVector2D::ZeroVector; bool bFence = false; bool bHorn = false, bEnd = false; float Minute = -99.f; };
 	struct FShot { FVector At, Speed; double Until = 0.0; };
 
-	FHorizonCrowd Parts[hz::figure::Bits], Kits[hz::host::Kits], Gears[hz::host::Gears], Horse[hz::figure::Limbs], Saddle, Bridle, Reins;
+	FHorizonCrowd Parts[hz::figure::Bits], Kits[hz::host::Kits], Gears[hz::host::Gears], Horse[hz::figure::Limbs], Saddle[2], Bridle, Reins;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Skin;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Doors;
 	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> Bars;
@@ -141,7 +141,7 @@ private:
 	const hz::host::Field& FieldOf(int32 Town);
 	FVector OnLand(double X, double Y, double Up = 0.0) const;
 	void Draw(int32 Key, const hz::host::Soldier& Who, const FVector& At, float Yaw, int32 Side, float DeltaTime);
-	void DrawHorse(const FTransform& Whole, float Stride, float Pace, float Seed, int32 Coat, bool bSaddle);
+	void DrawHorse(const FTransform& Whole, float Stride, float Pace, float Seed, int32 Coat, bool bSaddle, int32 Side = 0);
 	void DrawFlag(const FTransform& Pole, int32 Side, float Seed, bool bPole);
 	void Put(hz::host::Gear What, double X, double Y, float Turn, const FLinearColor& Dye = FLinearColor::White, double Up = 0.0);
 	void DrawCamp(const hz::Host& Host, float DeltaTime);

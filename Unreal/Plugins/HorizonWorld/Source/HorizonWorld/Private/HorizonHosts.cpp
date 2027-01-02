@@ -163,7 +163,7 @@ void AHorizonHosts::DrawFlag(const FTransform& Pole, int32 Side, float Seed, boo
 	}
 }
 
-void AHorizonHosts::DrawHorse(const FTransform& Whole, float Stride, float Pace, float Seed, int32 Coat, bool bSaddle)
+void AHorizonHosts::DrawHorse(const FTransform& Whole, float Stride, float Pace, float Seed, int32 Coat, bool bSaddle, int32 Side)
 {
 	const hz::figure::BeastBody Body = hz::figure::assemble(hz::figure::kHorse, Stride, Pace, 0.f, 0.f, Seconds, Seed);
 	auto Add = [&](Limb Which, const Joint& J) { Horse[static_cast<int32>(Which)].Add(FHorizonCrowd::Place(J, Whole), Hides[Coat % 4]); };
@@ -176,7 +176,7 @@ void AHorizonHosts::DrawHorse(const FTransform& Whole, float Stride, float Pace,
 		Add(L < 2 ? Limb::ForeShin : Limb::HindShin, Body.shin[L]);
 	}
 	if (!bSaddle) { return; }
-	Saddle.Add(FHorizonCrowd::Place(Body.trunk, Whole), FLinearColor::White);
+	Saddle[FMath::Clamp(Side, 0, 1)].Add(FHorizonCrowd::Place(Body.trunk, Whole), FLinearColor::White);
 	Bridle.Add(FHorizonCrowd::Place(Body.head, Whole), FLinearColor::White);
 	Reins.Add(FHorizonCrowd::Place(Body.head, Whole), FLinearColor::White);
 }
@@ -213,7 +213,7 @@ void AHorizonHosts::Draw(int32 Key, const hz::host::Soldier& Who, const FVector&
 		const double Speed = DeltaTime > 0.f && Gone < Leap ? Went.Size2D() / DeltaTime : 0.0;
 		S.Pace = FMath::FInterpTo(S.Pace, Speed < 30.0 ? 0.f : 1.f + static_cast<float>(FMath::Clamp((Speed - 250.0) / 500.0, 0.0, 1.0)), DeltaTime, 6.f);
 		Galloping += S.Pace > 1.5f;
-		DrawHorse(FTransform(FRotator(0, S.Yaw, 0), At), S.Stride, S.Pace, Luck * 9.f, Key, true);
+		DrawHorse(FTransform(FRotator(0, S.Yaw, 0), At), S.Stride, S.Pace, Luck * 9.f, Key, true, Side);
 	}
 	if (Away > CloseReach)
 	{
@@ -570,7 +570,7 @@ void AHorizonHosts::DrawBattle(int32 Town, FBattle& Battle, float Minute, float 
 				if (Lies && Who.rides)
 				{
 					// The horse goes on without them.
-					if (Who.way != Way::Gone) { Who.way = Way::Gone; FStance& Loose = Stances.FindOrAdd(-1 - Key); const double Went = Loose.bNew ? 0.0 : FVector::Dist2D(At, Loose.At); Loose.Seen = GFrameCounter; Loose.At = At; Loose.bNew = false; Loose.Pace = FMath::FInterpTo(Loose.Pace, Went < 30.0 * DeltaTime ? 0.f : 2.f, DeltaTime, 6.f); Loose.Yaw = FRotator::NormalizeAxis(Loose.Yaw + FRotator::NormalizeAxis(Yaw - Loose.Yaw) * (1.f - FMath::Exp(-DeltaTime * 8.f))); Loose.Stride = FMath::Frac(Loose.Stride + static_cast<float>(Went) / hz::figure::strideOf(hz::figure::kHorse, FMath::Max(1.f, Loose.Pace))); DrawHorse(FTransform(FRotator(0, Loose.Yaw, 0), At), Loose.Stride, Loose.Pace, static_cast<float>(Key), Key, true); }
+					if (Who.way != Way::Gone) { Who.way = Way::Gone; FStance& Loose = Stances.FindOrAdd(-1 - Key); const double Went = Loose.bNew ? 0.0 : FVector::Dist2D(At, Loose.At); Loose.Seen = GFrameCounter; Loose.At = At; Loose.bNew = false; Loose.Pace = FMath::FInterpTo(Loose.Pace, Went < 30.0 * DeltaTime ? 0.f : 2.f, DeltaTime, 6.f); Loose.Yaw = FRotator::NormalizeAxis(Loose.Yaw + FRotator::NormalizeAxis(Yaw - Loose.Yaw) * (1.f - FMath::Exp(-DeltaTime * 8.f))); Loose.Stride = FMath::Frac(Loose.Stride + static_cast<float>(Went) / hz::figure::strideOf(hz::figure::kHorse, FMath::Max(1.f, Loose.Pace))); DrawHorse(FTransform(FRotator(0, Loose.Yaw, 0), At), Loose.Stride, Loose.Pace, static_cast<float>(Key), Key, true, Side); }
 					Who.rides = false;
 				}
 				if (Lies) { Who.way = Way::Fallen; At = Lies->At; Yaw = Lies->Yaw; }
@@ -744,7 +744,7 @@ void AHorizonHosts::Tick(float DeltaTime)
 		for (int32 I = 0; I < hz::host::Kits; ++I) { Kits[I].Make(this, hz::host::kit(static_cast<Kit>(I)), Skin, static_cast<Kit>(I) != Kit::Arrow); }
 		for (int32 I = 0; I < hz::host::Gears; ++I) { Gears[I].Make(this, hz::host::gear(static_cast<Gear>(I)), Skin); }
 		for (int32 I = 0; I < hz::figure::Limbs; ++I) { Horse[I].Make(this, hz::figure::shape(hz::figure::kHorse, static_cast<Limb>(I)), Skin); }
-		Saddle.Make(this, hz::figure::saddle(), Skin);
+		for (int32 Side = 0; Side < 2; ++Side) { Saddle[Side].Make(this, hz::figure::saddle({ Coats[Side].R, Coats[Side].G, Coats[Side].B }), Skin); }
 		Bridle.Make(this, hz::figure::bridle(), Skin, false);
 		Reins.Make(this, hz::figure::reins(), Skin, false);
 	}
@@ -798,7 +798,7 @@ void AHorizonHosts::Tick(float DeltaTime)
 	for (FHorizonCrowd& Each : Kits) { Each.Flush(); }
 	for (FHorizonCrowd& Each : Gears) { Each.Flush(); }
 	for (FHorizonCrowd& Each : Horse) { Each.Flush(); }
-	Saddle.Flush();
+	for (FHorizonCrowd& Each : Saddle) { Each.Flush(); }
 	Bridle.Flush();
 	Reins.Flush();
 	for (auto It = Stances.CreateIterator(); It; ++It) { if (It.Value().Seen != GFrameCounter) { It.RemoveCurrent(); } }

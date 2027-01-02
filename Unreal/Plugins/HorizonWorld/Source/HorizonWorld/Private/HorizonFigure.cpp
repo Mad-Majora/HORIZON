@@ -897,9 +897,9 @@ void spread(BeastBody& body, int kind, float beat, float glide)
 	}
 }
 
-Mesh saddle()
+Mesh saddle(V3 cloth)
 {
-	const V3 hide{0.15f, 0.065f, 0.028f}, worn{0.24f, 0.115f, 0.05f}, cloth{0.28f, 0.05f, 0.045f}, hem{0.42f, 0.3f, 0.1f}, iron{0.3f, 0.3f, 0.32f};
+	const V3 hide{0.15f, 0.065f, 0.028f}, worn{0.24f, 0.115f, 0.05f}, hem{0.42f, 0.3f, 0.1f}, iron{0.3f, 0.3f, 0.32f};
 	// The cloth, the seat with its pommel and cantle, the flaps, the girth under the belly, and stirrups on their leathers.
 	std::vector<Lump> l{{{19, 0, 2.5f}, {-22, 0, 3}, 28.2f, 27.6f, 0.93f, 0.97f, cloth}, {{24, 0, 2.5f}, {-31, 0, 3}, 27.6f, 27, 0.93f, 0.97f, hem}, {{11, 0, 27.5f}, {-12, 0, 28.5f}, 7.5f, 9, 1.5f, 0.5f, worn},
 		{{15, -5, 29}, {15, 5, 29}, 4, 4, 1, 1, hide}, {{16, 0, 31}, {18, 0, 37}, 3.6f, 2.4f, 1.3f, 1, hide}, {{-17, -10, 31}, {-17, 10, 31}, 3.6f, 3.6f, 1, 1, hide}, {{-18, -6, 35}, {-18, 6, 35}, 2.8f, 2.8f, 1, 1, hide}};
