@@ -629,7 +629,7 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 
 				// And something that is best met with both feet moving.
 				Beasts->Stage(static_cast<int32>(hz::Beast::Boar), 1, Field + FVector(1400, 0, 0));
-				Pass(20.f, [&] { Aim(); if (Beasts->GetFray().warning() > 0.9f || (Beasts->IsFighting() && Beasts->GetFray().all[0].mood == hz::fray::Mood::Spring)) { Me->AddMovementInput(Me->GetActorRightVector(), 1.f); } });
+				Pass(20.f, [&] { Aim(); if (Beasts->GetWarning() > 0.9f || Beasts->IsAnyStriking()) { Me->AddMovementInput(Me->GetActorRightVector(), 1.f); } });
 				AddInfo(FString::Printf(TEXT("A boar, sidestepped: hit %d times in 20 seconds"), Beasts->GetBlows()));
 				TestTrue(TEXT("A charge can be stepped out of"), Beasts->GetBlows() <= 1);
 				Beasts->Forget();

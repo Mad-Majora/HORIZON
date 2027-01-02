@@ -229,6 +229,8 @@ public:
 	float GetInjury() const;
 	/** Wild animals, fought by hand. These pass on what hz::Region says about it. */
 	bool Rouse(int32 Band);
+	/** Where the simulation has a band now, on the ground or the water there. */
+	FVector GetBandSpot(int32 Band) const;
 	float GetForce() const;
 	float Mauled(float Hit, FString& OutTold);
 	FString ThrowFood(bool& bOutTaken);

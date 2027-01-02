@@ -61,7 +61,9 @@ public:
 	int32 GetBlocked() const { return Blocked; }
 	/** The nearest that is still on its feet, or -1. */
 	int32 FindNear(const FVector& Near, FVector& OutAt) const;
-	const hz::fray::Fray& GetFray() const { return Fray; }
+	/** 0 to 1 while one of them is drawing back for a blow, below zero otherwise. */
+	float GetWarning() const;
+	bool IsAnyStriking() const;
 
 private:
 	struct FLook { float Yaw = 0.f, Stride = 0.f, Pace = 0.f, Draw = 0.f, Swipe = 0.f, Roll = 0.f; FVector At = FVector::ZeroVector; bool bNew = true; };

@@ -245,6 +245,9 @@ void AHorizonBeasts::Hit(int32 Who, float Force, bool bArrow)
 	}
 }
 
+float AHorizonBeasts::GetWarning() const { return Fray.warning(); }
+bool AHorizonBeasts::IsAnyStriking() const { return std::any_of(Fray.all.begin(), Fray.all.end(), [](const hz::fray::Animal& Who) { return Who.mood == Mood::Spring; }); }
+
 int32 AHorizonBeasts::FindNear(const FVector& Near, FVector& OutAt) const
 {
 	int32 Best = -1;

@@ -939,6 +939,16 @@ FString UHorizonTownSubsystem::DoThis(int32 Sheet, int32 Which)
 
 float UHorizonTownSubsystem::Struck(float Hit) { return Region ? Region->struck(Hit) : 0.f; }
 
+FVector UHorizonTownSubsystem::GetBandSpot(int32 Band) const
+{
+	const hz::Band* Found = Region ? Region->wilds().find(Band) : nullptr;
+	if (!Found) { return FVector::ZeroVector; }
+	const hz::Vec2 At = Country->place(Region->where(*Found, GetMinutes()));
+	FVector Spot(At.x * 100.0, At.y * 100.0, 0);
+	Spot.Z = FMath::Max(GetLandHeight(Spot), GetWaterHeight(Spot));
+	return Spot;
+}
+
 bool UHorizonTownSubsystem::Rouse(int32 Band) { return Region && Region->rouse(Band); }
 float UHorizonTownSubsystem::GetForce() const { return Region ? Region->force() : 1.f; }
 

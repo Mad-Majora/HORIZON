@@ -185,7 +185,7 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 						if (!Beasts->IsFighting() || Beasts->FindNear(Me->GetActorLocation(), Foe) < 0) { return; }
 						Took = Beasts->GetAge();
 						Mind->SetControlRotation((Foe + FVector(0, 0, 60) - Me->GetActorLocation() - FVector(0, 0, 75)).Rotation());
-						Beasts->Guard(Beasts->GetFray().warning() > 0.4f);
+						Beasts->Guard(Beasts->GetWarning() > 0.4f);
 						Me->Throw();
 					});
 					Beasts->Guard(false);

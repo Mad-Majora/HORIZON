@@ -184,8 +184,7 @@ bool FHorizonCountryTest::RunTest(const FString& Parameters)
 				for (const hz::Band& B : Region.wilds().bands)
 				{
 					if (!Likes(B)) { continue; }
-					const hz::Vec2 At = Sim->GetCountry()->place(Region.where(B, Sim->GetMinutes()));
-					const FVector Spot = FVector(At.x, At.y, 0) * 100.0;
+					const FVector Spot = Sim->GetBandSpot(B.id);
 					if (Sim->GetDistanceToTown(Spot) < 12000.f || Sim->GetWaterHeight(Spot) > Sim->GetLandHeight(Spot)) { continue; }
 					const int32 Band = B.id;
 					Goto(Spot + FVector(Off, 0, 0), TEXT("Near animals"));
@@ -228,7 +227,7 @@ bool FHorizonCountryTest::RunTest(const FString& Parameters)
 					FVector Foe;
 					if (!Wild->IsFighting() || Wild->FindNear(Me->GetActorLocation(), Foe) < 0) { return; }
 					Mind->SetControlRotation((Foe + FVector(0, 0, 45) - Me->GetActorLocation() - FVector(0, 0, 75)).Rotation());
-					Wild->Guard(Wild->GetFray().warning() > 0.3f);
+					Wild->Guard(Wild->GetWarning() > 0.3f);
 					Me->Throw();
 				});
 				Wild->Guard(false);
