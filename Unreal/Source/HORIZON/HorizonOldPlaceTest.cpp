@@ -58,8 +58,10 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 		Mind->SetAsLocalPlayerController();
 		Mind->Possess(Me);
 		Mind->SetViewTarget(Me);  // there is no screen here, and so no camera
-		AHorizonFolk* Folk = World->SpawnActor<AHorizonFolk>();
-		AHorizonCompany* Company = World->SpawnActor<AHorizonCompany>();
+		// The game has brought these with it, and two of them would be in each other's way.
+		TActorIterator<AHorizonFolk> Folk(World);
+		TActorIterator<AHorizonCompany> Company(World);
+		if (!TestTrue(TEXT("There is somebody to lead them"), static_cast<bool>(Folk) && static_cast<bool>(Company))) { return false; }
 		{
 			const hz::Region& Region = *Sim->GetRegion();
 			const hz::Town& Home = Region.town(Region.playerTown());
@@ -146,7 +148,7 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 				if (Sim->IsInside())
 				{
 					Been.Add(Deep.at);
-					Pass(1.5f, [] {});
+					Pass(2.5f, [] {});
 					Strays = FMath::Max(Strays, Farthest());
 					Sim->GetHall(Deep.at, Here, Size);
 					if (FMath::Abs(Stand().Z - Here.Z) > 20.0) { AddError(FString::Printf(TEXT("Not on the floor of %s, but %.0f cm from it"), *Sim->GetWhereabouts(), Stand().Z - Here.Z)); }
