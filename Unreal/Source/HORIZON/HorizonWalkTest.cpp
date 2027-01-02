@@ -675,8 +675,8 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				// Robbers, who would rather be paid.
 				hz::Region& Lands = const_cast<hz::Region&>(*Sim->GetRegion());
 				using EWhy = hz::Region::Quarrel;
-				auto Purse = [&]() -> float& { const hz::Town* Town = Sim->GetTown(); return const_cast<hz::Household&>(Town->households()[static_cast<size_t>(Town->people()[static_cast<size_t>(Town->player())].household)]).coin; };
-				auto Heal = [&] { const hz::Town* Town = Sim->GetTown(); const_cast<hz::Person&>(Town->people()[static_cast<size_t>(Town->player())]).injury = 0.f; };
+				auto Purse = [&]() -> float& { const hz::Town* Town = Sim->GetTown(Sim->GetRegion()->playerTown()); return const_cast<hz::Household&>(Town->households()[static_cast<size_t>(Town->people()[static_cast<size_t>(Town->player())].household)]).coin; };
+				auto Heal = [&] { const hz::Town* Town = Sim->GetTown(Sim->GetRegion()->playerTown()); const_cast<hz::Person&>(Town->people()[static_cast<size_t>(Town->player())]).injury = 0.f; };
 				auto Meet = [&](EWhy Why, int32 Who, int32 Many) { hz::Region::Foes Them; Them.why = Why; Them.who = Who; Them.power = Who >= 0 ? -1 : 0; Them.count = static_cast<int16_t>(Many); Them.until = MAX_int32; Them.asks = 20.f; Lands.quarrel(Them); };
 				auto Fists = [&] { if (Beasts->IsFighting()) { Aim(); Beasts->Guard(Beasts->GetWarning() > 0.5f); Me->Throw(); } };
 				Me->TeleportTo(FVector(Field.X, Field.Y, Sim->GetLandHeight(Field) + Half + 5.f), Facing, false, true);

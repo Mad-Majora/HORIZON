@@ -160,7 +160,7 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 				Made.things.push_back(Sword);
 				Made.wield = Sword.id;
 				if (Den.haunts.empty()) { Den.haunts.push_back({}); }
-				auto Heal = [&] { const hz::Town* Town = Sim->GetTown(); const_cast<hz::Person&>(Town->people()[static_cast<size_t>(Town->player())]).injury = 0.f; };
+				auto Heal = [&] { const hz::Town* Town = Sim->GetTown(Sim->GetRegion()->playerTown()); const_cast<hz::Person&>(Town->people()[static_cast<size_t>(Town->player())]).injury = 0.f; };
 				auto Put = [&](hz::HauntKind Kind, int32 Many)
 				{
 					hz::Haunt& Who = Den.haunts[0];
