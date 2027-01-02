@@ -262,11 +262,35 @@ DeedResult Region::handOver(int32_t soul) {
   const std::string text = passOn(soul, life_->dying != 0); return {true, text};
 }
 void Region::mortality() {
-  Life& w = *life_; if (player_ < 0 || !town(player_).aging_) return; Rng d; d.s = w.dice; const int32_t day = static_cast<int32_t>(now_ / kDay); const int a = town(player_).age(town(player_).P(town(player_).player_));
-  if (!w.dying && a >= 55) { float hazard = 0.0013f; for (int y = 25; y < a; ++y) hazard *= 1.09f; if (d.chance(hazard / kDaysPerYear)) w.dying = day + 4; } w.dice = d.s;
+  Life& w = *life_; if (player_ < 0) return; Rng d; d.s = w.dice; const int32_t day = static_cast<int32_t>(now_ / kDay); const int a = town(player_).age(town(player_).P(town(player_).player_));
+  if (!w.dying && a >= 55 && town(player_).aging_ && (!w.returns || day - w.backDay > 84)) { float hazard = 0.0013f; for (int y = 25; y < a; ++y) hazard *= 1.09f; if (d.chance(hazard / kDaysPerYear)) { w.dying = day + 4; w.how = DeathBy::Years; } } w.dice = d.s;
   if (!w.dying || day < w.dying || outside_ || depths_->inside >= 0 || !town(player_).P(town(player_).player_).inTown || town(player_).P(town(player_).player_).away) return;
   if (const int h = homeTown(); h >= 0 && h != player_) { leaveTown(); enterTown(h); }  // somebody brings them home
+  if (w.returns) { comeBack(); return; }
   const std::vector<Heir> all = heirs(); int32_t to = -1; for (const Heir& h : all) if (h.soul == w.chosen) to = h.soul; if (to < 0 && !all.empty()) to = all[0].soul; passOn(to, true);
+}
+
+DeedResult Region::setReturns(bool on) {
+  life_->returns = on; return {true, on ? "If you die, you will get up again. Nobody will be able to say why." : "When you die, somebody else will carry on."};
+}
+void Region::comeBack() {
+  static const char* const line[] = {
+    "You died. Everybody in the room was sure of it. Some hours later you opened your eyes and asked what time it was. Nobody can explain it, and neither can you.",
+    "They had closed your eyes and sent for somebody to sit with you. Then you asked for water. Nobody can explain it, and neither can you.",
+    "The rope broke. They tied another, and that broke too. Nobody in the square wanted to be the one to try it a third time, so they let you walk home."};
+  Life& w = *life_; Town& c = at(player_); const Id me = c.player_; Person& p = c.P(me); w.dying = 0; ++w.back; w.backDay = c.today(); w.word = line[static_cast<int>(w.how)]; w.how = DeathBy::Years;
+  p.illness = 0; p.injury = std::min(p.injury, 0.35f); p.health = std::max(p.health, 55.0f); p.food = p.rest = 80;
+  const Id where = p.act.place; const int32_t e = c.happen(Ev::GotUp, me, None, where, 0, 3); c.noteLife(me, e); c.witness(e, where); if (p.household >= 0) for (Id i : c.houseOf(p).members) if (i != me && c.P(i).inTown) c.learn(c.P(i), e, None, None, 0, 1);
+}
+std::string Town::backTalk(const Person& p) const {
+  if (!life_ || life_->back < 1 || player_ < 0 || p.player || p.visitor || p.act.kind == Act::Jail) return "";
+  const int ago = today() - life_->backDay; if (ago < 0 || ago > 12) return ""; const bool home = p.household == P(player_).household; const Rel* r = findRel(p.id, player_); const uint64_t h = mix64(static_cast<uint64_t>(p.soul) * 53u + static_cast<uint64_t>(today()));
+  bool knows = false; for (const Event& e : events_) if (e.kind == Ev::GotUp && e.a == player_) { knows = home; for (const Memory& m : p.memories) knows = knows || m.event == e.id; } if (!knows) return "";
+  if (age(p) < 12) return "Did it hurt? Mum says I'm not to ask. Did it, though?";
+  if (home) { static const char* const s[] = {"I held your hand until it went cold. Then you wanted breakfast. I made it. I don't know what else a person does.", "I keep waking up to check. Don't tell me to stop.", "I had started thinking about what to say at the grave. It was good, too. I hope you never hear it."}; return h % 2 ? s[(h >> 5) % 3] : ""; }
+  if (h % 3) return "";
+  static const char* const s[] = {"They told me you were dead. I'd got my good coat out.", "You'll forgive me if I don't shake hands. Not yet.", "My aunt says it's a miracle. My uncle says it's a bad doctor. They aren't speaking."};
+  return r && r->affection < -20 ? "So you're up, then. Well. I said some things when I thought you weren't." : p.trait[Worry] > 0.5f ? "You were dead. People don't mention it, so I'm mentioning it. You were dead." : s[(h >> 5) % 3];
 }
 
 // The player becomes somebody else, and whoever they were is an ordinary person again, living or dead.
@@ -325,11 +349,11 @@ std::string Region::passOn(int32_t soul, bool dies) {
   if (omen_->soul == soul || omen_->soul == kPlayerSoul) { omen_->state = DogState::None; omen_->soul = -1; }
   { Vigil& k = *vigil_; const auto same = [&](int32_t s) { return s == soul; };
     k.strangers.clear(); k.friend_ = k.about = -1; k.willing.erase(std::remove_if(k.willing.begin(), k.willing.end(), same), k.willing.end()); if (k.gave == kPlayerSoul) k.gave = f.soul; if (k.gone == soul) k.gone = kPlayerSoul; if (k.gave == soul) k.gave = kPlayerSoul; }
-  wilds_->craft *= child ? 0.4f : 0.15f; depths_->nerve *= 0.3f; wary_ = 0; w.dying = 0; w.chosen = -1; w.line.push_back(f);
+  wilds_->craft *= child ? 0.4f : 0.15f; depths_->nerve *= 0.3f; wary_ = 0; w.dying = 0; w.how = DeathBy::Years; w.back = 0; w.backDay = -999; w.word.clear(); w.chosen = -1; w.line.push_back(f);
   { Past p; p.id = static_cast<int32_t>(history_->events.size()); p.kind = PastKind::Recent; p.year = static_cast<int16_t>(dateOf(now_).year); p.place = p.town = static_cast<int16_t>(T); p.weight = 2; p.house = c.P(old).house; p.rival = -1; p.soul = f.soul; p.text = dies ? was + " died in " + c.name_ + ", aged " + std::to_string(c.age(c.P(old))) + ", and " + f.heir + " carried on" : was + " handed everything to " + f.heir + " and sat down for the first time in years"; history_->events.push_back(p); }
   { const Id me = d.player_; if (d.P(me).household >= 0 && !d.P(me).family.empty()) d.happen(Ev::Settled, me, None, d.P(me).act.place, 2, 0); }
   return dies ? given + " is gone. You are " + f.heir + (stranger ? ", who had the name and got the letter." : ", and there is a great deal to do.") : "You are " + f.heir + " now. " + given + " is still there, at the table, telling you how it used to be done.";
 }
-bool Region::lifeSound() const { const Life& w = *life_; if (w.line.size() > 10000 || w.origin > Origin::Count || w.where < 0 || w.where >= size() || w.tie < -1 || (w.tie >= 0 && w.tie >> 20 >= size())) return false; for (const Forebear& f : w.line) if (f.town < 0 || f.town >= size() || f.soul < 0 || f.soul >> 20 != f.town || (f.soul & 0xfffff) >= static_cast<int32_t>(town(f.town).people_.size())) return false; for (const auto& t : towns_) { const Hearth& h = t->hearth_; if (h.missed < 0 || h.missed > 100 || h.shifts < 0 || h.shifts > 2 || h.byHand < 0 || h.byHand > 1000) return false; } return true; }
+bool Region::lifeSound() const { const Life& w = *life_; if (w.how >= DeathBy::Count || w.back < 0 || w.backDay < -999 || w.backDay > now_ / kDay || w.word.size() > 1000 || w.line.size() > 10000 || w.origin > Origin::Count || w.where < 0 || w.where >= size() || w.tie < -1 || (w.tie >= 0 && w.tie >> 20 >= size())) return false; for (const Forebear& f : w.line) if (f.town < 0 || f.town >= size() || f.soul < 0 || f.soul >> 20 != f.town || (f.soul & 0xfffff) >= static_cast<int32_t>(town(f.town).people_.size())) return false; for (const auto& t : towns_) { const Hearth& h = t->hearth_; if (h.missed < 0 || h.missed > 100 || h.shifts < 0 || h.shifts > 2 || h.byHand < 0 || h.byHand > 1000) return false; } return true; }
 
 }  // namespace hz

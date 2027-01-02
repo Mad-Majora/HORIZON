@@ -164,6 +164,7 @@ class Region {
   void setPlayerBody(bool female);
   std::vector<Heir> heirs() const;                      // best first
   DeedResult nameHeir(int32_t soul);
+  DeedResult setReturns(bool on);                       // whether dying passes the life on (false) or the player gets up again. Any time, even at the last
   DeedResult handOver(int32_t soul);                    // while still living, once they are old enough
 
   // What stands on the skyline. landmark.cpp
@@ -427,6 +428,7 @@ class Region {
   bool magicSound() const;
   // own.cpp
   void mortality();
+  void comeBack();
   std::string passOn(int32_t soul, bool dies);
   bool lifeSound() const;
   // landmark.cpp
