@@ -275,7 +275,7 @@ std::vector<int32_t> Region::inSight(Vec2 cell) const {
 }
 std::string Region::landmarkText(int id) const {
   if (id < 0 || id >= static_cast<int>(sights_->list.size())) return "";
-  const Landmark& m = sights_->list[ix(id)]; const History& h = *history_;
+  const Landmark& m = sights_->list[ix(id)]; const History& h = *history_; if (m.kind == LK::Spire && vigil_->stage != SpireStage::Lit) return spireLook(m.seen);
   std::string s = afar(m, m.figure >= 0 ? h.figures[ix(m.figure)].given : "Somebody", m.house >= 0 ? h.houses[ix(m.house)].name : "builder"); if (m.seen) s += " " + closer(m); return s;
 }
 std::string Region::landmarkPast(int id) const {
@@ -333,6 +333,8 @@ std::string Town::landmarkStory(const Person& p, int id) const {
   }
   if (m.kind < LK::Horn) return m.event >= 0 && age(p) >= 12 ? "That's from " + h.whyIt(h.events[ix(m.event)]) + ". You don't forget it, with that standing there." : "You're not meant to go there. I've been twice.";
   if (m.kind == LK::Spire) {
+    if (vigil_ && !vigil_->lit()) return age(p) < 12 ? "It's broken. Nobody will say who broke it." : w % 2 ? "I used to steer by it. Now I steer by where I remember it being." : "Nobody ever lit it. So nobody knows how you'd go about it.";
+    if (vigil_ && vigil_->stage == SpireStage::Relit) return age(p) < 12 ? "It went out, and then it came back. I think it was asleep." : w % 2 ? "It went out once. I'll tell my grandchildren that, and they won't believe me." : "It's lit. I check, now. I never used to check.";
     if (age(p) < 12) return w % 2 ? "A lady lights it. She's been dead for ages. I've seen her, but only the edge." : "We dared each other to touch the door. I touched it. It was warm.";
     const char* const s[] = {"Nobody lights it. I sat up and watched once. Nobody went in, and then it was lit.", "My cousin slept at the foot of it for a bet. Heard feet on the stairs all night. There aren't any stairs.", "The temple says it isn't one of their lamps. They don't like being asked.", "Carters steer by it. It's never once gone out. I try not to wonder about the night it does."}; return s[w % 4];
   }

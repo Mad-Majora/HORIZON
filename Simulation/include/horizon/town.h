@@ -14,6 +14,7 @@
 #include "horizon/history.h"
 #include "horizon/magic.h"
 #include "horizon/near.h"
+#include "horizon/quest.h"
 #include "horizon/landmark.h"
 #include "horizon/matter.h"
 #include "horizon/house.h"
@@ -52,7 +53,7 @@ class Region;
 constexpr Id kOutsider = -3;  // describe() for the ears of someone from elsewhere
 
 class Town {
-  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker; friend struct Keeper; friend struct Marshal; friend struct Confidant;
+  friend class Region; friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker; friend struct Keeper; friend struct Marshal; friend struct Confidant; friend struct Lamplighter;
  public:
   explicit Town(const TownConfig& cfg);
   Town() = default;  // empty; only useful as a target for load()
@@ -115,6 +116,7 @@ class Town {
   std::string warTalk(const Person& p) const;  // campaign.cpp
   std::string originTalk(const Person& p) const;  // what people make of how the player turned up, or empty. origin.cpp
   std::string nearTalk(const Person& p) const;   // what is between them and the player: an invitation, a promise, something repeated. near.cpp
+  std::string spireTalk(const Person& p) const;  // the night the Spire went out, and what it took. quest.cpp
   std::string quirk(const Person& p, int which) const;  // a habit of theirs, 0 or 1; children have one. near.cpp
   bool windowLamp(Id home) const;          // a lamp burns in the window for the first nine nights of a child's life
   std::string say(Id speaker, Topic topic, Id about = None) const;  // to the player
@@ -358,6 +360,7 @@ class Town {
   const Animals* kept_ = nullptr;         // likewise
   const Campaign* war_ = nullptr;         // likewise
   const Nearness* near_ = nullptr;        // likewise
+  const Vigil* vigil_ = nullptr;          // likewise
   const Craft* craft_ = nullptr;          // likewise
   bool founder_ = false, pot_ = true;     // led by the player who started it, and whether the chest feeds the hungry
   Id raising_ = None; float laid_ = 0;    // what its people are building together, and the hours put in since it was last looked at
