@@ -298,7 +298,7 @@ bool AHorizonPhotographer::SetUpShot()
 		{
 			FHitResult Hit;
 			const FVector Chest = P.Location + FVector(0, 0, 130);
-			if (P.bWalking || Sim->GetTown()->age(Sim->GetTown()->people()[static_cast<size_t>(P.Id)]) < 18 || GetWorld()->LineTraceSingleByChannel(Hit, Chest, Chest + FVector(0, 0, 1500), ECC_Visibility)) { continue; }
+			if (P.bWalking || !AHorizonMages::IsGrown(*Sim, P.Id) || GetWorld()->LineTraceSingleByChannel(Hit, Chest, Chest + FVector(0, 0, 1500), ECC_Visibility)) { continue; }
 			for (int32 Turn = 0; Turn < 360 && Caster < 0; Turn += 45)
 			{
 				const FVector At = P.Location + FRotator(0, Turn, 0).Vector() * View.Offset.X + FVector(0, 0, View.Offset.Z);

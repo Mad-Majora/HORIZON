@@ -7,6 +7,7 @@
 class AHorizonFolk;
 class AHorizonSound;
 class AHorizonSpell;
+class UHorizonTownSubsystem;
 struct FHorizonStanding;
 
 /**
@@ -31,6 +32,8 @@ public:
 	/** Has somebody cast now, for pictures and tests. With a moment, in seconds, they stay frozen there. */
 	bool Stage(int32 Id, int32 School, float Moment = -1.f);
 	void ClearStage();
+	/** Whether somebody in the town where the player is has grown up. */
+	static bool IsGrown(const UHorizonTownSubsystem& Sim, int32 Id);
 	/** Something to tell the player, once. */
 	FString TakeWord() { return MoveTemp(Word); }
 

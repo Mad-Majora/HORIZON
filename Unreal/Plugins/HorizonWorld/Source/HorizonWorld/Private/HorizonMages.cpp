@@ -50,6 +50,12 @@ int32 AHorizonMages::GetCasting() const
 	return N;
 }
 
+bool AHorizonMages::IsGrown(const UHorizonTownSubsystem& Sim, int32 Id)
+{
+	const hz::Town* Here = Sim.GetTown();
+	return Here && Here->people().size() > static_cast<size_t>(FMath::Max(0, Id)) && Here->age(Here->people()[static_cast<size_t>(FMath::Max(0, Id))]) >= 18;
+}
+
 void AHorizonMages::ClearStage()
 {
 	bStaged = false;
