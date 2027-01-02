@@ -10,10 +10,11 @@
 #include "HorizonBeasts.generated.h"
 
 class AHorizonCountryside;
+class AHorizonFolk;
 class AHorizonSound;
 
 /**
- * Wild animals, or whatever lives in the old places, that have noticed the player, or that the player has gone for. They come out of the country around them,
+ * Wild animals, people with a grudge, or whatever lives in the old places, that have noticed the player, or that the player has gone for. They come out of the country around them,
  * fight by the rules in HorizonFray, and go back to it. The simulation is told how it ended.
  */
 UCLASS()
@@ -29,15 +30,19 @@ public:
 	bool IsFighting() const { return bOn && !bSettled; }
 	/** How long this has been going on, in seconds. */
 	float GetAge() const { return Age; }
+	/** True when it is people: somebody who has their fists up, robbers, or whoever a power has sent. */
+	bool IsPeople() const { return Against != 0; }
+	/** What they say as they come up, or empty. */
+	const FString& GetDare() const { return Dare; }
 	/** What is in the player's hands is up and ready. */
 	bool IsReady() const { return Ready > 0.f; }
 	/** What the player can do about it, or empty. */
 	const FString& GetOrders() const { return Orders; }
 
-	/** Swings or shoots. Does nothing in a town or an old place. True when something was hit, or may be once the arrow lands. */
+	/** Swings or shoots. Does nothing in a town, unless somebody there has picked a fight. True when something was hit, or may be once the arrow lands. */
 	bool Strike(const FVector& From, const FVector& Direction);
 	void Guard(bool bUp) { bGuard = bUp; }
-	/** Throws them something to eat, and says what they think of it. */
+	/** Throws them something to eat, or hands over what they ask for, and says what they think of it. */
 	FString ThrowFood();
 
 	/** Something to tell the player, once. */
@@ -77,15 +82,19 @@ private:
 	FHorizonCrowd Kits[hz::host::Kits], Bits[hz::figure::Bits], Vermin[hz::vermin::Parts];
 	UPROPERTY() TObjectPtr<UMaterialInterface> Skin;
 	TWeakObjectPtr<AHorizonCountryside> Land;
+	TWeakObjectPtr<AHorizonFolk> Folk;
 	TWeakObjectPtr<AHorizonSound> Sound;
 	TArray<FShot> Shots;
 	TArray<FLoosed> Loosed;
-	FString Orders, Word;
+	FString Orders, Word, Dare;
 	FVector Eye = FVector::ZeroVector, Feet = FVector::ZeroVector, Thrown = FVector::ZeroVector;
 	FRotator Look = FRotator::ZeroRotator;
 	int32 Band = -1, Drawn = 0, Blows = 0, Blocked = 0, Howls = 0;
 	float Age = 0.f, Ready = 0.f, SinceStrike = 9.f, Raised = 0.f, FakeInjury = 0.f, UntilLook = 0.f, UntilGrowl = 0.f, UntilHelp = 0.f, Seconds = 0.f;
-	bool bDeep = false;
+	bool bDeep = false, bStreet = false;
+	/** hz::Region::Quarrel, and who it is when it is somebody from the town. */
+	int32 Against = 0, Whom = -1;
+	float Settled = 0.f;
 	float Floor = 0.f;
 	bool bOn = false, bSettled = false, bPeace = false, bGuard = false, bHurt = false, bFallen = false, bWarned = false;
 
@@ -93,6 +102,13 @@ private:
 	bool Begin(int32 Which);
 	/** Takes over whatever has noticed the player in an old place. */
 	void BeginDeep();
+	/** Takes over whoever has a quarrel with the player. */
+	void BeginPeople();
+	/** The ground, or the floor, that somebody near the player would stand on. */
+	bool FindFloor(double X, double Y, double& OutZ) const;
+	/** Whether a person fits there. */
+	bool IsRoom(float X, float Y) const;
+	void DrawTough(const hz::fray::Animal& Who, const FLook& Self, const FVector& At, float Seed, float Sore);
 	void DrawSmall(const hz::fray::Animal& Who, const FLook& Self, const FTransform& Whole, float Seed, const FLinearColor& Tint);
 	void DrawDead(const hz::fray::Animal& Who, const FLook& Self, const FTransform& Whole, float Seed, float Sore);
 	bool CanFight() const;

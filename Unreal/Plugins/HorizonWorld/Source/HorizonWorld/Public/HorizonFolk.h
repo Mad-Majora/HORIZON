@@ -20,6 +20,8 @@ public:
 	int32 GetFarCount() const { return Far; }
 	/** How many of the people close by are not human. */
 	int32 GetOtherCount() const { return Others; }
+	/** Somebody who is in a fight stands and moves as it says, for one frame. Afterwards they pick themselves up and walk back to what they were doing. */
+	void Hold(int32 Id, const FVector& At, float Yaw, const hz::figure::Pose& Pose, float Roll);
 	/** How many are doing this right now, of those near. */
 	int32 GetDoingCount(hz::figure::Doing Doing) const { return Doings[static_cast<int32>(Doing)]; }
 
@@ -36,9 +38,14 @@ private:
 		int64 Arrived = -1;
 		uint64 Seen = 0;
 		bool bNew = true, bPosed = false;
+		// Left over from a fight.
+		FVector Off = FVector::ZeroVector;
+		float Roll = 0.f;
 	};
 	FHorizonCrowd Parts[hz::figure::Bits];
 	TMap<int32, FSoul> Souls;
+	struct FHeld { FVector At; hz::figure::Pose Pose; float Yaw, Roll; };
+	TMap<int32, FHeld> Helds;
 	int32 Town = -1, Near = 0, Far = 0, Others = 0;
 	int32 Doings[static_cast<int32>(hz::figure::Doing::Count)] = {};
 };

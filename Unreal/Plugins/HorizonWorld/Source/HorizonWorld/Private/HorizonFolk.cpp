@@ -85,6 +85,8 @@ void AHorizonFolk::BeginPlay()
 	for (int32 I = 0; I < Bits; ++I) { Parts[I].Make(this, shape(static_cast<Bit>(I)), Skin, static_cast<Bit>(I) != Bit::Eyes); }
 }
 
+void AHorizonFolk::Hold(int32 Id, const FVector& At, float Yaw, const hz::figure::Pose& Pose, float Roll) { Helds.Add(Id, { At, Pose, Yaw, Roll }); }
+
 void AHorizonFolk::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -136,8 +138,19 @@ void AHorizonFolk::Tick(float DeltaTime)
 		}
 		if (Age < 1) { Does = Doing::Lie; }
 		FVector At = Now.Location;
+		const FHeld* Held = Helds.Find(Now.Id);
+		if (Held) { At = Held->At; Soul.Off = At - Now.Location; Soul.Roll = Held->Roll; Does = Doing::Stand; }
+		else if (Soul.Roll > 0.02f) { Soul.Roll = FMath::Max(0.f, Soul.Roll - DeltaTime * 0.7f); At += Soul.Off; Does = Doing::Stand; }
+		else if (!Soul.Off.IsNearlyZero(2.0))
+		{
+			Soul.Roll = 0.f;
+			Soul.Off = Soul.Off.Size() > 3000.0 ? FVector::ZeroVector : Soul.Off.GetClampedToMaxSize(FMath::Max(0.0, Soul.Off.Size() - 140.0 * DeltaTime));
+			At += Soul.Off;
+			Does = Doing::Walk;
+		}
+		const bool bStrays = !Held && Does == Doing::Walk && !Soul.Off.IsNearlyZero(2.0);
 		// Some of those at play chase around in a ring.
-		const bool bChases = Does == Doing::Play && Age > 2 && Mixed(Now.Id, 10) % 5 < 2;
+		const bool bChases = !Held && Does == Doing::Play && Age > 2 && Mixed(Now.Id, 10) % 5 < 2;
 		if (bChases)
 		{
 			const float Round = Time * 1.7f + Seed;
@@ -147,7 +160,8 @@ void AHorizonFolk::Tick(float DeltaTime)
 
 		// Which way they face: where they walk, else whatever or whoever is beside them.
 		const FVector Went = Soul.bNew ? FVector::ZeroVector : At - Soul.At;
-		if (Now.bWalking || bChases) { if (Went.SizeSquared2D() > 0.01) { Soul.Rest = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Went.Y, Went.X))); } }
+		if (Held) { Soul.Rest = Held->Yaw; }
+		else if (Now.bWalking || bChases || bStrays) { if (Went.SizeSquared2D() > 0.01) { Soul.Rest = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Went.Y, Went.X))); } }
 		else if (Soul.Arrived != P.arriveT)
 		{
 			Soul.Arrived = P.arriveT;
@@ -204,7 +218,9 @@ void AHorizonFolk::Tick(float DeltaTime)
 		Soul.bNew = false;
 
 		const FLinearColor Cloth = ClothDyes[Mixed(Now.Id, 4) % UE_ARRAY_COUNT(ClothDyes)];
-		const FTransform Whole(FRotator(0, Soul.Yaw, 0), At, FVector(Tall)), Broad(FRotator(0, Soul.Yaw, 0), At, FVector(Tall * Kin.wide, Tall * Kin.wide, Tall));
+		const FRotator Turned(-87.0 * Soul.Roll, Soul.Yaw, 0);
+		const FVector Rests = At + FVector(0, 0, 13.0 * Soul.Roll);
+		const FTransform Whole(Turned, Rests, FVector(Tall)), Broad(Turned, Rests, FVector(Tall * Kin.wide, Tall * Kin.wide, Tall));
 		if (Away > NearReach)
 		{
 			Soul.bPosed = false;
@@ -221,13 +237,14 @@ void AHorizonFolk::Tick(float DeltaTime)
 		if (bSkirt && Target.v[Pose::KneeL] > 100.f && Does == Doing::Play) { Target = pose(Does, Soul.Stride, Time, Seed + 0.0137f); }  // no squatting in a long skirt
 		if (bSkirt && Does == Doing::Walk) { shorten(Target); }
 		if (bSkirt && Does == Doing::Dance) { for (const int32 Bend : { Pose::HipL, Pose::HipR, Pose::KneeL, Pose::KneeR }) { Target.v[static_cast<size_t>(Bend)] *= 0.45f; } }  // small steps
-		if (Player && ToPlayer.Size() < 420.0 && Does != Doing::Lie && Does != Doing::Pray && Does != Doing::Walk)
+		if (Held) { Target = Held->Pose; if (bSkirt) { shorten(Target); } }
+		else if (Player && ToPlayer.Size() < 420.0 && Does != Doing::Lie && Does != Doing::Pray && Does != Doing::Walk)
 		{
 			const float Turn = FRotator::NormalizeAxis(static_cast<float>(ToPlayer.Rotation().Yaw) - Soul.Yaw);
 			if (FMath::Abs(Turn) < 85.f) { Target.v[Pose::Turn] = FMath::Clamp(Turn, -60.f, 60.f) - Target.v[Pose::Twist]; Target.v[Pose::Nod] *= 0.3f; }
 		}
 		// Bodies ease from one thing into the next.
-		if (Soul.bPosed) { Soul.Pose.towards(Target, 1.f - FMath::Exp(-DeltaTime * (Does == Doing::Walk ? 14.f : 7.f))); }
+		if (Soul.bPosed) { Soul.Pose.towards(Target, 1.f - FMath::Exp(-DeltaTime * (Held ? 40.f : Does == Doing::Walk ? 14.f : 7.f))); }
 		else { Soul.Pose = Target; Soul.bPosed = true; }
 		const bool bDown = Soul.Pose.v[Pose::Drop] > 0.5f, bLies = Soul.Pose.v[Pose::Recline] > 45.f;
 		const Body B = assemble(Soul.Pose, Seat / Tall);
@@ -285,13 +302,14 @@ void AHorizonFolk::Tick(float DeltaTime)
 		{
 			PutBroad(Bit::UpperArm, B.upperArm[S], Cloth);
 			PutBroad(Bit::Forearm, B.forearm[S], Cloth);
-			PutBroad(Bit::Hand, B.hand[S], Skin);
+			if (Held) { Joint Fist = B.hand[S]; Fist.z = Fist.z * 0.68f; PutBroad(Bit::Hand, Fist, Skin); }
+			else { PutBroad(Bit::Hand, B.hand[S], Skin); }
 			if (bLies) { continue; }
 			if (!bSkirt || bDown) { PutBroad(Bit::Thigh, B.thigh[S], bSkirt ? Cloth : Legs); }
 			PutBroad(Bit::Shin, B.shin[S], Legs);
 			PutBroad(Bit::Shoe, B.shoe[S], Leather);
 		}
-		if (P.business >= 0 && P.act.kind == hz::Act::Work && !Now.bWalking)
+		if (P.business >= 0 && P.act.kind == hz::Act::Work && !Now.bWalking && !Held)
 		{
 			const hz::BizKind Trade = Here->businesses()[static_cast<size_t>(P.business)].kind;
 			using K = hz::PlaceKind;
@@ -309,6 +327,7 @@ void AHorizonFolk::Tick(float DeltaTime)
 		}
 		if (Seated(Does) && Now.Feasting < 0) { Put(Bit::Stool, Joint::make({ 0, 0, 45.f / Tall }), Wood); }
 	}
+	Helds.Reset();
 	for (FHorizonCrowd& Part : Parts) { Part.Flush(); }
 	for (auto It = Souls.CreateIterator(); It; ++It) { if (It.Value().Seen != GFrameCounter) { It.RemoveCurrent(); } }
 }

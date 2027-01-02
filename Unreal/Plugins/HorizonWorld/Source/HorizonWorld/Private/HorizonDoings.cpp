@@ -758,7 +758,7 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 	keep(all, std::move(kind));
 
 	Sheet cruel{"Be cruel", "People who see it will remember.", {}};
-	cruel.list = {{"Insult", deed(Deed::Insult), true}, {"Threaten", deed(Deed::Threaten), true}, {"Start a fight", deed(Deed::Fight), true}};
+	cruel.list = {{"Insult", deed(Deed::Insult), true}, {"Threaten", deed(Deed::Threaten), true}, {"Start a fight", [r, who] { return r->squareUp(who); }, true}};
 	if (speakable) { cruel.list.push_back({"Spread a lie about " + person(town, other).given, deed(Deed::Rumour, other), true}); }
 	keep(all, std::move(cruel));
 

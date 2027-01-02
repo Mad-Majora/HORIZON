@@ -10,7 +10,9 @@
 namespace hz::fray
 {
 /** What lives in the old places, after the kinds of hz::Beast and in the order of hz::HauntKind. */
-inline constexpr int kRats = 12, kBats = 13, kSpiders = 14, kDead = 15, kKeeper = 16, kKinds = 17;
+inline constexpr int kRats = 12, kBats = 13, kSpiders = 14, kDead = 15, kKeeper = 16;
+/** And people: somebody with their fists up, and somebody with a stick who wants money. */
+inline constexpr int kFists = 17, kToughs = 18, kKinds = 19;
 /** How one kind goes about it. In the order of hz::Beast, and then the above. */
 struct Temper
 {
@@ -29,6 +31,7 @@ struct Temper
 	float gives = 45;    // when the player is this far off, they let them go
 	float hide = 1;      // what is left of an arrow
 	int atOnce = 1;
+	float parry = 0;     // how often they get an arm or a stick in the way, unless they are busy with a blow of their own
 	float high = 7;      // where those that fly stay, above the ground
 	bool den = false;    // small things, that have a hole to go to
 	bool shy = false, charges = false, flies = false, swims = false;
@@ -47,7 +50,7 @@ struct Animal
 	float wait = 0, side = 1, goX = 1, goY = 0, from = 0;
 	float sore = 9;      // since they were last hit
 	float pain = 0;      // since they last staggered
-	bool landed = false;
+	bool landed = false, parried = false;  // parried: the last blow at them did little
 	bool up_() const { return mood != Mood::Down && mood != Mood::Gone; }
 };
 
@@ -72,6 +75,8 @@ public:
 	void scatter();
 	/** They all stop where they are, and wait this long before they begin. */
 	void hold(float seconds);
+	/** They come up and stand around the player, and talk this long first, unless they are hit. */
+	void parley(float seconds) { calm_ = seconds; talks_ = true; }
 
 	int kind() const { return kind_; }
 	End end() const { return end_; }
@@ -85,7 +90,7 @@ private:
 	int kind_ = 5, felled_ = 0;
 	uint32_t dice_ = 1;
 	float calm_ = 0.8f, away_ = 0, far_ = 0;
-	bool met_ = false;
+	bool met_ = false, talks_ = false;
 	End end_ = End::None;
 
 	float dice(float a, float b);

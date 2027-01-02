@@ -153,6 +153,20 @@ class Region {
   DeedResult deepThrow();                               // ok: it would rather have that. Then it is Fed
   DeedResult deepFaced(Bout how);
 
+  // People who mean the player harm, for the same kind of game: somebody they have squared up to, whoever a power has sent
+  // after them, or robbers near where outlaws hide. Nobody is killed. Without fightByHand() the last two go on as they always did. power.cpp
+  enum class Quarrel : uint8_t { None, Brawl, Sent, Robbers };
+  struct Foes { Quarrel why = Quarrel::None; Id who = None; int16_t power = -1, count = 0; Minute until = 0; float asks = 0; };  // who: only in a brawl
+  void fightByHand(bool on) { byHand_ = on; foes_ = Foes(); }
+  bool byHand() const { return byHand_; }
+  void quarrel(const Foes& f) { foes_ = f; }            // for a game, or a story, with reasons of its own
+  const Foes& foes() const { return foes_; }            // Sent ones are somewhere about in the player's town, and wait their chance
+  std::string foesText() const;
+  DeedResult squareUp(Id who);                          // ok: they have put their fists up
+  float foesStruck(float hit, std::string& text);       // a blow lands. How badly hurt they are now
+  DeedResult payFoes();                                 // ok: they have taken it, and it is over
+  DeedResult foesOver(int felled, Bout how);            // Fed: nobody won, because the player got away
+
   // Learning what cannot be learned, using it, and answering for it. magic.cpp
   DeedResult learnFrom(Id teacher);
   int hermitMinutes(int exile) const;                   // on foot from the player's town; -1 when nobody lives there
@@ -544,6 +558,8 @@ class Region {
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
   bool outside_ = false; Vec2 cell_{};                  // out in the country, when the game says so
+  bool byHand_ = false; Foes foes_;                     // only while it lasts, so not saved
+  void footpads(Minute t);                              // whether robbers step out now
   Minute wary_ = 0;                                     // nothing new bothers them before this
   std::vector<int32_t> trophies_; int32_t mauled_ = -1; // beasts met out there that no town has heard of yet
 };

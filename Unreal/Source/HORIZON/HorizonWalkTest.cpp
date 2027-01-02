@@ -633,6 +633,80 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				AddInfo(FString::Printf(TEXT("A boar, sidestepped: hit %d times in 20 seconds"), Beasts->GetBlows()));
 				TestTrue(TEXT("A charge can be stepped out of"), Beasts->GetBlows() <= 1);
 				Beasts->Forget();
+
+				// Robbers, who would rather be paid.
+				hz::Region& Lands = const_cast<hz::Region&>(*Sim->GetRegion());
+				using EWhy = hz::Region::Quarrel;
+				auto Purse = [&]() -> float& { const hz::Town* Town = Sim->GetTown(); return const_cast<hz::Household&>(Town->households()[static_cast<size_t>(Town->people()[static_cast<size_t>(Town->player())].household)]).coin; };
+				auto Heal = [&] { const hz::Town* Town = Sim->GetTown(); const_cast<hz::Person&>(Town->people()[static_cast<size_t>(Town->player())]).injury = 0.f; };
+				auto Meet = [&](EWhy Why, int32 Who, int32 Many) { hz::Region::Foes Them; Them.why = Why; Them.who = Who; Them.power = Who >= 0 ? -1 : 0; Them.count = static_cast<int16_t>(Many); Them.until = MAX_int32; Them.asks = 20.f; Lands.quarrel(Them); };
+				auto Fists = [&] { if (Beasts->IsFighting()) { Aim(); Beasts->Guard(Beasts->GetWarning() > 0.5f); Me->Throw(); } };
+				Me->TeleportTo(FVector(Field.X, Field.Y, Sim->GetLandHeight(Field) + Half + 5.f), Facing, false, true);
+				Beasts->SetPeace(false);
+				Purse() = 100.f;
+				Meet(EWhy::Robbers, -1, 3);
+				Wait(6.f);
+				AddInfo(Beasts->GetDare() + TEXT(" ") + Beasts->GetOrders());
+				TestTrue(TEXT("Robbers come up and ask for money first"), Beasts->IsFighting() && Beasts->IsPeople() && Beasts->GetCount() == 3 && Beasts->GetBlows() == 0 && !Beasts->GetDare().IsEmpty());
+				Me->Choose(3);
+				AddInfo(Me->GetHeard());
+				TestTrue(TEXT("They take it, and go"), !Beasts->IsFighting() && FMath::IsNearlyEqual(Purse(), 80.f) && Lands.foes().why == EWhy::None);
+				Beasts->Forget();
+				Meet(EWhy::Robbers, -1, 2);
+				Wait(1.f);
+				Pass(50.f, Fists);
+				Beasts->Guard(false);
+				AddInfo(FString::Printf(TEXT("Two robbers: %d down after %.0f s, %d blows felt, %d kept off. %s"), Beasts->GetFelled(), Beasts->GetAge(), Beasts->GetBlows(), Beasts->GetBlocked(), *Me->GetHeard()));
+				TestTrue(TEXT("Or they are driven off"), !Beasts->IsFighting() && Lands.foes().why == EWhy::None && Beasts->GetFelled() >= 1);
+				Beasts->Forget();
+				Heal();
+
+				// In the town: some people who were sent, and then a fight that the player picks.
+				Me->TeleportTo(Feet + FVector(0, 0, Half + 5.f), Facing, false, true);
+				Wait(0.3f);
+				Meet(EWhy::Sent, -1, 2);
+				Wait(5.f);
+				AddInfo(Beasts->GetDare());
+				TestTrue(TEXT("Whoever a power has sent finds the player in the street"), Beasts->IsFighting() && Beasts->IsPeople() && Beasts->GetCount() == 2);
+				Pass(50.f, Fists);
+				Beasts->Guard(false);
+				AddInfo(FString::Printf(TEXT("Two toughs in the street: %d down after %.0f s. %s"), Beasts->GetFelled(), Beasts->GetAge(), *Me->GetHeard()));
+				TestTrue(TEXT("That can be fought out in the street"), !Beasts->IsFighting() && Lands.foes().why == EWhy::None);
+				Beasts->Forget();
+				Heal();
+				Me->TeleportTo(Feet + FVector(0, 0, Half + 5.f), Facing, false, true);
+				bool bSquared = false;
+				for (int32 K = 0, Asked = 0; K < Sim->GetStanding().Num() && Asked < 12 && !bSquared; ++K)
+				{
+					const FHorizonStanding Other = Sim->GetStanding()[K];
+					const hz::Person& P = Sim->GetTown()->people()[static_cast<size_t>(Other.Id)];
+					if (Sim->GetTown()->age(P) < 20 || Other.bWalking || P.trait[hz::Courage] < 0.f) { continue; }
+					const FHorizonStanding* There = &Other;
+					bool bRoom = false;
+					for (int32 Turn = 0; Turn < 360 && !bRoom; Turn += 45) { bRoom = Me->TeleportTo(There->Location + FRotator(0, Turn, 0).Vector() * 130.0 + FVector(0, 0, Half + 5.f), Facing); }
+					if (!bRoom) { continue; }
+					++Asked;
+					Wait(0.1f);
+					const TArray<FHorizonSheet> Ways = Sim->GetDoings(Other.Id, -1, Me->GetActorLocation());
+					const int32 Cruel = Ways.IndexOfByPredicate([](const FHorizonSheet& S) { return S.Labels.Contains(TEXT("Start a fight")); });
+					if (Cruel == INDEX_NONE) { continue; }
+					AddInfo(Sim->DoThis(Cruel, Ways[Cruel].Labels.Find(TEXT("Start a fight"))));
+					bSquared = Lands.foes().why == EWhy::Brawl;
+				}
+				if (TestTrue(TEXT("Somebody will fight"), bSquared))
+				{
+					const int32 Whom = Lands.foes().who;
+					Wait(0.3f);
+					TestTrue(TEXT("They square up"), Beasts->IsFighting() && Beasts->IsPeople() && Beasts->GetCount() == 1);
+					Pass(40.f, Fists);
+					Beasts->Guard(false);
+					const float Hurt = Sim->GetTown()->people()[static_cast<size_t>(Whom)].injury;
+					AddInfo(FString::Printf(TEXT("A fistfight: %d felt, %d kept off, and they are hurt %.2f. %s"), Beasts->GetBlows(), Beasts->GetBlocked(), Hurt, *Me->GetHeard()));
+					TestTrue(TEXT("It is over, and they will feel it tomorrow"), !Beasts->IsFighting() && Lands.foes().why == EWhy::None && Hurt > 0.1f);
+				}
+				Heal();
+				Beasts->SetPeace(true);
+				Beasts->Forget();
 				Sim->SkipToHour(Evening);
 				Me->TeleportTo(Feet + FVector(0, 0, Half + 5.f), Facing, false, true);
 				Wait(0.3f);

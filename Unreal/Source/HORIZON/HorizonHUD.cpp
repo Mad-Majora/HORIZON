@@ -140,7 +140,7 @@ void AHorizonHUD::DrawHUD()
 	if (bByHand)
 	{
 		// What it is, for as long as it takes to read. After that there is no time for reading.
-		if (Beasts->GetAge() < 7.f) { Tell(Walker->GetThreat(), H * 0.2f, FLinearColor(1.f, 0.75f, 0.5f)); }
+		if (Beasts->GetAge() < (Beasts->IsPeople() ? 11.f : 7.f)) { Tell(Beasts->IsPeople() ? Beasts->GetDare() : Walker->GetThreat(), H * 0.2f, FLinearColor(1.f, 0.75f, 0.5f)); }
 		const TArray<FString> Names = Sim->GetNamesKnown();
 		FString Say;
 		for (int32 I = 0; I < Names.Num(); ++I) { Say += FString::Printf(TEXT("%s%d say \"%s\""), I ? TEXT("   ") : TEXT(""), I + 5, *Names[I]); }

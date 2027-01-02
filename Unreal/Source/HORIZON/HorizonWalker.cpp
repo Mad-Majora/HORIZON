@@ -327,6 +327,7 @@ void AHorizonWalker::Brave()
 	if (!Beasts.IsValid()) { return; }
 	APlayerController* Player = Cast<APlayerController>(Controller);
 	APlayerCameraManager* Camera = Player ? Player->PlayerCameraManager.Get() : nullptr;
+	if (Beasts->IsPeople() && Beasts->IsFighting() && Beasts->GetAge() < 0.3f) { Page = -1; }  // put that away
 	if (Beasts->TakeBlow() && Camera) { Camera->StartCameraFade(0.45f, 0.f, 0.6f, FLinearColor(0.25f, 0.f, 0.f)); }
 	if (const FVector Thrown = Beasts->TakeShove(); !Thrown.IsNearlyZero() && Mount < 0)
 	{
@@ -404,7 +405,7 @@ void AHorizonWalker::ReadPages()
 
 void AHorizonWalker::TurnPage()
 {
-	if (!Threat.IsEmpty()) { return; }
+	if (!Threat.IsEmpty() || (Beasts.IsValid() && Beasts->IsPeople() && Beasts->IsFighting())) { return; }
 	if (Page < 0) { ReadPages(); }
 	if (++Page >= Pages.Num()) { Page = -1; }
 }
@@ -418,11 +419,11 @@ void AHorizonWalker::Choose(int32 Number)
 {
 	UHorizonTownSubsystem* Town = Sim();
 	if (!Town) { return; }
-	if (!Threat.IsEmpty() && Beasts.IsValid() && Beasts->IsFighting())
+	if (Beasts.IsValid() && Beasts->IsFighting() && (Beasts->IsPeople() || !Threat.IsEmpty()))
 	{
 		// This one is fought, and not chosen. But they may be hungry.
 		if (Number == 3) { if (const FString Told = Beasts->ThrowFood(); !Told.IsEmpty()) { Say(Told); } }
-		else if (Number > 3) { if (const FString Told = Town->SayName(Number - 4); !Told.IsEmpty()) { Say(Told); } }
+		else if (Number > 3 && !Beasts->IsPeople()) { if (const FString Told = Town->SayName(Number - 4); !Told.IsEmpty()) { Say(Told); } }
 		return;
 	}
 	if (!Threat.IsEmpty())

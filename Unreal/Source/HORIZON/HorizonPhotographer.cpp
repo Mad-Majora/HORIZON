@@ -87,6 +87,7 @@ const FView Views[] = {
 	// Something has come out of the long grass.
 	{ TEXT("v-wolves"), 18.6f, FVector(0, 0, 168), -9.f, 0.f, Sky(0.35f, 0.3f), false, false, 0.f, EFind::Wolves },
 	{ TEXT("w-bear"), 8.4f, FVector(0, 0, 168), -6.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Bear },
+	{ TEXT("y-robbers"), 8.4f, FVector(0, 0, 168), -6.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Bear },
 	{ TEXT("q-army-on-the-road"), 9.f, FVector(1100, 420, 260), -6.f, 0.f, Sky(0.3f, 0.3f), false, false, 0.f, EFind::Road },
 	{ TEXT("r-shut-gate"), 16.5f, FVector(1300, 380, 190), 4.f, 0.f, Sky(0.35f, 0.25f), false, false, 0.f, EFind::Gate },
 	// The busiest room in town, of an evening.
@@ -483,7 +484,8 @@ bool AHorizonPhotographer::SetUpShot()
 		Sword.parts.push_back({ hz::Stuff::IronOre, 1.f });
 		Made.things.push_back(Sword);
 		Made.wield = Sword.id;
-		Beasts->Stage(static_cast<int32>(View.Find == EFind::Bear ? hz::Beast::Bear : hz::Beast::Wolf), View.Find == EFind::Bear ? 1 : 5, On);
+		if (View.Name[0] == TEXT('y')) { Beasts->Stage(hz::fray::kToughs, 3, On, 130.f); }
+		else { Beasts->Stage(static_cast<int32>(View.Find == EFind::Bear ? hz::Beast::Bear : hz::Beast::Wolf), View.Find == EFind::Bear ? 1 : 5, On); }
 	}
 	ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(Where, Aim);
 	if (!Camera) { return false; }

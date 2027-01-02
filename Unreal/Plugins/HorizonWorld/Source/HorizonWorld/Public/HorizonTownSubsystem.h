@@ -239,6 +239,11 @@ public:
 	float DeepMauled(float Hit, FString& OutTold);
 	FString DeepFaced(int32 How);
 	FString DeepThrow(bool& bOutTaken);
+	/** The same for people, who are in hz::Region::foes(). How: 0 beaten, 1 nobody won, 2 the player went down. */
+	void FightByHand();
+	float FoesStruck(float Hit, FString& OutTold);
+	FString FoesOver(int32 Felled, int32 How);
+	FString PayFoes(bool& bOutTaken);
 	/** While something in an old place is fought by hand, the player may run from it, and it is drawn by whatever moves it. */
 	void SetByHand(bool bOn) { bByHand = bOn; }
 	bool IsByHand() const { return bByHand; }

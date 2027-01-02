@@ -307,6 +307,26 @@ void Pose::towards(const Pose& other, float part)
 	for (size_t i = 0; i < v.size(); ++i) { v[i] = mix(v[i], other.v[i], clamp01(part)); }
 }
 
+Pose brawl(float stride, float pace, float draw, float swipe, float time, float seed, bool armed)
+{
+	using P = Pose;
+	Pose now = pose(Doing::Stand, 0, time * 1.6f, seed);
+	now.towards(pose(Doing::Walk, stride, time, seed), std::min(1.0f, pace));
+	auto& v = now.v;
+	const float bob = std::sin(time * 5 + seed * 9) * 3, calm = std::max(0.0f, 1 - draw - swipe);
+	const auto blend = [&](int which, float guard, float back, float out) { v[static_cast<size_t>(which)] = guard * calm + back * draw + out * swipe; };
+	// Half turned, with the left hand in front, and the knees a little bent.
+	blend(P::ShoulderL, 48 + bob, 58, 20); blend(P::ElbowL, 104, 110, 112);
+	if (armed) { blend(P::ShoulderR, 46 + bob, 150, 62); blend(P::ElbowR, 78, 62, 10); }
+	else { blend(P::ShoulderR, 34 + bob, 4, 92); blend(P::ElbowR, 116, 124, 6); }
+	blend(P::Twist, 16, 34, -24); blend(P::Bend, 8, 2, 20);
+	v[P::OutL] = 12; v[P::OutR] = 12 * (1 - swipe);
+	v[P::Nod] = 6; v[P::Turn] = -v[P::Twist]; v[P::Tilt] = 0;
+	const float set = 1 - std::min(1.0f, pace);
+	v[P::HipL] += 20 * set; v[P::KneeL] += 24 * set; v[P::HipR] -= 8 * set; v[P::KneeR] += 16 * set; v[P::SplayL] += 5 * set; v[P::SplayR] += 7 * set;
+	return now;
+}
+
 void shorten(Pose& pose)
 {
 	for (int i : {Pose::HipL, Pose::HipR, Pose::KneeL, Pose::KneeR}) { pose.v[static_cast<size_t>(i)] *= SkirtStride; }

@@ -532,6 +532,7 @@ void Region::noticed(Minute until) {
   for (Minute t = now_ + 1; t <= until; ++t) {
     if (w.facing >= 0) { const Band* b = w.find(w.facing); if (b) { const Vec2 q = where(*b, static_cast<double>(t)); if (Wildlife::apart(cell_.x, cell_.y, q.x, q.y) <= 9) continue; } w.facing = -1; }  // gone, or left behind
     if (t < wary_) continue;
+    if (byHand_) { footpads(t); if (foes_.why != Quarrel::None) return; }
     const int hour = static_cast<int>(t % kDay) / 60; const bool dark = hour >= 21 || hour < 5;
     for (const Band& b : w.bands) { if (!hostile(b, dark)) continue; const Vec2 q = where(b, static_cast<double>(t)); if (Wildlife::apart(cell_.x, cell_.y, q.x, q.y) > (b.kind == Beast::Boar || swims(b.kind) ? 2.0f : 6.0f)) continue; if (g.rng.chance((b.kind == Beast::Boar || swims(b.kind) ? 0.05f : 0.16f) / 30)) { w.facing = b.id; w.bound = -1; break; } }
   }

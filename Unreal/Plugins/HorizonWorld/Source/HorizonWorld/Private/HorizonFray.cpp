@@ -47,6 +47,10 @@ Temper make(int kind)
 		t.life = 2.2f; t.speed = 0.9f; t.hurry = 1.3f; t.ring = 2.3f; t.near = 1.9f; t.reach = 1.65f; t.draw = 0.95f; t.spring = 0.35f; t.leap = 0.5f; t.rest = 1.5f; t.power = 0.11f; t.bulk = 0.28f; t.tall = 1.1f; t.nerve = 2; t.hide = 0.3f; t.atOnce = 2; break;
 	case kKeeper:  // it was a soldier, or somebody who had one
 		t.life = 10; t.speed = 1.3f; t.hurry = 2.6f; t.ring = 3; t.near = 2.5f; t.reach = 2.25f; t.draw = 1.05f; t.spring = 0.35f; t.leap = 0.9f; t.rest = 1.4f; t.power = 0.24f; t.bulk = 0.3f; t.tall = 1.15f; t.nerve = 2; t.hide = 0.3f; break;
+	case kFists:  // one against one, and nobody means to kill anybody
+		t.life = 5.5f; t.parry = 0.5f; t.speed = 1.5f; t.hurry = 3.2f; t.ring = 1.9f; t.near = 1.45f; t.reach = 1.3f; t.draw = 0.42f; t.spring = 0.22f; t.leap = 0.35f; t.rest = 0.65f; t.power = 0.085f; t.bulk = 0.28f; t.tall = 1.25f; t.nerve = 2; t.gives = 14; break;
+	case kToughs:
+		t.life = 2.8f; t.parry = 0.35f; t.speed = 1.6f; t.hurry = 4.6f; t.ring = 2.8f; t.near = 1.9f; t.reach = 1.7f; t.draw = 0.7f; t.spring = 0.28f; t.leap = 0.7f; t.rest = 1; t.power = 0.12f; t.bulk = 0.3f; t.tall = 1.15f; t.nerve = 0.5f; t.gives = 32; break;
 	default:  // serpent
 		t.life = 22; t.speed = 2.5f; t.hurry = 6; t.ring = 6; t.near = 5.4f; t.reach = 5; t.draw = 1.15f; t.spring = 0.4f; t.leap = 0.6f; t.rest = 2; t.power = 0.32f; t.bulk = 0.8f; t.tall = 1; t.nerve = 0.6f; t.gives = 20; t.swims = true; break;
 	}
@@ -253,7 +257,10 @@ bool Fray::hit(int who, float force, bool arrow)
 	if (!a.up_()) { return false; }
 	const Temper& k = temper(kind_);
 	if (arrow) { force *= k.hide; }
+	a.parried = !arrow && (a.mood == Mood::Circle || a.mood == Mood::Close || a.mood == Mood::Draw) && k.parry > 0 && dice(0, 1) < k.parry;
+	if (a.parried) { a.life = std::max(0.05f, a.life - force * 0.25f); if (talks_) { talks_ = false; calm_ = 0; } return false; }
 	if (a.mood == Mood::Rest || a.mood == Mood::Eat) { force *= 1.35f; }
+	if (talks_) { talks_ = false; calm_ = 0; }
 	a.life -= force; a.pain += force; a.sore = 0;
 	const bool down = a.life <= 0;
 	if (down) { become(a, Mood::Down); ++felled_; }

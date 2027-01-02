@@ -988,6 +988,36 @@ float UHorizonTownSubsystem::DeepMauled(float Hit, FString& OutTold)
 	return Hurt;
 }
 
+void UHorizonTownSubsystem::FightByHand() { if (Region && !Region->byHand()) { Region->fightByHand(true); } }
+
+float UHorizonTownSubsystem::FoesStruck(float Hit, FString& OutTold)
+{
+	if (!Region) { return 0.f; }
+	std::string Told;
+	const float Hurt = Region->foesStruck(Hit, Told);
+	OutTold = ToF(Told).TrimStart();
+	return Hurt;
+}
+
+FString UHorizonTownSubsystem::FoesOver(int32 Felled, int32 How)
+{
+	if (!Region) { return FString(); }
+	++Changes;
+	const FString Told = ToF(Region->foesOver(Felled, static_cast<hz::Region::Bout>(How)).text);
+	Region->sync();
+	return Told;
+}
+
+FString UHorizonTownSubsystem::PayFoes(bool& bOutTaken)
+{
+	bOutTaken = false;
+	if (!Region) { return FString(); }
+	++Changes;
+	const hz::DeedResult Told = Region->payFoes();
+	bOutTaken = Told.ok;
+	return ToF(Told.text);
+}
+
 FString UHorizonTownSubsystem::DeepThrow(bool& bOutTaken)
 {
 	bOutTaken = false;

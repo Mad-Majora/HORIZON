@@ -53,6 +53,8 @@ struct Pose
 Pose pose(Doing doing, float stride, float time, float seed);
 constexpr float StrideLength = 148;  // how far one double step carries a person of 170 cm
 constexpr float SkirtStride = 0.62f;  // and how much shorter it is in a long skirt
+/** Somebody who is fighting, with their fists or with something in the right hand. Draw and swipe run from 0 to 1, as for the beasts. */
+Pose brawl(float stride, float pace, float draw, float swipe, float time, float seed, bool armed);
 /** Shortens the steps to fit in a long skirt. */
 void shorten(Pose& pose);
 
