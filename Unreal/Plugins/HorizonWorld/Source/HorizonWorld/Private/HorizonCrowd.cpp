@@ -15,6 +15,9 @@ void FHorizonCrowd::Make(AActor* Owner, const hz::figure::Mesh& Shape, UMaterial
 	C->SetMaterial(0, Skin);
 	C->SetCollisionProfileName(TEXT("NoCollision"));
 	C->SetCastShadow(bShadow);
+	// People are made of parts that lie inside each other. Light bounced between those without end, and lit faces and walls yellow.
+	C->SetAffectDynamicIndirectLighting(false);
+	C->SetAffectDistanceFieldLighting(false);
 	C->RegisterComponent();
 	Part = C;
 }
