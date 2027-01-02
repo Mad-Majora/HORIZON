@@ -624,6 +624,38 @@ void crownSheet(Region& region, std::vector<Sheet>& all)
 }
 
 /** Who they were before this, for somebody who has done nothing yet. */
+// The night the Lantern Spire went out. Nothing here until it does, and nothing again once it is lit.
+void spireSheet(Region& region, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	const Vigil& v = region.vigil();
+	if (v.lit()) { return; }
+	const bool known = v.stage >= SpireStage::Known;
+	const int here = region.playerTown();
+	Sheet spire{"The Lantern Spire is dark", region.spireHint(), {}};
+	for (int t = 0; t < region.size(); ++t) { if (const std::string b = region.spireBlame(t); !b.empty()) { spire.note += " " + b; } }
+	if (const std::string no = region.spireRefusal(); no.empty()) { spire.list.push_back({"Climb the Spire", [r] { return r->climbSpire(); }}); } else { spire.note += " " + no; }
+	for (Id i : region.spireLost()) { if (!known) { spire.list.push_back({"Ask " + region.town(here).fullName(i) + ", who is missing something", [r, i] { return r->askSpire(i); }}); } }
+	spire.list.push_back({"What you know so far", [r] { std::string text; for (const SpireNote& n : r->vigil().notes) { text += (text.empty() ? "" : " ") + n.text; } return said(text); }});
+	if (v.stage == SpireStage::Known) { spire.list.push_back({"Leave it dark", [r] { return r->leaveDark(); }, true}); }
+	keep(all, std::move(spire));
+	if (!known) { return; }
+	Sheet give{"What the Spire could burn", "It wants one whole memory, and whoever gives it loses it for good. Or twelve people could each give something small: " + std::to_string(v.willing.size()) + " have said yes, from " + std::to_string(region.smallTowns()) + " of " + std::to_string(kSmallTowns) + " towns.", {}};
+	if (static_cast<int>(v.willing.size()) >= kSmallNeed) { give.list.push_back({"Bring everybody up the stair", [r] { return r->lightTogether(); }}); }
+	if (const std::string offer = region.offerText(); !offer.empty())
+	{
+		give.note += " A friend has offered. " + offer;
+		give.list.push_back({"Go up with your friend, and let them", [r] { return r->takeOffer(); }, true});
+		give.list.push_back({"Tell your friend no", [r] { return r->refuseOffer(); }});
+	}
+	for (int32_t soul : region.spireDear())
+	{
+		for (int t = 0; t < region.size(); ++t) { for (const Person& p : region.town(t).people()) { if (p.soul == soul && p.alive && !p.visitor) { give.list.push_back({"Give up " + region.town(t).fullName(p.id) + ", and never know them again", [r, soul] { return r->giveOwn(soul); }, true}); } } }
+	}
+	if (give.list.size() > 9) { give.list.resize(9); }
+	keep(all, std::move(give));
+}
+
 // What the player has been asked to, and what they have said they will do.
 void promiseSheet(Region& region, std::vector<Sheet>& all)
 {
@@ -714,6 +746,13 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 	keep(all, {"Ask what they think", "", {{"Will there be a war?", ask(Topic::Crown, None)}, {"Who do you pray to?", ask(Topic::Faith, None)}, {"Tell me about your people", ask(Topic::Peoples, None)}, {"Is there much crime here?", ask(Topic::Law, None)}, {"How do you do things here?", ask(Topic::Customs, None)}, {"What do you like?", ask(Topic::Tastes, None)}, {"What of the Five Hands?", ask(Topic::Hands, None)}, {"Do you keep any animals?", ask(Topic::Pets, None)}}});
 
 	// What a friend asks of the player, what they want from life, and what they only say once.
+	if (region.vigil().stage != SpireStage::Lit)
+	{
+		Sheet spire{"The Spire, and " + name, region.strangerText(who), {{"Ask about the Spire", [r, who] { return r->askSpire(who); }}}};
+		if (region.smallRefusal(who).empty()) { spire.list.push_back({"Ask them to give it something small", [r, who] { return r->askSmall(who); }}); }
+		if (!region.strangerText(who).empty()) { spire.list.push_back({"Ask who they are to you", [r, who] { return r->meetAgain(who); }}); }
+		keep(all, std::move(spire));
+	}
 	Sheet near{"Closer to " + name, town.quirk(p, 0) + ".", {}};
 	if (const std::string want = region.hopeText(who); !want.empty() && town.findRel(who, town.player())) { near.note += " " + want; }
 	if (age >= 16)
@@ -959,7 +998,7 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 	keep(all, std::move(self));
 	spoilSheet(region, all);
 	powerSheets(region, all);
-	if (!outside) { startSheet(region, all); promiseSheet(region, all); huntSheets(region, all); }
+	if (!outside) { startSheet(region, all); spireSheet(region, all); promiseSheet(region, all); huntSheets(region, all); }
 	if (!outside || region.byArmy()) { warSheet(region, all); }
 	if (!outside) { crownSheet(region, all); }
 	if (const int32_t call = region.summons(); call >= 0)

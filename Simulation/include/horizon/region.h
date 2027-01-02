@@ -47,7 +47,7 @@ struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villa
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
-  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker; friend struct Keeper; friend struct Marshal; friend struct Confidant;
+  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker; friend struct Keeper; friend struct Marshal; friend struct Confidant; friend struct Lamplighter;
  public:
   explicit Region(const RegionConfig& cfg);
   Region() = default;
@@ -296,6 +296,29 @@ class Region {
   std::string hopeText(Id who) const;                   // what they want, and what is in the way
   std::vector<HopeWay> hopeWays(Id who) const;
   DeedResult helpHope(Id who, int way, Id other);
+  // The night the Lantern Spire went out. People are known by soul where they may live in another settlement. quest.cpp
+  const Vigil& vigil() const { return *vigil_; }
+  int spireMark() const;                                // its landmark id, or -1
+  std::string spireHint() const;                        // where things stand, without hurrying anybody
+  std::string spireBlame(int town) const;               // whom they blame there, once the player has asked
+  std::vector<Id> spireLost() const;                    // people in the player's town who are missing something
+  DeedResult askSpire(Id who);
+  std::string spireRefusal() const;                     // why the player can't climb it now, or empty
+  DeedResult climbSpire();                              // there and back
+  std::vector<int32_t> spireDear() const;               // whom the player loves enough to give up, the dearest first
+  DeedResult giveOwn(int32_t soul);                     // the player's side of it is gone for good
+  std::string offerText() const;                        // what a friend says when they offer theirs, or empty
+  DeedResult takeOffer();
+  DeedResult refuseOffer();
+  std::string smallRefusal(Id who) const;
+  DeedResult askSmall(Id who);                          // the long way: twelve people, from three settlements
+  int smallTowns() const;
+  DeedResult lightTogether();
+  DeedResult leaveDark();
+  std::string strangerText(Id who) const;               // empty unless the player gave them up
+  DeedResult meetAgain(Id who);                         // once a day
+  std::string spireLook(bool seen) const;               // empty while it has never gone out
+  void spireShown() { vigil_->shown = true; }           // the player has been told about the night
   std::vector<int32_t> myAnimals() const;
   std::vector<int32_t> animalsHere() const;             // other people's, and ones left behind, where the player stands
   std::vector<int32_t> waitingHere() const;             // all over this town: whoever they belong to is not coming back
@@ -466,6 +489,11 @@ class Region {
   void handsHourly(int hour);
   bool handsSound() const;
   void openKept(uint64_t seed);
+  void openVigil(uint64_t seed);
+  void vigilHourly(int hour);
+  bool climbTo(const std::vector<Id>& with);
+  void climbDown(const std::vector<Id>& with);
+  bool vigilSound() const;
   void openNear(uint64_t seed);
   void neighbourly(int hour);
   bool nearSound() const;
@@ -554,6 +582,7 @@ class Region {
   std::unique_ptr<Guilds> guilds_;
   std::unique_ptr<Animals> kept_;
   std::unique_ptr<Nearness> near_;
+  std::unique_ptr<Vigil> vigil_;
   std::unique_ptr<Campaign> war_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;
