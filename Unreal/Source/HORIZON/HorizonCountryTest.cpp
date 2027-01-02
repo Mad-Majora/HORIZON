@@ -218,9 +218,15 @@ bool FHorizonCountryTest::RunTest(const FString& Parameters)
 			if (const int32 Pack = Meet([](const hz::Band& B) { return B.kind == hz::Beast::Boar || B.kind == hz::Beast::Wolf; }, 2500.0, Herd); TestTrue(TEXT("There are boar or wolves"), Pack >= 0))
 			{
 				const int32 Had = Count(Pack);
-				Goto(Herd[0].At + FVector(600, 0, 0), TEXT("Too near"));
 				Wild->SetPeace(false);
-				Wait(1.f);
+				for (int32 Try = 0; Try < 8 && !Wild->IsFighting(); ++Try)
+				{
+					// They move about, so go to where they are now.
+					if (TArray<FHorizonSeen> Now = Land->Lend(Pack); Now.Num() > 0) { Herd = Now; }
+					Land->GiveBack(Pack, 0.f);
+					Goto(Herd[0].At + FVector(Try % 2 ? -400 : 400, 0, 0), TEXT("Too near"));
+				}
+				AddInfo(FString::Printf(TEXT("%s The nearest was %.0f m away. %s"), Wild->IsFighting() ? TEXT("They came.") : TEXT("They did not come."), FVector::Dist2D(Herd[0].At, Feet()) / 100.0, *Sim->GetThreat()));
 				TestTrue(TEXT("They turn on the player"), Wild->IsFighting() && !Sim->GetThreat().IsEmpty());
 				Pass(70.f, [&]
 				{

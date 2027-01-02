@@ -613,10 +613,10 @@ void AHorizonCountryside::UpdateBeasts(const FVector& Eye, float DeltaTime)
 			{
 				const float Slow = F(T * (bStill ? 0.0 : 0.035));
 				FVector2D P(Middle.x + Room * 1.8 * FMath::PerlinNoise1D(Slow + Seed) + Room * FMath::Sin(Seed * 7.f), Middle.y + Room * 1.8 * FMath::PerlinNoise1D(Slow + Seed + 91.7f) + Room * FMath::Cos(Seed * 11.f));
-				// Those that are eaten keep away from people.
+				// Those that are eaten keep away from people. A boar does not, as it has other ideas.
 				const FVector2D From = P - FVector2D(Eye) / 100.0;
 				const double Near = From.Size();
-				if (K <= 3 && Near < 30.0) { P += From.GetSafeNormal() * FMath::Square(30.0 - Near) / 30.0; }
+				if (K <= 3 && K != static_cast<int32>(hz::Beast::Boar) && Near < 30.0) { P += From.GetSafeNormal() * FMath::Square(30.0 - Near) / 30.0; }
 				return P;
 			};
 			const FVector2D P = Spot(Time);
