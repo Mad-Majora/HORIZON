@@ -798,6 +798,12 @@ static void onTheWall() {
     CHECK(r.joinRefusal(how).empty()); const DeedResult in = r.joinBattle(how); CHECK(in.ok && !in.text.empty() && w.part == static_cast<int>(how) && w.partSide == 0);
     r.advance(static_cast<int>(day + kDay + 605 - r.now())); CHECK(w.fought == 1 && w.clashes.empty() && w.part == static_cast<int>(how)); const DeedResult out = r.leaveBattle(true, 5, 1); CHECK(out.ok && !out.text.empty() && w.part < 0 && w.battles == 1); printf("%s\n", out.text.c_str()); invariants(r.town(0)); Region a; CHECK(a.load(r.save()) && a.hash() == r.hash());
   }
+  for (const WarDeed how : {WarDeed::Line, WarDeed::Bow, WarDeed::Stretcher}) {  // and from the other side of it
+    Region r = region(4); r.addPlayer(0, "Ryn", "Ashford"); Strife& s = const_cast<Strife&>(r.strife()); Campaign& w = const_cast<Campaign&>(r.campaign()); r.advance(kDay); s.reign = Reign::War; s.since = static_cast<int32_t>(r.now() / kDay); s.nextBattle = s.since + 30;
+    const Minute day = r.now() - r.now() % kDay; Host h; h.side = 1; h.men = 200; h.captain = "Joss Fenwick"; h.at = h.to = 0; h.doing = March::Siege; w.hosts.push_back(h); w.holds[0].shut = true; w.holds[0].by = 1; w.clashes.push_back({0, true, 1, day + kDay + 600, {}}); w.next[0] = w.next[1] = 9999;
+    w.sworn = 1; Vec2 cell = r.playerCell(); CHECK(r.placeOutside({cell.x + 1.5f, cell.y}) && r.byArmy() && r.joinRefusal(how).empty()); const DeedResult in = r.joinBattle(how); CHECK(in.ok && !in.text.empty() && w.part == static_cast<int>(how) && w.partSide == 1);
+    r.advance(static_cast<int>(day + kDay + 605 - r.now())); CHECK(w.fought == 1 && w.clashes.empty() && w.last.storm); const DeedResult out = r.leaveBattle(true, 3, 1); CHECK(out.ok && !out.text.empty() && w.part < 0 && w.battles == 1); printf("%s: %s\n", warDeedName(how), out.text.c_str()); invariants(r.town(0)); Region a; CHECK(a.load(r.save()) && a.hash() == r.hash());
+  }
 }
 static void court_a() { courtYears(3); }
 static void court_b() { courtYears(12); }

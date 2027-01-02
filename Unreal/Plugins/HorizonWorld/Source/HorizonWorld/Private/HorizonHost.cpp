@@ -210,8 +210,8 @@ std::vector<Held> hands(Grip grip, float swing, float across, float drawn, float
 	{
 		// Up over the right shoulder, down across to the left, and back. Or held across.
 		const bool stick = grip == Grip::Staff;
-		const V3 rest = stick ? V3{0.86f, -0.2f, 0.42f} : V3{0.66f, -0.14f, 0.74f};
-		const V3 at = mix(mix(V3{48, 25, -20}, V3{60, 0, -18}, swing), V3{47, 17, -13}, across) + down;
+		const V3 rest = stick ? V3{0.86f, -0.2f, 0.42f} : V3{0.72f, 0.02f, 0.69f};
+		const V3 at = mix(mix(V3{49, 27, -21}, V3{60, 0, -18}, swing), V3{47, 17, -13}, across) + down;
 		const V3 along = mix(mix(rest, V3{0.72f, -0.68f, -0.14f}, swing), stick ? V3{0.2f, -0.95f, 0.2f} : V3{0.25f, -0.9f, 0.4f}, across);
 		const V3 edge = mix(mix(V3{0.75f, -0.5f, -0.5f}, V3{0.3f, -0.6f, -0.8f}, swing), V3{0.7f, 0, -0.7f}, across);
 		Joint held = stand(at, along, edge);
