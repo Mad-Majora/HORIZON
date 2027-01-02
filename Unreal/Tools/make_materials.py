@@ -282,7 +282,7 @@ def make_thread(name):
         unreal.EditorAssetLibrary.delete_asset(path)
     m = tools.create_asset(name, "/Game/Horizon", unreal.Material, unreal.MaterialFactoryNew())
     m.set_editor_property("two_sided", True)
-    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE)  # bright threads add their light and hide nothing, dark ones cover
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property("enable_responsive_aa", True)
     corner = lib.create_material_expression(m, unreal.MaterialExpressionVertexColor, -900, 0)

@@ -107,10 +107,6 @@ const FView Views[] = {
 	{ TEXT("T-tracks"), 8.2f, FVector(-250, 0, 165), -24.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Trail },
 	// Somebody of the town, with their hands full of Mana.
 	{ TEXT("M-somebody-casting"), 16.8f, FVector(300, 0, 150), -3.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Mage },
-	// For finding faults: the picture "S" with one kind of light left out of each.
-	{ TEXT("Z0-no-bounced-light"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
-	{ TEXT("Z1-no-light-from-what-is-in-view"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
-	{ TEXT("Z2-no-lamps"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
 };
 }
@@ -125,7 +121,7 @@ bool AHorizonPhotographer::Wanted()
 
 int32 AHorizonPhotographer::Pick(int32 From) const
 {
-	for (int32 I = From; I < UE_ARRAY_COUNT(Views); ++I) { if ((Only.IsEmpty() && Views[I].Name[0] != TEXT('Z')) || Only.Contains(FString::Chr(Views[I].Name[0]), ESearchCase::CaseSensitive)) { return I; } }
+	for (int32 I = From; I < UE_ARRAY_COUNT(Views); ++I) { if (Only.IsEmpty() || Only.Contains(FString::Chr(Views[I].Name[0]), ESearchCase::CaseSensitive)) { return I; } }
 	return -1;
 }
 
@@ -543,7 +539,7 @@ bool AHorizonPhotographer::SetUpShot()
 			Minute = Clash.storm ? 17.f : 14.f;
 			Look(Field, Turn);
 			if (View.Name[0] == TEXT('z')) { War.part = static_cast<int8_t>(hz::WarDeed::Line); War.partSide = static_cast<int8_t>(1 - Clash.side); Minute = 15.f; }
-			if ((View.Name[0] == TEXT('S') || View.Name[0] == TEXT('Z'))) { War.sworn = War.partSide = Clash.side; War.part = static_cast<int8_t>(hz::WarDeed::Line); Minute = 11.f; }
+			if (View.Name[0] == TEXT('S')) { War.sworn = War.partSide = Clash.side; War.part = static_cast<int8_t>(hz::WarDeed::Line); Minute = 11.f; }
 			if (View.Find == EFind::Rank) { War.sworn = War.partSide = 0; War.part = static_cast<int8_t>(hz::WarDeed::Line); Minute = 9.f; }
 		}
 		if (View.Find == EFind::Road)
@@ -566,7 +562,7 @@ bool AHorizonPhotographer::SetUpShot()
 			Where = Post + FVector(-Out.Y, Out.X, 0) * 260.0 + FVector(0, 0, 165);
 			Aim.Yaw = (Post + Out * 420.0 - Where).Rotation().Yaw;
 		}
-		else if ((View.Name[0] == TEXT('S') || View.Name[0] == TEXT('Z')) && Hosts->GetPost(Post) && Hosts->GetLadder(Base, Out))
+		else if (View.Name[0] == TEXT('S') && Hosts->GetPost(Post) && Hosts->GetLadder(Base, Out))
 		{
 			// Just over the edge, looking along the wall at whoever holds it.
 			Where = Post - FVector(-Out.Y, Out.X, 0) * 170.0 + FVector(0, 0, 175);
@@ -681,17 +677,6 @@ void AHorizonPhotographer::Tick(float DeltaTime)
 		return;
 	}
 	++Frames;
-	if (Frames == 1)
-	{
-		const TCHAR* Name = Views[Shot].Name;
-		const int32 Without = Name[0] == TEXT('Z') ? FCString::Atoi(Name + 1) : -1;
-		const TCHAR* const Kinds[] = { TEXT("r.Lumen.DiffuseIndirect.Allow"), TEXT("r.Lumen.ScreenProbeGather.ScreenTraces"), TEXT("ShowFlag.PointLights") };
-		for (int32 I = 0; I < UE_ARRAY_COUNT(Kinds); ++I)
-		{
-			// A show flag is 2 when nobody has touched it.
-			if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Kinds[I])) { Var->Set(Without == I ? 0 : I == 2 ? 2 : 1); }
-		}
-	}
 	if (Frames == 1 || Frames == 7)
 	{
 		// Light is normally worked out a little at a time. Here a night can follow a day at once, and must not keep its glow.
