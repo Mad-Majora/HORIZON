@@ -4,11 +4,13 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonFeast.h"
+#include "HorizonReact.h"
 #include "HorizonTownSubsystem.h"
 #include "MaterialDomain.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
 #include "horizon/folk.h"
+#include "horizon/region.h"
 #include "horizon/town.h"
 
 static_assert(static_cast<int>(hz::Folk::Count) == 13);  // hz::figure::kin() knows this many
@@ -82,6 +84,7 @@ void AHorizonFolk::BeginPlay()
 	Super::BeginPlay();
 	UMaterialInterface* Skin = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Horizon/M_Folk.M_Folk"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Skin) { Skin = UMaterial::GetDefaultMaterial(MD_Surface); }
+	Hide = Skin;
 	for (int32 I = 0; I < Bits; ++I) { Parts[I].Make(this, shape(static_cast<Bit>(I)), Skin, static_cast<Bit>(I) != Bit::Eyes); }
 }
 
@@ -92,9 +95,11 @@ void AHorizonFolk::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
 	const hz::Town* Here = Sim ? Sim->GetTown() : nullptr;
-	if (!Here) { return; }
-	if (Town != Sim->GetTownIndex()) { Town = Sim->GetTownIndex(); Souls.Reset(); }
-	const FVector Origin = Sim->GetTownOrigin(Town);
+	Torches.Reset();
+	Visitors = 0;
+	if (!Here && Guests.IsEmpty()) { return; }
+	if (Here && Town != Sim->GetTownIndex()) { Town = Sim->GetTownIndex(); Souls.Reset(); }
+	const FVector Origin = Town < 0 ? FVector::ZeroVector : Sim->GetTownOrigin(Town);
 	FVector Eye = GetActorLocation();
 	const APawn* Player = nullptr;
 	if (const APlayerController* Mind = GetWorld()->GetFirstPlayerController())
@@ -106,22 +111,34 @@ void AHorizonFolk::Tick(float DeltaTime)
 	const float Time = static_cast<float>(GetWorld()->GetTimeSeconds());
 	Near = Far = Others = 0;
 	for (int32& N : Doings) { N = 0; }
-	const TArray<FHorizonStanding>& Everyone = Sim->GetStanding();
-
-	for (const FHorizonStanding& Now : Everyone)
+	static const TArray<FHorizonStanding> Nobody;
+	const TArray<FHorizonStanding>& Everyone = Here ? Sim->GetStanding() : Nobody;
+	if (!Guests.IsEmpty() && !Torch.Part.IsValid())
 	{
+		Torch.Make(this, hz::react::wareShape(hz::react::Ware::Torch), Hide, false);
+		for (int32 I = 0; I < hz::host::Kits; ++I) { Kits[I].Make(this, hz::host::kit(static_cast<hz::host::Kit>(I)), Hide, false); }
+	}
+
+	for (int32 Row = 0; Row < Everyone.Num() + Guests.Num(); ++Row)
+	{
+		const FGuest* const Guest = Row < Everyone.Num() ? nullptr : &Guests[Row - Everyone.Num()];
+		FHorizonStanding Stands;
+		if (Guest) { Stands.Id = Guest->Id; Stands.Location = Guest->Held.At; }
+		const FHorizonStanding& Now = Guest ? Stands : Everyone[Row];
+		const hz::Town* const Home = Guest ? Sim->GetTown(Guest->Town) : Here;
 		const double Away = FVector::Dist(Now.Location, Eye);
-		if (Away > FarReach) { continue; }
-		const hz::Person& P = Here->people()[static_cast<size_t>(Now.Id)];
-		FSoul& Soul = Souls.FindOrAdd(Now.Id);
+		if (Away > FarReach || !Home || Now.Id < 0 || Now.Id >= static_cast<int32>(Home->people().size())) { continue; }
+		const hz::Person& P = Home->people()[static_cast<size_t>(Now.Id)];
+		FSoul& Soul = Souls.FindOrAdd(Guest ? 1000000 + Now.Id : Now.Id);
+		Visitors += Guest != nullptr;
 		Soul.Seen = GFrameCounter;
-		const int32 Age = Here->age(P);
+		const int32 Age = Home->age(P);
 		const float Seed = (Mixed(Now.Id, 1) % 1000) * 0.0137f;
 		const float Grown = Age >= 18 ? 1.f : 0.42f + 0.58f * Age / 18.f;
 		const hz::figure::Kin& Kin = hz::figure::kin(static_cast<int>(P.folk));
 		const float Tall = Grown * static_cast<float>(hz::folkInfo(P.folk).height) * (P.female ? 0.95f : 1.01f) * (0.96f + 0.08f * (Mixed(Now.Id, 2) % 100) / 100.f);
 		const bool bSkirt = P.female;
-		Doing Does = Now.bWalking ? Doing::Walk : DoingOf(*Here, P, Age);
+		Doing Does = Now.bWalking ? Doing::Walk : DoingOf(*Home, P, Age);
 		if (Now.Feasting >= 0)
 		{
 			const hz::feast::Part Part = static_cast<hz::feast::Part>(Now.Feasting);
@@ -138,7 +155,7 @@ void AHorizonFolk::Tick(float DeltaTime)
 		}
 		if (Age < 1) { Does = Doing::Lie; }
 		FVector At = Now.Location;
-		const FHeld* Held = Helds.Find(Now.Id);
+		const FHeld* Held = Guest ? &Guest->Held : Helds.Find(Now.Id);
 		if (Held) { At = Held->At; Soul.Off = At - Now.Location; Soul.Roll = Held->Roll; Does = Doing::Stand; }
 		else if (Soul.Roll > 0.02f) { Soul.Roll = FMath::Max(0.f, Soul.Roll - DeltaTime * 0.7f); At += Soul.Off; Does = Doing::Stand; }
 		else if (!Soul.Off.IsNearlyZero(2.0))
@@ -169,7 +186,7 @@ void AHorizonFolk::Tick(float DeltaTime)
 			double Closest = Does == Doing::Talk ? 0.0 : 160.0;
 			if (P.act.place >= 0)
 			{
-				const hz::Place& Pl = Here->places()[static_cast<size_t>(P.act.place)];
+				const hz::Place& Pl = Home->places()[static_cast<size_t>(P.act.place)];
 				const float Floor = static_cast<float>(FMath::RoundToInt32((At.Z - Origin.Z) / UHorizonTownSubsystem::FloorHeight));
 				for (const hz::Furn& F : Pl.furniture)
 				{
@@ -197,7 +214,7 @@ void AHorizonFolk::Tick(float DeltaTime)
 			const FVector In = (At - Origin) / 100.0;
 			if (P.act.place >= 0)
 			{
-				for (const hz::Furn& F : Here->places()[static_cast<size_t>(P.act.place)].furniture)
+				for (const hz::Furn& F : Home->places()[static_cast<size_t>(P.act.place)].furniture)
 				{
 					if ((F.kind != hz::FurnKind::Bed && F.kind != hz::FurnKind::DoubleBed) || In.X < F.x || In.Y < F.y || In.X > F.x + F.w || In.Y > F.y + F.h) { continue; }
 					Seat = 45.f;
@@ -212,7 +229,7 @@ void AHorizonFolk::Tick(float DeltaTime)
 		const bool bMet = Player && ToPlayer.Size2D() < 230.0 && FMath::Abs(ToPlayer.Z) < 200.0;
 		if (bMet && (Does == Doing::Stand || Does == Doing::Talk)) { Wanted = static_cast<float>(ToPlayer.Rotation().Yaw); }
 		// Somebody who has lost something looks about for it, and stops with a hand to their head.
-		const bool bLost = !Held && Sim->IsForgetting(Now.Id) && (Does == Doing::Stand || Does == Doing::Talk || Does == Doing::Walk);
+		const bool bLost = !Held && !Guest && Sim->IsForgetting(Now.Id) && (Does == Doing::Stand || Does == Doing::Talk || Does == Doing::Walk);
 		if (bLost && Does != Doing::Walk && !bMet) { Wanted += 70.f * FMath::PerlinNoise1D(Time * 0.13f + Seed); }
 		const float Quick = 1.f - FMath::Exp(-DeltaTime * (bLost && Does != Doing::Walk ? 2.f : 6.f));
 		Soul.Yaw = Soul.bNew ? Wanted : FRotator::NormalizeAxis(Soul.Yaw + FRotator::NormalizeAxis(Wanted - Soul.Yaw) * Quick);
@@ -319,11 +336,28 @@ void AHorizonFolk::Tick(float DeltaTime)
 		}
 		if (P.business >= 0 && P.act.kind == hz::Act::Work && !Now.bWalking && !Held)
 		{
-			const hz::BizKind Trade = Here->businesses()[static_cast<size_t>(P.business)].kind;
+			const hz::BizKind Trade = Home->businesses()[static_cast<size_t>(P.business)].kind;
 			using K = hz::PlaceKind;
 			if (Trade == K::Smithy) { PutBroad(Bit::Apron, B.torso, Leather * 1.6f); }
 			else if (Trade == K::Bakery || Trade == K::Butcher || Trade == K::Tavern || Trade == K::Apothecary || Trade == K::Mill) { PutBroad(Bit::Apron, B.torso, FLinearColor(0.5f, 0.46f, 0.38f)); }
 			else if (Trade == K::Farm || Trade == K::Pasture || Trade == K::Fishery) { Put(Bit::Hat, Head, FLinearColor(0.5f, 0.38f, 0.17f)); }
+		}
+		if (Guest && !bLies)
+		{
+			using hz::host::Kit;
+			if (Guest->Weapon >= 0 && Guest->Weapon < hz::host::Kits)
+			{
+				Joint Grip = B.hand[1] * Joint::make({ 0, 0, -6 }, 92.f);
+				if (static_cast<Kit>(Guest->Weapon) == Kit::Staff) { Grip.at = Grip.point({ 0, 0, 30 }); Grip.z = Grip.z * 0.6f; }
+				Kits[Guest->Weapon].Add(FHorizonCrowd::Place(Grip, Whole), FLinearColor::White);
+			}
+			if (Guest->bTorch)
+			{
+				const Joint Grip = B.hand[0] * Joint::make({ 0, 0, -6 }, 92.f) * Joint::make({ 0, 0, -14 });
+				Torch.Add(FHorizonCrowd::Place(Grip, Whole), FLinearColor::White);
+				const hz::figure::V3 Top = Grip.point({ 0, 0, 52 });
+				Torches.Add(Whole.TransformPosition(FVector(Top.x, Top.y, Top.z)));
+			}
 		}
 		switch (Does)
 		{
@@ -336,6 +370,8 @@ void AHorizonFolk::Tick(float DeltaTime)
 		if (Seated(Does) && Now.Feasting < 0) { Put(Bit::Stool, Joint::make({ 0, 0, 45.f / Tall }), Wood); }
 	}
 	Helds.Reset();
+	Guests.Reset();
+	if (Torch.Part.IsValid()) { Torch.Flush(); for (FHorizonCrowd& Each : Kits) { Each.Flush(); } }
 	for (FHorizonCrowd& Part : Parts) { Part.Flush(); }
 	for (auto It = Souls.CreateIterator(); It; ++It) { if (It.Value().Seen != GFrameCounter) { It.RemoveCurrent(); } }
 }

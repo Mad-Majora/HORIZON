@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "HorizonCrowd.h"
+#include "HorizonFollow.h"
 #include "HorizonFray.h"
 #include "HorizonHost.h"
 #include "HorizonVermin.h"
@@ -60,6 +61,15 @@ public:
 	void Stage(int32 Kind, int32 Count, const FVector& At, float Apart = 160.f);
 	void Forget();
 
+	/** Whoever has come along with the player, and may be gone for instead. */
+	void SetFriends(std::vector<hz::fray::Other> Them) { Fray.others = MoveTemp(Them); }
+	/** What they are up against, in the order that Aid() counts in. Nobody takes sides in a fist fight. */
+	std::vector<hz::follow::Foe> GetFoes() const;
+	/** One of them strikes one of the foes. */
+	void Aid(int32 Who, float Force) { if (bOn && !bSettled) { Hit(Who, Force, false); } }
+	/** What has landed on them since the last time: whom, and how hard. */
+	TArray<TPair<int32, float>> TakeFriendBlows() { return MoveTemp(FriendBlows); }
+
 	int32 GetCount() const { return Drawn; }
 	int32 GetFelled() const { return Fray.felled(); }
 	int32 GetBlows() const { return Blows; }
@@ -86,6 +96,7 @@ private:
 	TWeakObjectPtr<AHorizonSound> Sound;
 	TArray<FShot> Shots;
 	TArray<FLoosed> Loosed;
+	TArray<TPair<int32, float>> FriendBlows;
 	FString Orders, Word, Dare;
 	FVector Eye = FVector::ZeroVector, Feet = FVector::ZeroVector, Thrown = FVector::ZeroVector;
 	FRotator Look = FRotator::ZeroRotator;

@@ -149,6 +149,15 @@ class Region {
   // The same for a game that shows it: what has noticed them is fought where it stands
   enum class Bout : uint8_t { Won, Fed, Down };
   float deepMauled(float hit, std::string& text);       // somebody with them may take it instead. How badly hurt they are now
+  float deepStruck(Id who, float hit, std::string& text);  // the same, for somebody with them. Below zero when it has killed them
+  // People who come along on foot, out of town and down into the old places. They live their day until the player leaves, and go home when the player comes back.
+  DeedResult askAlong(Id who);
+  float mettle(int t, Id who) const;                    // how much use somebody is in a fight, from about 0.3 to 2.5
+  DeedResult sendBack(Id who);                            // in town they are told not to wait. Outside they walk home
+  float companyFee(Id who) const;                       // coins, given to them at the gate. Friends want nothing
+  const std::vector<Id>& company() const;
+  bool companyOut() const;                              // they are with the player now
+  int companyTown() const;
   DeedResult deepSlip(int hall);                        // out through an open way while it is still coming. It stays where it lives
   DeedResult deepThrow();                               // ok: it would rather have that. Then it is Fed
   DeedResult deepFaced(Bout how);
@@ -438,9 +447,10 @@ class Region {
   std::string homeFromTheWild();                        // the first town to see them hears about it, and pays what it owes
   bool wildsSound() const;
   std::vector<Id> companions(int t, int want, bool bold);
+  void musterCompany();                                      // whoever said they would come steps out of the gate with the player
+  std::string disband();                                // and back in again
   void depart(int t, Id who, Why why);
   void homecome(int t, Id who);
-  float mettle(int t, Id who) const;
   void harm(int t, Id who, float by);
   float mightOf(int32_t band) const;
   int32_t cullBand(int32_t band);                       // kills it, and says what it was

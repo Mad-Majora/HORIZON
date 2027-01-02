@@ -250,6 +250,8 @@ public:
 	FString Faced(int32 Band, int32 Felled, bool bDown);
 	/** The same inside an old place, where it is always the one thing that has noticed the player. How: 0 beaten, 1 fed, 2 the player went down. */
 	float DeepMauled(float Hit, FString& OutTold);
+	/** The same, for somebody who has come along. Below zero when it has killed them. */
+	float FellowStruck(int32 Id, float Hit, FString& OutTold);
 	FString DeepFaced(int32 How);
 	FString DeepThrow(bool& bOutTaken);
 	/** The same for people, who are in hz::Region::foes(). How: 0 beaten, 1 nobody won, 2 the player went down. */

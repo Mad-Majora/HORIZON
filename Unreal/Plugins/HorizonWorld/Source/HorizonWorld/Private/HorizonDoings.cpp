@@ -817,6 +817,17 @@ std::vector<Sheet> doingsWith(Region& region, Id who, Id other)
 	}
 	keep(all, std::move(trust));
 
+	// The old places, and the road there.
+	if (adult)
+	{
+		const std::vector<Id>& with = region.company();
+		const bool comes = region.companyTown() == here && std::find(with.begin(), with.end(), who) != with.end();
+		Sheet road{"Out of town", comes ? name + " will come with you when you walk out of town." : "They walk with you, go down into the old places with you, and fight beside you.", {}};
+		if (comes) { road.list.push_back({"Tell them not to wait", [r, who] { return r->sendBack(who); }}); }
+		else if (with.size() < 3 || region.companyTown() != here) { const float fee = region.companyFee(who); road.list.push_back({fee > 0 ? "Ask them to come with you, for " + coins(fee) : "Ask them to come with you", [r, who] { return r->askAlong(who); }}); }
+		keep(all, std::move(road));
+	}
+
 	Sheet kind{"Be kind", "", {}};
 	kind.list = {{"Pay a compliment", deed(Deed::Compliment)}, {"Tell a joke", deed(Deed::Joke)}, {"Give 10 coins", deed(Deed::Gift, None, 10)}, {"Give 50 coins", deed(Deed::Gift, None, 50)}, {"Help with their work", deed(Deed::HelpWork)}, {"Ask for a job", deed(Deed::AskWork)}};
 	if (adult) { kind.list.push_back({"Flirt", deed(Deed::Flirt)}); }
@@ -945,6 +956,17 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 
 	if (!outside && plot >= 0 && plot < static_cast<Id>(town.places().size()) && !town.places()[static_cast<size_t>(plot)].built) { plotSheets(region, plot, all); }
 	else if (!outside && me.act.place >= 0) { roomSheet(region, me.act.place, all); }
+	if (outside && region.companyOut())
+	{
+		Sheet with{"Those with you", "", {}};
+		for (const Id who : region.company())
+		{
+			const Person& p = region.town(region.companyTown()).people()[static_cast<size_t>(who)];
+			with.note += (with.note.empty() ? "" : " ") + p.given + (p.injury > 0.6f ? " is badly hurt." : p.injury > 0.25f ? " is hurt." : " is all right.");
+			with.list.push_back({"Send " + p.given + " home", [r, who] { return r->sendBack(who); }});
+		}
+		keep(all, std::move(with));
+	}
 	if (outside) { foundSheet(region, all); }
 	colonySheets(region, all);
 

@@ -353,6 +353,14 @@ void AHorizonBeasts::Hit(int32 Who, float Force, bool bArrow)
 	}
 }
 
+std::vector<hz::follow::Foe> AHorizonBeasts::GetFoes() const
+{
+	std::vector<hz::follow::Foe> Out;
+	if (!IsFighting() || Whom >= 0 || hz::fray::temper(Fray.kind()).shy) { return Out; }
+	for (const hz::fray::Animal& Who : Fray.all) { Out.push_back({ Who.x, Who.y, Who.up, hz::fray::temper(Fray.kind()).bulk, Who.up_() && Who.mood != Mood::Flee && Who.mood != Mood::Eat }); }
+	return Out;
+}
+
 float AHorizonBeasts::GetWarning() const { return Fray.warning(); }
 bool AHorizonBeasts::IsAnyStriking() const { return std::any_of(Fray.all.begin(), Fray.all.end(), [](const hz::fray::Animal& Who) { return Who.mood == Mood::Spring; }); }
 
@@ -476,6 +484,7 @@ void AHorizonBeasts::Fight(float DeltaTime)
 	for (const hz::fray::Blow& Blow : Fray.step(Step, F(Feet.X / 100.0), F(Feet.Y / 100.0), Up, Open))
 	{
 		if (bSettled) { continue; }
+		if (Blow.at >= 0) { FriendBlows.Add({ Blow.at, Blow.power }); Ring(NoiseHit::Thud, FVector(Blow.fromX * 100.0, Blow.fromY * 100.0, Feet.Z + 100.0), 0.8f, 3000.f, 0.9f); continue; }
 		const FVector Toward = (FVector(Blow.fromX, Blow.fromY, 0) * 100.0 - Eye).GetSafeNormal2D();
 		const bool bMet = bGuard && (Toward | Look.Vector().GetSafeNormal2D()) > 0.3;
 		float Power = Blow.power * (bMet ? Blow.heavy ? 0.45f : 0.12f : 1.f);

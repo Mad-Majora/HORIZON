@@ -1180,6 +1180,15 @@ float UHorizonTownSubsystem::DeepMauled(float Hit, FString& OutTold)
 	return Hurt;
 }
 
+float UHorizonTownSubsystem::FellowStruck(int32 Id, float Hit, FString& OutTold)
+{
+	if (!Region) { return 0.f; }
+	std::string Told;
+	const float Hurt = Region->deepStruck(Id, Hit, Told);
+	OutTold = ToF(Told);
+	return Hurt;
+}
+
 void UHorizonTownSubsystem::FightByHand() { if (Region && !Region->byHand()) { Region->fightByHand(true); } }
 
 float UHorizonTownSubsystem::FoesStruck(float Hit, FString& OutTold)
