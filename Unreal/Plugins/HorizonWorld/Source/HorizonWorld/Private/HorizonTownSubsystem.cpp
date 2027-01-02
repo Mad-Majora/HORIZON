@@ -5,6 +5,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonCountry.h"
+#include "HorizonPlants.h"
 #include "HorizonCourt.h"
 #include "HorizonDepths.h"
 #include "HorizonDoings.h"
@@ -425,6 +426,7 @@ FHorizonResident UHorizonTownSubsystem::GetResident(int32 Id) const
 	Out.Age = Town->age(P);
 	Out.Job = ToF(Town->jobTitle(P));
 	Out.Doing = ToF(Town->activityText(P));
+	if (IsForgetting(Id) && P.act.kind != hz::Act::Sleep) { Out.Doing += TEXT(", and looking for something they cannot name"); }
 	Out.Reason = ToF(Town->reasonText(P));
 	Out.Personality = ToF(Town->personality(P));
 	Out.Mood = P.mood;
@@ -825,10 +827,81 @@ FString UHorizonTownSubsystem::WorkByHand(int32 Minutes, float Care)
 	return Said;
 }
 
-FString UHorizonTownSubsystem::GetAtHand(const FVector& Eye, const FVector& Direction) const { return Reach(Eye, Direction, nullptr); }
+bool UHorizonTownSubsystem::GetSpire(FTransform& Out) const
+{
+	const int32 Mark = Region && Country ? Region->spireMark() : -1;
+	if (Mark < 0 || Mark >= static_cast<int32>(Country->landmarks.size())) { return false; }
+	const hz::Country::Landmark& L = Country->landmarks[static_cast<size_t>(Mark)];
+	Out = FTransform(FRotator(0, FMath::RadiansToDegrees(L.turn), 0), FVector(L.x, L.y, L.z) * 100.0, FVector(L.size * 100.0));
+	return true;
+}
+
+float UHorizonTownSubsystem::GetBreath() const
+{
+	const float T = static_cast<float>((GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) - Breath);
+	return T < 0.f || T > 2.6f ? 0.f : T < 0.3f ? T / 0.3f : FMath::Square(1.f - (T - 0.3f) / 2.3f);
+}
+
+bool UHorizonTownSubsystem::IsForgetting(int32 Id) const
+{
+	if (!Region || Region->vigil().lit() || Region->playerTown() != Here) { return false; }
+	if (const int64 Now = Region->now() / 10; Now != ForgettingAt)
+	{
+		ForgettingAt = Now;
+		Forgetting.Reset();
+		for (const hz::Id Who : Region->spireLost()) { Forgetting.Add(Who); }
+	}
+	return Forgetting.Contains(Id);
+}
+
+UHorizonTownSubsystem::ESpire UHorizonTownSubsystem::AtSpire(const FVector& Eye, const FVector& Direction) const
+{
+	FTransform Stands;
+	if (IsInside() || !GetSpire(Stands) || FVector::DistSquared2D(Eye, Stands.GetLocation()) > FMath::Square(3000.0)) { return ESpire::Nothing; }
+	const FVector At = Stands.InverseTransformPosition(Eye), Ahead = Stands.InverseTransformVectorNoScale(Direction).GetSafeNormal();
+	auto Faces = [&](const FVector& What) { return (((What - At) * FVector(1, 1, 0)).GetSafeNormal() | (Ahead * FVector(1, 1, 0)).GetSafeNormal()) > 0.6; };
+	if (const double Up = At.Z - hz::plants::SpireFloor; Up > 0.2 && Up < 3.5)
+	{
+		if (const FVector Head(hz::plants::SpireStair, 0, At.Z); FVector::Dist(At, Head) < 1.9 && (FVector::Dist(At, Head) < 0.6 || Faces(Head))) { return ESpire::Down; }
+		if (!Region->vigil().lit() && At.Size2D() < 2.2 && (At.Size2D() < 0.5 || Faces(FVector::ZeroVector))) { return ESpire::Hollow; }
+		return ESpire::Nothing;
+	}
+	return At.Z < 6.0 && FVector::Dist2D(At, FVector(hz::plants::SpireDoor - 0.8, 0, 0)) < 3.2 && Faces(FVector::ZeroVector) ? ESpire::Up : ESpire::Nothing;
+}
+
+FString UHorizonTownSubsystem::GetAtHand(const FVector& Eye, const FVector& Direction) const
+{
+	switch (AtSpire(Eye, Direction))
+	{
+	case ESpire::Up: return TEXT("climb the stair");
+	case ESpire::Hollow: return TEXT("put your hand in the hollow");
+	case ESpire::Down: return TEXT("go down");
+	default: return Reach(Eye, Direction, nullptr);
+	}
+}
 
 FString UHorizonTownSubsystem::UseAtHand(const FVector& Eye, const FVector& Direction)
 {
+	if (const ESpire What = AtSpire(Eye, Direction); What != ESpire::Nothing)
+	{
+		FTransform Stands;
+		GetSpire(Stands);
+		if (What == ESpire::Hollow)
+		{
+			++Changes;
+			const bool bFirst = !Region->vigil().climbed;
+			const hz::DeedResult Done = Region->climbSpire();
+			if (Done.ok && bFirst) { Breath = GetWorld()->GetTimeSeconds(); }
+			Region->sync();
+			Survey();
+			return ToF(Done.text);
+		}
+		if (What == ESpire::Up) { Move = Stands.TransformPosition(FVector(hz::plants::SpireArrives, 0, hz::plants::SpireFloor + 0.05)); return TEXT("You count nine steps, and there is a tenth. You climb until your legs shake."); }
+		FVector Feet = Stands.TransformPosition(FVector(hz::plants::SpireDoor + 0.6, 0, 0));
+		Feet.Z = GetLandHeight(Feet);
+		Move = Feet;
+		return TEXT("You go down with one hand on the wall.");
+	}
 	TFunction<hz::DeedResult()> Act;
 	if (Reach(Eye, Direction, &Act).IsEmpty() || !Act) { return FString(); }
 	++Changes;
@@ -1156,6 +1229,12 @@ void UHorizonTownSubsystem::Tick(float DeltaTime)
 		Listen();
 		Fraction = FMath::Frac(Fraction);
 		WeatherGround(static_cast<float>(Whole) / 60.f);
+	}
+	// The night the light did not come on, and the night a dog was seen.
+	if (Region->playerTown() >= 0 && Notice.IsEmpty())
+	{
+		if (!Region->vigil().lit() && !Region->vigil().shown) { Notice = ToF(Region->vigil().opening); Region->spireShown(); }
+		else if (Region->omen().state == hz::DogState::Near && !Region->omen().shown) { Notice = ToF(Region->omen().opening); Region->dogShown(); }
 	}
 	if (!Region->campaign().hosts.empty() && !Region->strife().words.empty())
 	{

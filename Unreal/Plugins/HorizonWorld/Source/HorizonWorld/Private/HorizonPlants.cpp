@@ -545,6 +545,23 @@ void lantern(Plant& p, Dice& d)
 		limb(m, top, tip, 0.34f, 0.26f, 5, pale, {0, 0, -0.4f}); limb(m, round(b, 4, Chamber + 7), tip, 0.34f, 0.26f, 5, pale, {0, 0, -0.4f});
 		limb(m, tip, round(mid, 1.2f, Chamber + 17), 0.26f, 0.16f, 5, pale); limb(m, top, top + V3{0, 0, 5}, 0.32f, 0.03f, 5, pale);
 	}
+	// A floor under it, worn smooth, with a hollow in the middle about as wide as two hands. Nobody would find one that small, so it is wider.
+	const V3 level{0, 0, SpireFloor}, hole{0.02f, 0.02f, 0.024f};
+	for (int k = 0; k < 24; ++k)
+	{
+		const float a = Tau * static_cast<float>(k) / 24, b = a + Tau / 24;
+		const V3 tint = pale * d(0.82f, 0.98f), lift{0, 0, 0.1f};
+		auto ring = [&](float from, float to, V3 inner, V3 outer, V3 colour) { quad(m, level + round(a, from) + inner, level + round(a, to) + outer, level + round(b, to) + outer, level + round(b, from) + inner, {0, 0, 1}, colour); };
+		ring(1.3f, 4.3f, {}, {}, tint); ring(1.1f, 1.3f, lift, {}, pale * 1.1f); ring(0.3f, 1.1f, lift, lift, pale * d(1.0f, 1.08f)); ring(0.16f, 0.3f, {0, 0, -0.06f}, lift, pale * 0.55f); ring(0.0f, 0.16f, {0, 0, -0.1f}, {0, 0, -0.06f}, hole);
+	}
+	// Above it somebody has cut a circle, with a crack running through it.
+	block(m, d, level + V3{-2.5f, 0, 1.15f}, {0.2f, 0.95f, 1.2f}, 0, pale * 0.9f, 0.02f);
+	for (int k = 0; k < 20; ++k) { const float a = Tau * static_cast<float>(k) / 20, b = a + Tau / 20; limb(m, level + V3{-2.28f, std::cos(a) * 0.6f, 1.4f + std::sin(a) * 0.6f}, level + V3{-2.28f, std::cos(b) * 0.6f, 1.4f + std::sin(b) * 0.6f}, 0.035f, 0.035f, 4, hole); }
+	{ const V3 crack[] = {{-2.28f, 0.2f, 2.25f}, {-2.28f, 0.05f, 1.75f}, {-2.28f, 0.16f, 1.45f}, {-2.28f, -0.1f, 1.1f}, {-2.28f, -0.02f, 0.5f}}; for (int k = 0; k < 4; ++k) { limb(m, level + crack[k], level + crack[k + 1], 0.03f, 0.03f, 4, hole); } }
+	// The head of the stair, with a kerb round three sides of it.
+	quad(m, level + V3{SpireStair - 0.5f, -0.45f, 0.01f}, level + V3{SpireStair + 0.5f, -0.45f, 0.01f}, level + V3{SpireStair + 0.5f, 0.45f, 0.01f}, level + V3{SpireStair - 0.5f, 0.45f, 0.01f}, {0, 0, 1}, hole);
+	for (int s = -1; s <= 1; s += 2) { block(m, d, level + V3{SpireStair, static_cast<float>(s) * 0.55f, 0.12f}, {0.6f, 0.1f, 0.14f}, 0, pale); }
+	block(m, d, level + V3{SpireStair + 0.58f, 0, 0.12f}, {0.1f, 0.6f, 0.14f}, 0, pale);
 	limb(m, {0, 0, Chamber + 16.5f}, {0.5f, 0.2f, Chamber + 27}, 1.25f, 0.05f, 8, pale * 0.95f);
 	blob(p.glow, d, {0, 0, Chamber + 4.6f}, {1.5f, 1.5f, 2.1f}, 7, 10, {1.0f, 0.62f, 0.24f}, 0.05f);
 	for (int k = 0; k < 30; ++k)  // what is left of the walls round it

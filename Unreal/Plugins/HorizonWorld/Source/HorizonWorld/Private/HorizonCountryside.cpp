@@ -724,8 +724,9 @@ void AHorizonCountryside::UpdateWeather()
 	const float Hour = Sim->GetHour(), Dark = FMath::Clamp(FMath::Max(Hour - 18.f, 6.5f - Hour) * 2.f, 0.f, 1.f);
 	// Until the night it doesn't come on.
 	const hz::Region* Region = Sim->GetRegion();
-	const float Burning = Region && !Region->vigil().lit() ? 0.f : Dark;
-	if (Lit) { Lit->SetScalarParameterValue(TEXT("Strength"), Region && !Region->vigil().lit() ? 0.f : 3.f + 57.f * Dark); }
+	const bool bOut = Region && !Region->vigil().lit();
+	const float Breath = bOut ? Sim->GetBreath() : 0.f, Burning = bOut ? Breath * 1.6f : Dark;
+	if (Lit) { Lit->SetScalarParameterValue(TEXT("Strength"), bOut ? 90.f * Breath : 3.f + 57.f * Dark); }
 	if (Shining) { Shining->SetScalarParameterValue(TEXT("Strength"), 2.5f + 4.f * Dark * (1.f - 0.75f * FMath::Min(1.f, FMath::Abs(Sim->GetMana())))); }
 	for (const TPair<int32, FSight>& S : Sights)
 	{
