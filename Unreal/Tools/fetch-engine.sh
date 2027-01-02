@@ -31,13 +31,27 @@ if jq -e .manifests <<<"$m" >/dev/null; then
 fi
 echo "$image:$tag is $(jq '[.layers[].size] | add / 1e9 * 10 | round / 10' <<<"$m") GB compressed, $(jq '.layers | length' <<<"$m") layers"
 
+# Writes a layer out. When the line drops it carries on from there, because the layers are many gigabytes.
+blob() {
+  local got=0 note part
+  note=$(mktemp)
+  for _ in $(seq 12); do
+    curl -fsL -r "$got-" -w '%{stderr}%{size_download}' -K - "$api/blobs/$1" <<<"header = \"Authorization: Bearer $(bearer)\"" 2>"$note" && return 0
+    part=$(tr -dc 0-9 < "$note")
+    got=$((got + ${part:-0}))
+    echo "the line dropped after $got of $2 bytes" >&2
+    [ "$got" -ge "$2" ] && return 0
+    sleep 5
+  done
+  return 1
+}
+
 mkdir -p "$root"
 jq -r '.layers[] | [.digest, .mediaType, .size] | @tsv' <<<"$m" | while IFS=$'\t' read -r digest type size; do
   case $type in *zstd) unpack="zstd -dc" ;; *gzip) unpack="gzip -dc" ;; *) unpack=cat ;; esac
   for try in 1 2 3; do
-    token=$(bearer)
     sums=$(mktemp)
-    if curl -fsSL -K - "$api/blobs/$digest" <<<"header = \"Authorization: Bearer $token\"" \
+    if blob "$digest" "$size" \
         | tee >(sha256sum | cut -d' ' -f1 > "$sums") | $unpack \
         | tar -x -C "$root" --numeric-owner -p --exclude='*.debug' --exclude='dev/*'; then
       for _ in $(seq 20); do [ -s "$sums" ] && break; sleep 0.5; done
