@@ -937,6 +937,36 @@ FString UHorizonTownSubsystem::DoThis(int32 Sheet, int32 Which)
 
 float UHorizonTownSubsystem::Struck(float Hit) { return Region ? Region->struck(Hit) : 0.f; }
 
+bool UHorizonTownSubsystem::Rouse(int32 Band) { return Region && Region->rouse(Band); }
+float UHorizonTownSubsystem::GetForce() const { return Region ? Region->force() : 1.f; }
+
+float UHorizonTownSubsystem::Mauled(float Hit, FString& OutTold)
+{
+	if (!Region) { return 0.f; }
+	std::string Told;
+	const float Hurt = Region->mauled(Hit, Told);
+	OutTold = ToF(Told).TrimStart();
+	return Hurt;
+}
+
+FString UHorizonTownSubsystem::ThrowFood(bool& bOutTaken)
+{
+	bOutTaken = false;
+	if (!Region) { return FString(); }
+	const hz::DeedResult Told = Region->throwFood();
+	bOutTaken = Told.ok;
+	return ToF(Told.text);
+}
+
+FString UHorizonTownSubsystem::Faced(int32 Band, int32 Felled, bool bDown)
+{
+	if (!Region) { return FString(); }
+	++Changes;
+	const FString Told = ToF(Region->faced(Band, Felled, bDown).text);
+	Region->sync();
+	return Told;
+}
+
 float UHorizonTownSubsystem::GetInjury() const
 {
 	if (!Region || Region->playerTown() < 0) { return 0.f; }

@@ -563,6 +563,40 @@ DeedResult Region::faceOutside(Stance s) {
   if (through && s == Stance::Fight) { const int32_t what = cullBand(w.facing); if (trophies_.size() < 50) trophies_.push_back(what); Wildlife(*this).tidy(); }
   w.facing = -1; w.bound = -1; wary_ = now_ + 90; return {through, text};
 }
+bool Region::rouse(int32_t band) {
+  sync(); const Band* b = wilds_->find(band); if (!b || b->count < 1 || player_ < 0 || !outside_ || depths_->inside >= 0) return false;
+  if (dangerous(b->kind)) { wilds_->facing = band; wilds_->bound = -1; }
+  return true;
+}
+int Region::inHand() const { const Thing* t = craft_ && craft_->wield >= 0 ? craft_->find(craft_->wield) : nullptr; return t ? static_cast<int>(t->form) : -1; }
+float Region::force() const { return 1 + armed() * 0.9f + wilds_->craft * 0.004f; }
+float Region::mauled(float hit, std::string& text) { if (player_ < 0) return 0; Town& c = at(player_); harm(player_, c.player_, shielded(turned(hit), text)); return c.P(c.player_).injury; }
+DeedResult Region::throwFood() {
+  const Band* b = wilds_->facing >= 0 ? wilds_->find(wilds_->facing) : nullptr; if (!b || !outside_ || player_ < 0) return {false, "There is nothing there."};
+  Town& c = at(player_); Household& h = c.houseOf(c.P(c.player_)); const int food = larder(h); if (food < 0) return {false, "You have no meat or fish to throw."};
+  h.pantry[food] -= 2; Wildlife g(*this); const bool through = g.rng.chance(faceOdds(*this, *b, Stance::Feed)), many = b->count > 1;
+  return {through, through ? std::string(many ? "They stop, and look at it, and look at you. They would rather have that." : "It stops, and looks at it, and looks at you. It would rather have that.") : faceText(Stance::Feed, false, many)};
+}
+DeedResult Region::faced(int32_t band, int felled, bool down) {
+  sync(); Wilds& w = *wilds_; const Band* seen = w.find(band); if (w.facing == band) { w.facing = -1; w.bound = -1; } wary_ = now_ + 90; if (!seen || player_ < 0) return {false, ""};
+  std::string text; const Beast k = seen->kind; felled = clampi(felled, 0, seen->count); Town& c = at(player_); const Id me = c.player_; const float up = 1 - w.craft / 110;
+  { Wildlife g(*this); Band* b = g.find(band); const bool whole = felled >= b->count; const int32_t what = g.code(*b, false);
+    if (felled > 0) {
+      // Most of a pack is as good as all of it, to whoever promised the money.
+      const bool done = dangerous(k) && (whole || felled * 2 >= b->count); int by = 0;
+      if (done && g.reward(band, false, by) > 0) for (Bounty& q : w.bounties) if (q.band == band) q.band = -2 - what;
+      if (done && trophies_.size() < 50) trophies_.push_back(what);
+      g.cull(*b, felled); w.taken += felled; w.craft = std::min(100.0f, w.craft + (done ? 6.0f : 3.0f) * up); b->harm *= 0.3f;
+      if (grazes(k)) { const float meat = std::min(static_cast<float>(felled) * nature(k).size * 11, 6.0f); c.houseOf(c.P(me)).pantry[static_cast<int>(Good::Meat)] += meat; text = meat >= 5 ? "You take as much of the meat as you can carry, and leave the rest to the crows." : "You take the meat. There will be something in the pot."; }
+      else if (down) text = "";
+      else text = b->legend >= 0 && whole ? capital(w.legends[ix(b->legend)]) + " is dead. They are going to want to hear about this." : whole ? (felled > 1 ? "That was the last of them." : "It is dead.") : "The rest of them have had enough.";
+    } else if (!down && dangerous(k)) { w.craft = std::min(100.0f, w.craft + up); }
+    if (down) { mauled_ = what; b->harm += 2; }
+    if (b->count > 0) g.seek(*b, 16);
+    g.tidy(); }
+  if (down) { wary_ = now_ + 300; advance(150); if (w.facing >= 0) { w.facing = -1; w.bound = -1; } wary_ = now_ + 120; text = "You lie where you fell. When you open your eyes, hours have gone by, and whatever it was has gone too. Everything hurts."; }
+  return {!down, text};
+}
 std::string Region::homeFromTheWild() {
   std::string text; Town& c = at(player_); const Id gate = c.findPlace(PlaceKind::Gate, None);
   if (mauled_ >= 0) { const int32_t code = mauled_; mauled_ = -1; Wildlife g(*this); const int32_t e = g.event(player_, Ev::Mauled, None, c.player_, gate, code, 2); c.witness(e, gate); }

@@ -493,7 +493,7 @@ const Frame Frames[] = {
 	{30, 225, 130, 34, 88, 88, 62, 68, {22, 0, 40}, {0, 0, 0}, 0, true, false, {0.17f, 0.2f, 0.13f}},               // troll
 	{122, 104, 102, 17, 50, 54, 50, 52, {24, 0, 26}, {-22, 0, 8}, 0.4f, false, true, {0.34f, 0.22f, 0.1f}},         // gryphon
 	{8, 142, 88, 14, 30, 34, 43, 45, {2, 0, 14}, {0, 0, 0}, 0, true, false, {0.2f, 0.23f, 0.24f}},                  // wight
-	{330, 175, 170, 50, 85, 90, 82, 88, {70, 0, 50}, {-60, 0, 10}, 0.2f, false, true, {0.16f, 0.045f, 0.03f}},      // wyrm
+	{330, 175, 170, 50, 85, 90, 82, 88, {70, 0, 50}, {-60, 0, 10}, 0.2f, false, false, {0.16f, 0.045f, 0.03f}},      // wyrm
 	{420, 46, 46, 1, 12, 12, 12, 12, {20, 0, 10}, {-20, 0, 0}, 0, false, false, {0.05f, 0.1f, 0.085f}},            // serpent, mostly under water
 	{44, 40, 41, 6.5f, 18, 22, 19, 22, {11, 0, 7}, {-10, 0, 6}, 0.3f, false, false, {0.26f, 0.17f, 0.09f}},        // dog
 	{23, 19, 20.5f, 3.6f, 8.5f, 10.5f, 9.5f, 11, {6, 0, 4}, {-5.5f, 0, 3}, 0.3f, false, false, {0.2f, 0.15f, 0.1f}},  // cat
@@ -680,7 +680,7 @@ float strideOf(int kind, float pace)
 	return 4 * (f.hindLeg + f.hindShin) * std::sin(mix(20, 34, clamp01(pace - 1)) * Deg) * mix(1, 1.6f, clamp01(pace - 1));
 }
 
-BeastBody assemble(int kind, float stride, float pace, float graze, float rest, float time, float seed)
+BeastBody assemble(int kind, float stride, float pace, float graze, float rest, float time, float seed, float ready, float swipe)
 {
 	const Frame& f = frame(kind);
 	const float go = clamp01(pace), run = clamp01(pace - 1), look = drift(time * 1.4f, seed), swing = mix(20, 34, run) * go;
@@ -688,15 +688,15 @@ BeastBody assemble(int kind, float stride, float pace, float graze, float rest, 
 	if (f.upright)
 	{
 		const bool troll = kind == 7;
-		const float s = wave(stride), stoop = (troll ? 16.0f : 6.0f) + 3 * wave(time * 0.2f + seed);
+		const float s = wave(stride), stoop = (troll ? 16.0f : 6.0f) + 3 * wave(time * 0.2f + seed) - 20 * ready + 24 * swipe, busy = 1 - std::max(ready, swipe);
 		b.trunk = Joint::make({0, 0, 0}, -stoop, 3 * go * wave(stride + 0.25f), 6 * s * go);
 		b.head = b.trunk * Joint::make({f.neck.x, 0, f.shoulder - f.hip + (troll ? 12.0f : 6.0f)}, stoop, 0, look * 28);
 		float lowest = 1e9f;
 		for (int i = 0; i < 2; ++i)
 		{
 			const float side = i ? 1.0f : -1.0f, beat = i ? -s : s, bent = 8 + go * 44 * std::max(0.0f, wave(stride + (i ? 0.75f : 0.25f)));
-			b.leg[i] = b.trunk * Joint::make({0, side * f.track * (troll ? 1.75f : 1.5f), f.shoulder - f.hip}, stoop - swing * beat + 4, side * (troll ? 12.0f : 5.0f));
-			b.shin[i] = b.leg[i] * Joint::make({0, 0, -f.foreLeg}, 24 + 8 * look);
+			b.leg[i] = b.trunk * Joint::make({0, side * f.track * (troll ? 1.75f : 1.5f), f.shoulder - f.hip}, stoop - (swing * beat - 4) * busy + 150 * ready + 62 * swipe, side * (troll ? 12.0f : 5.0f) * busy);
+			b.shin[i] = b.leg[i] * Joint::make({0, 0, -f.foreLeg}, 24 + 8 * look + 20 * ready - 14 * swipe);
 			b.leg[i + 2] = Joint::make({0, side * f.track * 0.8f, 0}, swing * beat + bent * 0.4f, side * 3);
 			b.shin[i + 2] = b.leg[i + 2] * Joint::make({0, 0, -f.hindLeg}, -bent);
 			lowest = std::min(lowest, b.shin[i + 2].point({0, 0, -f.hindShin}).z);
@@ -708,7 +708,10 @@ BeastBody assemble(int kind, float stride, float pace, float graze, float rest, 
 	// A walk moves opposite corners together. A gallop throws the fore and hind pairs in turn.
 	const float phase[4] = {0, 0.5f, mix(0.5f, 0.42f, run), mix(0, 0.55f, run)}, forePair[4] = {0, 0.1f, 0.5f, 0.6f};
 	const float buck = 7 * run * wave(stride), sink = rest * (f.shoulder * 0.62f);
-	b.trunk = Joint::make({0, 0, 0}, buck);
+	// Bears and the great ones rear up. Horned heads go down, and wolves crouch.
+	const bool rears = kind == 6 || kind == 10 || kind == kHorse, butts = kind == 2 || kind == 4;
+	const float rear = (rears ? (kind == 6 ? 52.0f : 24.0f) * ready + 12 * swipe : kind == kSerpent ? 0 : 5 * swipe - 7 * ready), crouch = rears || kind == kSerpent ? 0 : ready;
+	b.trunk = Joint::make({0, 0, 0}, buck + rear);
 	float lowest = 1e9f;
 	const float h = f.long_ / 2, rise = f.hip - f.shoulder;
 	for (int i = 0; i < 4; ++i)
@@ -719,6 +722,8 @@ BeastBody assemble(int kind, float stride, float pace, float graze, float rest, 
 		// Hind legs bend backwards at the hock, forelegs at the wrist.
 		float up = swing * s + (hind ? 16.0f : -6.0f) + lift * go * (hind ? 14.0f : 20.0f), down = (hind ? -30.0f : 7.0f) - lift * go * mix(44, 70, run);
 		up = mix(up, hind ? 62.0f : 48.0f, rest); down = mix(down, hind ? -138.0f : -140.0f, rest);
+		up += (hind ? -rear : 0) + (hind ? 20.0f : 16.0f) * crouch + (hind || !rears ? 0 : 30 * ready + (side > 0 ? 62.0f : 20.0f) * swipe);
+		down += (hind ? -40.0f : -44.0f) * crouch;
 		b.leg[i] = b.trunk * Joint::make({hind ? -h : h, side * f.track, hind ? rise : 0}, up, side * rest * 10);
 		b.shin[i] = b.leg[i] * Joint::make({0, 0, -upper}, down);
 		if (hind && rest < 0.5f) { b.shin[i] = b.shin[i] * Joint::make({}, 14 * (1 - rest)); }
@@ -726,7 +731,7 @@ BeastBody assemble(int kind, float stride, float pace, float graze, float rest, 
 	}
 	const float up = mix(-lowest + run * go * 10 * std::fabs(wave(stride)), f.shoulder - sink, rest);
 	const float nod = go * 4 * wave(stride * 2) + 2 * wave(time * 0.2f + seed), chew = graze * 3 * wave(time * 0.7f + seed);
-	b.head = b.trunk * Joint::make({h + f.neck.x, 0, f.neck.z}, -graze * f.grazing * (kind == 1 || kind == 3 ? 104.0f : 62.0f) + nod + chew - run * 14 - buck * 0.7f, 0, look * 30 * (1 - graze * 0.6f) * (1 - run));
+	b.head = b.trunk * Joint::make({h + f.neck.x, 0, f.neck.z}, -graze * f.grazing * (kind == 1 || kind == 3 ? 104.0f : 62.0f) + nod + chew - run * 14 - buck * 0.7f - rear * 0.8f - (butts ? 34 * ready + 30 * swipe : kind == 10 || kind == kSerpent ? 46 * swipe - 30 * ready : 12 * ready - 14 * swipe), 0, look * 30 * (1 - graze * 0.6f) * (1 - run));
 	b.tail = b.trunk * Joint::make({-h + f.tail.x, 0, rise + f.tail.z}, 6 * wave(time * 0.6f + seed) - run * 40, 0, 16 * wave(time * 0.43f + seed * 3));
 	for (int i = 0; i < 2; ++i) { b.wing[i] = b.trunk * Joint::make({h * 0.8f, (i ? 1.0f : -1.0f) * Look[kind].girth * 0.74f, Look[kind].girth * 0.3f}, 0, (i ? -1.0f : 1.0f) * (6 + 2 * wave(time * 0.25f + seed)), (i ? 1.0f : -1.0f) * -3); }
 	for (Joint* j : {&b.trunk, &b.head, &b.tail, &b.leg[0], &b.leg[1], &b.leg[2], &b.leg[3], &b.shin[0], &b.shin[1], &b.shin[2], &b.shin[3], &b.wing[0], &b.wing[1]}) { j->at.z += up; }

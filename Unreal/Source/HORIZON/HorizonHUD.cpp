@@ -4,6 +4,7 @@
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
+#include "HorizonBeasts.h"
 #include "HorizonClimb.h"
 #include "HorizonHosts.h"
 #include "HorizonTownSubsystem.h"
@@ -121,6 +122,9 @@ void AHorizonHUD::DrawHUD()
 		DrawRect(Grip < 0.25f ? FLinearColor(1.f, 0.4f, 0.25f, 0.9f) : FLinearColor(0.95f, 0.85f, 0.6f, 0.85f), Left, Top, Wide * Grip, 8.f * Unit);
 		Line(TEXT("W climb   S climb down   Space jump off"), Top + 18.f * Unit, Dim, 1.f * Unit);
 	}
+	const AHorizonBeasts* Beasts = Walker->GetBeasts();
+	const bool bByHand = Beasts && Beasts->IsFighting();
+	if (bByHand && Walker->GetPage() < 0) { Line(Beasts->GetOrders(), 62.f * Unit, FLinearColor(1.f, 0.8f, 0.5f), 1.2f * Unit); }
 	if (const AHorizonHosts* Hosts = Walker->GetHosts())
 	{
 		if (!Hosts->GetOrders().IsEmpty() && Walker->GetPage() < 0) { Line(Hosts->GetOrders(), 62.f * Unit, FLinearColor(1.f, 0.8f, 0.5f), 1.2f * Unit); }
@@ -130,10 +134,15 @@ void AHorizonHUD::DrawHUD()
 			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), Left - 3.f * Unit, Top - 3.f * Unit, Wide + 6.f * Unit, 14.f * Unit);
 			DrawRect(FLinearColor(0.95f, 0.85f, 0.6f, 0.85f), Left, Top, Wide * Done, 8.f * Unit);
 		}
-		if (const float Hurt = Sim->GetInjury(); Hurt > 0.1f && Hosts->IsArmed()) { Line(Hurt > 0.5f ? TEXT("You are badly hurt") : TEXT("You are hurt"), H * 0.9f, FLinearColor(1.f, 0.45f, 0.35f), 1.2f * Unit); }
+		if (const float Hurt = Sim->GetInjury(); Hurt > 0.1f && (Hosts->IsArmed() || (Beasts && Beasts->IsFighting()))) { Line(Hurt > 0.5f ? TEXT("You are badly hurt") : TEXT("You are hurt"), H * 0.9f, FLinearColor(1.f, 0.45f, 0.35f), 1.2f * Unit); }
 	}
 	Tell(Walker->GetHeard(), H * 0.72f, FLinearColor::White);
-	if (!Walker->GetThreat().IsEmpty())
+	if (bByHand)
+	{
+		// What it is, for as long as it takes to read. After that there is no time for reading.
+		if (Beasts->GetAge() < 7.f) { Tell(Walker->GetThreat(), H * 0.2f, FLinearColor(1.f, 0.75f, 0.5f)); }
+	}
+	else if (!Walker->GetThreat().IsEmpty())
 	{
 		Tell(Walker->GetThreat(), H * 0.2f, FLinearColor(1.f, 0.75f, 0.5f));
 		FString Ways = TEXT("1 fight   2 run   3 hide   4 throw it food");

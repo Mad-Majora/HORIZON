@@ -18,6 +18,7 @@
 #include "HorizonKept.h"
 #include "HorizonReactor.h"
 #include "HorizonSky.h"
+#include "HorizonBeasts.h"
 #include "HorizonHosts.h"
 #include "HorizonWork.h"
 #include "Misc/CommandLine.h"
@@ -35,7 +36,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate, Wolves, Bear };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; float Mana = 0.f; int32 Spell = -1; float Moment = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -82,6 +83,9 @@ const FView Views[] = {
 	{ TEXT("o-battle"), 10.2f, FVector(-900, 3300, 520), -9.f, 0.f, Sky(0.45f, 0.3f), false, false, 0.f, EFind::Line },
 	{ TEXT("p-over-the-wall"), 10.2f, FVector(3600, 1300, 420), -3.f, 0.f, Sky(0.5f, 0.3f), false, false, 0.f, EFind::Ladders },
 	{ TEXT("u-in-the-line"), 10.2f, FVector(-330, 250, 168), -4.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Rank },
+	// Something has come out of the long grass.
+	{ TEXT("v-wolves"), 18.6f, FVector(0, 0, 168), -9.f, 0.f, Sky(0.35f, 0.3f), false, false, 0.f, EFind::Wolves },
+	{ TEXT("w-bear"), 8.4f, FVector(0, 0, 168), -6.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Bear },
 	{ TEXT("q-army-on-the-road"), 9.f, FVector(1100, 420, 260), -6.f, 0.f, Sky(0.3f, 0.3f), false, false, 0.f, EFind::Road },
 	{ TEXT("r-shut-gate"), 16.5f, FVector(1300, 380, 190), 4.f, 0.f, Sky(0.35f, 0.25f), false, false, 0.f, EFind::Gate },
 	// The busiest room in town, of an evening.
@@ -445,6 +449,26 @@ bool AHorizonPhotographer::SetUpShot()
 		if (View.Find == EFind::Gate && Hosts->GetGateCount() > 0) { FVector At, Out; Hosts->GetGate(0, At, Out); Look(At + FVector(0, 0, 200), Out.Rotation().Yaw); }
 		if (View.Find == EFind::Ladders) { FVector At, Turned; if (Hosts->GetLadder(At, Turned)) { Look(At, Turned.Rotation().Yaw); } }
 		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
+	}
+	for (TActorIterator<AHorizonBeasts> Beasts(GetWorld()); Beasts; ++Beasts)
+	{
+		Beasts->SetPeace(true);
+		Beasts->Forget();
+		if (View.Find != EFind::Wolves && View.Find != EFind::Bear) { continue; }
+		float Turn = 0.f;
+		for (TActorIterator<AHorizonHosts> Hosts(GetWorld()); Hosts; ++Hosts) { Where = Hosts->GetField(Sim->GetHomeIndex(), Turn); }
+		Aim.Yaw = Turn;
+		const FVector On = Where + Aim.Vector().GetSafeNormal2D() * (View.Find == EFind::Bear ? 420.0 : 620.0);
+		Where.Z = Sim->GetLandHeight(Where) + View.Offset.Z;
+		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
+		hz::Craft& Made = const_cast<hz::Craft&>(Sim->GetRegion()->craft());
+		hz::Thing Sword;
+		Sword.id = 999999;
+		Sword.form = hz::Form::Sword;
+		Sword.parts.push_back({ hz::Stuff::IronOre, 1.f });
+		Made.things.push_back(Sword);
+		Made.wield = Sword.id;
+		Beasts->Stage(static_cast<int32>(View.Find == EFind::Bear ? hz::Beast::Bear : hz::Beast::Wolf), View.Find == EFind::Bear ? 1 : 5, On);
 	}
 	ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(Where, Aim);
 	if (!Camera) { return false; }

@@ -91,8 +91,8 @@ const Frame& frame(int kind);
 Mesh shape(int kind, Limb limb);
 
 struct BeastBody { Joint trunk, head, tail, leg[4], shin[4], wing[2]; };  // legs: front left, front right, back left, back right
-/** Pace runs from 0 standing through 1 walking to 2 at full stretch; graze and rest from 0 to 1. */
-BeastBody assemble(int kind, float stride, float pace, float graze, float rest, float time, float seed);
+/** Pace runs from 0 standing through 1 walking to 2 at full stretch; graze and rest from 0 to 1. Ready, from 0 to 1, draws back for a blow, and swipe is the blow. */
+BeastBody assemble(int kind, float stride, float pace, float graze, float rest, float time, float seed, float ready = 0, float swipe = 0);
 /** Opens the folded wings and beats them, one full beat for every 1 of beat. Glide from 0 to 1 holds them still. */
 void spread(BeastBody& body, int kind, float beat, float glide);
 /** A saddle and its blanket, for a horse. It goes on the trunk. */

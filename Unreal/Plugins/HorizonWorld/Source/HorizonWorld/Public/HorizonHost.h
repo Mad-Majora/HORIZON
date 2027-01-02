@@ -15,7 +15,7 @@ namespace hz::host
 using figure::Mesh;
 using figure::V3;
 
-enum class Kit : uint8_t { Helm, Shield, Spear, Bow, Sword, Pole, Flag, Arrow, Count };
+enum class Kit : uint8_t { Helm, Shield, Spear, Bow, Sword, Pole, Flag, Arrow, Staff, Axe, Count };
 constexpr int Kits = static_cast<int>(Kit::Count);
 /** White takes the colour of the army. Weapons stand along Z with the hand at the origin. A flag is one strip of cloth along X from its hinge, FlagWide long. */
 Mesh kit(Kit which);

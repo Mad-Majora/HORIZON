@@ -13,6 +13,7 @@
 #include "GameFramework/PlayerController.h"
 #include "EngineUtils.h"
 #include "HAL/FileManager.h"
+#include "HorizonBeasts.h"
 #include "HorizonClimb.h"
 #include "HorizonHosts.h"
 #include "HorizonKept.h"
@@ -308,8 +309,38 @@ void AHorizonWalker::StopUsing()
 	if (Hosts.IsValid()) { Hosts->StopUsing(); }
 }
 
-void AHorizonWalker::RaiseShield() { if (Hosts.IsValid()) { Hosts->Guard(true); } }
-void AHorizonWalker::LowerShield() { if (Hosts.IsValid()) { Hosts->Guard(false); } }
+void AHorizonWalker::RaiseShield()
+{
+	if (Hosts.IsValid()) { Hosts->Guard(true); }
+	if (Beasts.IsValid()) { Beasts->Guard(true); }
+}
+
+void AHorizonWalker::LowerShield()
+{
+	if (Hosts.IsValid()) { Hosts->Guard(false); }
+	if (Beasts.IsValid()) { Beasts->Guard(false); }
+}
+
+void AHorizonWalker::Brave()
+{
+	if (!Beasts.IsValid()) { if (const TActorIterator<AHorizonBeasts> Found(GetWorld()); Found) { Beasts = *Found; } }
+	if (!Beasts.IsValid()) { return; }
+	APlayerController* Player = Cast<APlayerController>(Controller);
+	APlayerCameraManager* Camera = Player ? Player->PlayerCameraManager.Get() : nullptr;
+	if (Beasts->TakeBlow() && Camera) { Camera->StartCameraFade(0.45f, 0.f, 0.6f, FLinearColor(0.25f, 0.f, 0.f)); }
+	if (const FVector Thrown = Beasts->TakeShove(); !Thrown.IsNearlyZero() && Mount < 0)
+	{
+		Climb->LetGo();
+		LaunchCharacter(Thrown, true, true);
+	}
+	if (Beasts->TakeFall())
+	{
+		Hands->ReleaseComponent();
+		GetCharacterMovement()->StopMovementImmediately();
+		if (Camera) { Camera->StartCameraFade(1.f, 0.f, 4.f, FLinearColor::Black); }
+	}
+	if (const FString Told = Beasts->TakeWord(); !Told.IsEmpty()) { Say(Told); }
+}
 
 void AHorizonWalker::Muster()
 {
@@ -333,7 +364,12 @@ void AHorizonWalker::Muster()
 void AHorizonWalker::Throw()
 {
 	UPrimitiveComponent* Held = Hands->GetGrabbedComponent();
-	if (!Held) { if (Hosts.IsValid() && Page < 0) { Hosts->Strike(Eyes->GetComponentLocation(), GetViewRotation().Vector()); } return; }
+	if (!Held)
+	{
+		if (Hosts.IsValid() && Page < 0) { Hosts->Strike(Eyes->GetComponentLocation(), GetViewRotation().Vector()); }
+		if (Beasts.IsValid() && Page < 0 && !(Hosts.IsValid() && Hosts->IsArmed())) { Beasts->Strike(Eyes->GetComponentLocation(), GetViewRotation().Vector()); }
+		return;
+	}
 	if (React.IsValid() && React->Pour(Eyes->GetComponentLocation(), GetViewRotation().Vector())) { return; }
 	Hands->ReleaseComponent();
 	Held->AddImpulse(GetViewRotation().Vector() * FMath::Min(20000.f, 1200.f * Held->GetMass()));  // heavier things fly less far
@@ -382,6 +418,12 @@ void AHorizonWalker::Choose(int32 Number)
 {
 	UHorizonTownSubsystem* Town = Sim();
 	if (!Town) { return; }
+	if (!Threat.IsEmpty() && Beasts.IsValid() && Beasts->IsFighting())
+	{
+		// This one is fought, and not chosen. But they may be hungry.
+		if (Number == 3) { if (const FString Told = Beasts->ThrowFood(); !Told.IsEmpty()) { Say(Told); } }
+		return;
+	}
 	if (!Threat.IsEmpty())
 	{
 		if (Number > 3)
@@ -463,6 +505,7 @@ bool AHorizonWalker::LoadGame()
 	Pages.Reset();
 	Threat.Reset();
 	Placed = FVector(UE_BIG_NUMBER);
+	if (Beasts.IsValid()) { Beasts->Forget(); }
 	TeleportTo(At, FRotator(0, Yaw, 0), false, true);
 	GetCharacterMovement()->StopMovementImmediately();
 	if (Controller) { Controller->SetControlRotation(FRotator(0, Yaw, 0)); }
@@ -498,6 +541,7 @@ void AHorizonWalker::Tick(float DeltaTime)
 	HeardFor -= DeltaTime;
 	if (HeardFor <= 0.f) { Heard.Reset(); }
 	Muster();
+	Brave();
 
 	if (!bWelcomed)
 	{

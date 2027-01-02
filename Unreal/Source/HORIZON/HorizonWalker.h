@@ -5,6 +5,7 @@
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.generated.h"
 
+class AHorizonBeasts;
 class AHorizonHosts;
 class AHorizonKept;
 class AHorizonReact;
@@ -59,6 +60,7 @@ public:
 	/** The soldier the player is looking at, or -1. */
 	int32 GetSoldier() const { return Soldier; }
 	const AHorizonHosts* GetHosts() const { return Hosts.Get(); }
+	const AHorizonBeasts* GetBeasts() const { return Beasts.Get(); }
 	/** What is in the player's hands, and on the next line what can be done with it. */
 	const FString& GetHolding() const { return Holding; }
 	/** The open page, or -1. */
@@ -80,6 +82,7 @@ private:
 	TWeakObjectPtr<AHorizonKept> Animals;
 	TWeakObjectPtr<AHorizonReact> React;
 	TWeakObjectPtr<AHorizonHosts> Hosts;
+	TWeakObjectPtr<AHorizonBeasts> Beasts;
 	FString Heard, Threat, AtHand, Holding;
 	float HeardFor = 0.f;
 	float NormalClock = 0.2f;
@@ -100,6 +103,8 @@ private:
 	void LowerShield();
 	/** Stands among soldiers: is pushed aside by them, struck by them, and hears how a battle ended. */
 	void Muster();
+	/** Is hurt and thrown about by wild animals, and hears how it ended. */
+	void Brave();
 	void ToggleLantern();
 	void Hush();
 	void HurryTime();

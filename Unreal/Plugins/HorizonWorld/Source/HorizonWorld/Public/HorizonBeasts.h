@@ -1,0 +1,97 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "HorizonCrowd.h"
+#include "HorizonFray.h"
+#include "HorizonHost.h"
+#include "HorizonNoise.h"
+#include "HorizonBeasts.generated.h"
+
+class AHorizonCountryside;
+class AHorizonSound;
+
+/**
+ * Wild animals that have noticed the player, or that the player has gone for. They come out of the country around them,
+ * fight by the rules in HorizonFray, and go back to it. The simulation is told how it ended.
+ */
+UCLASS()
+class HORIZONWORLD_API AHorizonBeasts : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AHorizonBeasts();
+	virtual void Tick(float DeltaTime) override;
+
+	/** True while something means the player harm. */
+	bool IsFighting() const { return bOn && !bSettled; }
+	/** How long this has been going on, in seconds. */
+	float GetAge() const { return Age; }
+	/** What is in the player's hands is up and ready. */
+	bool IsReady() const { return Ready > 0.f; }
+	/** What the player can do about it, or empty. */
+	const FString& GetOrders() const { return Orders; }
+
+	/** Swings or shoots. Does nothing in a town or an old place. True when something was hit, or may be once the arrow lands. */
+	bool Strike(const FVector& From, const FVector& Direction);
+	void Guard(bool bUp) { bGuard = bUp; }
+	/** Throws them something to eat, and says what they think of it. */
+	FString ThrowFood();
+
+	/** Something to tell the player, once. */
+	FString TakeWord() { return MoveTemp(Word); }
+	/** True once after a blow has landed on the player. */
+	bool TakeBlow() { const bool bLanded = bHurt; bHurt = false; return bLanded; }
+	/** How the last heavy blow throws them, once. */
+	FVector TakeShove() { const FVector Was = Thrown; Thrown = FVector::ZeroVector; return Was; }
+	/** True once when the player has gone down and woken hours later. */
+	bool TakeFall() { const bool bFell = bFallen; bFallen = false; return bFell; }
+
+	/** Nothing notices the player while this is on. For tests and pictures. */
+	void SetPeace(bool bOnNow) { bPeace = bOnNow; }
+	/** Puts some animals there that the simulation knows nothing of. */
+	void Stage(int32 Kind, int32 Count, const FVector& At, float Apart = 160.f);
+	void Forget();
+
+	int32 GetCount() const { return Drawn; }
+	int32 GetFelled() const { return Fray.felled(); }
+	int32 GetBlows() const { return Blows; }
+	int32 GetBlocked() const { return Blocked; }
+	/** The nearest that is still on its feet, or -1. */
+	int32 FindNear(const FVector& Near, FVector& OutAt) const;
+	const hz::fray::Fray& GetFray() const { return Fray; }
+
+private:
+	struct FLook { float Yaw = 0.f, Stride = 0.f, Pace = 0.f, Draw = 0.f, Swipe = 0.f, Roll = 0.f; FVector At = FVector::ZeroVector; bool bNew = true; };
+	struct FShot { FVector At, Speed; double Until = 0.0; };
+	struct FLoosed { double Until = 0.0; int32 Band = -1, Which = -1; float Force = 0.f; bool bHits = false; };
+
+	hz::fray::Fray Fray;
+	TArray<FLook> Looks;
+	TArray<int32> Whiches;  // which animal of its band each one is
+	TArray<FHorizonCrowd> Kinds[hz::figure::Limbs];
+	FHorizonCrowd Kits[hz::host::Kits];
+	UPROPERTY() TObjectPtr<UMaterialInterface> Skin;
+	TWeakObjectPtr<AHorizonCountryside> Land;
+	TWeakObjectPtr<AHorizonSound> Sound;
+	TArray<FShot> Shots;
+	TArray<FLoosed> Loosed;
+	FString Orders, Word;
+	FVector Eye = FVector::ZeroVector, Feet = FVector::ZeroVector, Thrown = FVector::ZeroVector;
+	FRotator Look = FRotator::ZeroRotator;
+	int32 Band = -1, Drawn = 0, Blows = 0, Blocked = 0, Howls = 0;
+	float Age = 0.f, Ready = 0.f, SinceStrike = 9.f, Raised = 0.f, FakeInjury = 0.f, UntilLook = 0.f, UntilGrowl = 0.f, UntilHelp = 0.f, Seconds = 0.f;
+	bool bOn = false, bSettled = false, bPeace = false, bGuard = false, bHurt = false, bFallen = false, bWarned = false;
+
+	/** Takes over a band from the countryside. */
+	bool Begin(int32 Which);
+	bool CanFight() const;
+	void Settle(bool bDown);
+	void Fight(float DeltaTime);
+	void Hit(int32 Who, float Force, bool bArrow);
+	void Draw(float DeltaTime);
+	void DrawHands();
+	void Ring(hz::noise::Hit Which, const FVector& At, float Volume, float Reach, float Pitch = 1.f);
+	FVector Place(const hz::fray::Animal& Who) const;
+};

@@ -115,6 +115,14 @@ class Region {
   int huntMinutes(int32_t band, Way how) const;
   std::string facingText() const;                       // what is standing in the way, or empty; out in the country, look after every advance()
   DeedResult face(Stance s);
+  // The same meetings for a game that shows them, where they are fought and not told about. Only out in the country
+  bool rouse(int32_t band);                             // the player has gone for them, or walked in among them
+  int inHand() const;                                   // the Form of what they would fight with, or -1 for a walking stick
+  float force() const;                                  // of one blow. A stick in a stranger's hand is 1
+  float mauled(float hit, std::string& text);           // a blow lands, unless an animal of theirs gets in between. How badly hurt they are now
+  float packStrength() const { return beside(false); }  // what the animals with them add
+  DeedResult throwFood();                               // ok: whatever it is would rather have that
+  DeedResult faced(int32_t band, int felled, bool down);  // it is over. Down: the player could not go on, and hours have gone by
 
   // Going into the old places. deep.cpp
   int delveMinutes(int mark) const;                     // on foot from the player's town

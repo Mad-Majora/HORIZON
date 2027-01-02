@@ -20,6 +20,7 @@
 #include "HorizonSpell.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.h"
+#include "HorizonBeasts.h"
 #include "HorizonCountryside.h"
 #include "HorizonKept.h"
 #include "HorizonReactor.h"
@@ -47,6 +48,8 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 	auto Wait = [&Pass](float Seconds) { Pass(Seconds, [] {}); };
 
 	UHorizonTownSubsystem* Sim = World->GetSubsystem<UHorizonTownSubsystem>();
+	TActorIterator<AHorizonBeasts> Beasts(World);
+	if (TestTrue(TEXT("Something minds the wild animals"), static_cast<bool>(Beasts))) { Beasts->SetPeace(true); }
 	FVector Feet;
 	FRotator Facing;
 	if (TestTrue(TEXT("There is a place to start"), Sim && Sim->GetStart(Feet, Facing)))
@@ -605,6 +608,31 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				}
 				Real = Before;
 				Quarrel.reign = Reign;
+
+				// Five wolves, a stick, and nobody else.
+				Me->TeleportTo(FVector(Field.X, Field.Y, Sim->GetLandHeight(Field) + Half + 5.f), Facing, false, true);
+				Wait(0.2f);
+				Beasts->Stage(static_cast<int32>(hz::Beast::Wolf), 5, Field + FVector(1500, 0, 0));
+				FVector Wolf = Field;
+				auto Aim = [&] { if (Beasts->FindNear(Me->GetActorLocation(), Wolf) >= 0) { Mind->SetControlRotation((Wolf + FVector(0, 0, 45) - Me->GetActorLocation() - FVector(0, 0, 75)).Rotation()); } };
+				Me->FindComponentByClass<UHorizonClimb>()->LetGo();
+				Beasts->Guard(true);
+				Pass(14.f, [&] { if (Beasts->GetBlocked() < 2) { Aim(); } });
+				Beasts->Guard(false);
+				AddInfo(FString::Printf(TEXT("Wolves: %d drawn, %d bites kept off, %d felt, %s"), Beasts->GetCount(), Beasts->GetBlocked(), Beasts->GetBlows(), *Beasts->GetOrders()));
+				TestTrue(TEXT("They are seen, and come for the player"), Beasts->IsFighting() && Beasts->GetCount() == 5 && Beasts->GetBlocked() + Beasts->GetBlows() > 0);
+				TestTrue(TEXT("They can be kept off"), Beasts->GetBlocked() > 0);
+				Pass(45.f, [&] { if (Beasts->IsFighting()) { Aim(); Me->Throw(); } });
+				AddInfo(FString::Printf(TEXT("%d of them are down after %.0f s, and %d bites were felt"), Beasts->GetFelled(), Beasts->GetAge(), Beasts->GetBlows()));
+				TestTrue(TEXT("The pack is beaten"), !Beasts->IsFighting() && Beasts->GetFelled() >= 2);
+				if (static_cast<bool>(Ears)) { TestTrue(TEXT("They are heard"), Ears->GetHeard(hz::noise::Hit::Howl) > 0 && Ears->GetHeard(hz::noise::Hit::Yelp) > 1); }
+
+				// And something that is best met with both feet moving.
+				Beasts->Stage(static_cast<int32>(hz::Beast::Boar), 1, Field + FVector(1400, 0, 0));
+				Pass(20.f, [&] { Aim(); if (Beasts->GetFray().warning() > 0.9f || (Beasts->IsFighting() && Beasts->GetFray().all[0].mood == hz::fray::Mood::Spring)) { Me->AddMovementInput(Me->GetActorRightVector(), 1.f); } });
+				AddInfo(FString::Printf(TEXT("A boar, sidestepped: hit %d times in 20 seconds"), Beasts->GetBlows()));
+				TestTrue(TEXT("A charge can be stepped out of"), Beasts->GetBlows() <= 1);
+				Beasts->Forget();
 				Sim->SkipToHour(Evening);
 				Me->TeleportTo(Feet + FVector(0, 0, Half + 5.f), Facing, false, true);
 				Wait(0.3f);

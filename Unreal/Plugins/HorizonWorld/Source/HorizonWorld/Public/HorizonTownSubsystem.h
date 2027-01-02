@@ -227,6 +227,12 @@ public:
 	/** In a battle: a blow lands on the player, from 0 to 1. Says how badly hurt they are afterwards, and GetInjury says it at any time. */
 	float Struck(float Hit);
 	float GetInjury() const;
+	/** Wild animals, fought by hand. These pass on what hz::Region says about it. */
+	bool Rouse(int32 Band);
+	float GetForce() const;
+	float Mauled(float Hit, FString& OutTold);
+	FString ThrowFood(bool& bOutTaken);
+	FString Faced(int32 Band, int32 Felled, bool bDown);
 	/** The battle is over for the player. Says what came of it. */
 	FString AfterBattle(bool bStood, int32 Felled, int32 Saved);
 	/** Puts the player down somewhere else, as if somebody had carried them. */

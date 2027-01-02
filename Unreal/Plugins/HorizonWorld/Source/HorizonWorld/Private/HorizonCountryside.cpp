@@ -8,6 +8,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonCountry.h"
+#include "HorizonFray.h"
 #include "HorizonShapes.h"
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
@@ -598,6 +599,7 @@ void AHorizonCountryside::UpdateBeasts(const FVector& Eye, float DeltaTime)
 	for (const hz::Band& B : Region.wilds().bands)
 	{
 		const hz::Vec2 Middle = Land.place(Region.where(B, Now));
+		if (const double* Until = Lent.Find(B.id)) { if (Time < *Until) { continue; } Lent.Remove(B.id); }
 		if (B.count <= 0 || FVector2D::Distance(FVector2D(Middle.x, Middle.y), FVector2D(Eye) / 100.0) > BeastReach) { continue; }
 		const int32 K = static_cast<int32>(B.kind);
 		const hz::figure::Frame& Build = hz::figure::frame(K);
@@ -640,6 +642,8 @@ void AHorizonCountryside::UpdateBeasts(const FVector& Eye, float DeltaTime)
 			Self.Rest += ((bStill ? 1.f : 0.f) - Self.Rest) * Quick;
 			if (Far < 500.f) { Self.Stride = FMath::Frac(Self.Stride + Far / FMath::Max(1.f, hz::figure::strideOf(K, Self.Pace))); }
 			Self.At = P;
+			Self.Z = Z;
+			Self.Kind = K;
 			Self.bNew = false;
 
 			using hz::figure::Limb;
@@ -660,6 +664,54 @@ void AHorizonCountryside::UpdateBeasts(const FVector& Eye, float DeltaTime)
 	}
 	for (TArray<FHorizonCrowd>& Limb : Kinds) { for (FHorizonCrowd& Part : Limb) { Part.Flush(); } }
 	for (auto It = Beasts.CreateIterator(); It; ++It) { if (It.Value().Seen != GFrameCounter) { It.RemoveCurrent(); } }
+}
+
+TArray<FHorizonSeen> AHorizonCountryside::Lend(int32 Band)
+{
+	TArray<FHorizonSeen> Out;
+	for (const TPair<int64, FBeast>& B : Beasts)
+	{
+		if (static_cast<int32>(B.Key >> 8) == Band) { Out.Add({ static_cast<int32>(B.Key & 255), FVector(B.Value.At.X, B.Value.At.Y, B.Value.Z) * 100.0, B.Value.Yaw }); }
+	}
+	Lent.Add(Band, TNumericLimits<double>::Max());
+	return Out;
+}
+
+void AHorizonCountryside::GiveBack(int32 Band, float After) { Lent.Add(Band, GetWorld()->GetTimeSeconds() + After); }
+
+bool AHorizonCountryside::FindBeast(const FVector& From, const FVector& Direction, float Range, int32& OutBand, int32& OutWhich, FVector& OutAt) const
+{
+	double Least = TNumericLimits<double>::Max();
+	for (const TPair<int64, FBeast>& B : Beasts)
+	{
+		const hz::fray::Temper& How = hz::fray::temper(B.Value.Kind);
+		const FVector Middle = FVector(B.Value.At.X, B.Value.At.Y, B.Value.Z + How.tall) * 100.0, To = Middle - From;
+		const double Far = To.Size(), Along = To | Direction, Off = FVector::Dist(From + Direction * Along, Middle);
+		if (Along <= 0.0 || Far > Range || Off > How.bulk * 100.0 + 30.0 + Far * 0.014) { continue; }
+		if (const double Worth = Off + Far * 0.02; Worth < Least)
+		{
+			Least = Worth;
+			OutBand = static_cast<int32>(B.Key >> 8);
+			OutWhich = static_cast<int32>(B.Key & 255);
+			OutAt = Middle;
+		}
+	}
+	return Least < TNumericLimits<double>::Max();
+}
+
+int32 AHorizonCountryside::FindRoused(const FVector& Feet) const
+{
+	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
+	const float Hour = Sim->GetHour();
+	for (const TPair<int64, FBeast>& B : Beasts)
+	{
+		const hz::Beast Kind = static_cast<hz::Beast>(B.Value.Kind);
+		// The dead lie still by day, and a serpent cannot leave its lake.
+		if (!hz::dangerous(Kind) || (Kind == hz::Beast::Wight && Hour > 5.f && Hour < 21.f)) { continue; }
+		const double Close = Kind == hz::Beast::Boar ? 8.0 : Kind == hz::Beast::Serpent ? 9.0 : hz::monstrous(Kind) ? 20.0 : 14.0;
+		if (FMath::Abs(Feet.Z / 100.0 - B.Value.Z) < 10.0 && FVector2D::DistSquared(B.Value.At, FVector2D(Feet) / 100.0) < Close * Close) { return static_cast<int32>(B.Key >> 8); }
+	}
+	return -1;
 }
 
 void AHorizonCountryside::UpdateWeather()
