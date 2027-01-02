@@ -143,7 +143,7 @@ std::vector<Hit> Band::step(float dt, const std::vector<Foe>& foes, const Ground
 				int pick = -1;
 				for (size_t f = 0; f < foes.size(); ++f)
 				{
-					if (!foes[f].stands || foes[f].up > 2) { continue; }
+					if (!foes[f].stands || foes[f].up > 2 || std::hypot(foes[f].x - way_.back().x, foes[f].y - way_.back().y) > 13) { continue; }  // not if the player has gone on without them
 					float far = std::hypot(foes[f].x - m.x, foes[f].y - m.y);
 					for (size_t o = 0; o < all.size(); ++o) { if (o != i && all[o].foe == static_cast<int>(f) && all[o].doing != Doing::Follow) { far += 2.5f; } }
 					if (far < least) { least = far; pick = static_cast<int>(f); }
@@ -191,7 +191,7 @@ std::vector<Hit> Band::step(float dt, const std::vector<Foe>& foes, const Ground
 		}
 		if (m.doing == Doing::Follow) { continue; }
 		const Foe* const f = m.foe >= 0 && m.foe < static_cast<int>(foes.size()) ? &foes[static_cast<size_t>(m.foe)] : nullptr;
-		if (!f || !f->stands || (m.doing == Doing::Close && (m.t > 6 || f->up > 2.4f))) { m.foe = -1; become(m, Doing::Follow); continue; }
+		if (!f || !f->stands || (m.doing == Doing::Close && (m.t > 6 || f->up > 2.4f || std::hypot(f->x - way_.back().x, f->y - way_.back().y) > 15))) { m.foe = -1; become(m, Doing::Follow); continue; }
 		const float dx = f->x - m.x, dy = f->y - m.y, far = std::hypot(dx, dy), close = f->bulk + Reach;
 		switch (m.doing)
 		{

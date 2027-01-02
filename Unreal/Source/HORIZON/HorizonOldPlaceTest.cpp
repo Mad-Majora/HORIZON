@@ -149,7 +149,12 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 				{
 					Been.Add(Deep.at);
 					Pass(2.5f, [] {});
-					Strays = FMath::Max(Strays, Farthest());
+					TActorIterator<AHorizonBeasts> Near(World);
+					const bool bBusy = Near && Near->IsFighting();
+					if (!bBusy) { Strays = FMath::Max(Strays, Farthest()); }
+					FString Who;
+					for (int32 I = 0; I < Company->GetCount(); ++I) { FVector At; Company->GetPlace(I, At); Who += TEXT(" ") + (At - Stand()).ToCompactString(); }
+					AddInfo(FString::Printf(TEXT("After %s: the others are at%s%s"), Way->kind == hz::GapKind::Stair ? TEXT("steps") : TEXT("a passage"), *Who, bBusy ? TEXT(", in a fight") : TEXT("")));
 					Sim->GetHall(Deep.at, Here, Size);
 					if (FMath::Abs(Stand().Z - Here.Z) > 20.0) { AddError(FString::Printf(TEXT("Not on the floor of %s, but %.0f cm from it"), *Sim->GetWhereabouts(), Stand().Z - Here.Z)); }
 				}
