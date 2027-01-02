@@ -175,7 +175,10 @@ void AHorizonHosts::DrawHorse(const FTransform& Whole, float Stride, float Pace,
 		Add(L < 2 ? Limb::Fore : Limb::Hind, Body.leg[L]);
 		Add(L < 2 ? Limb::ForeShin : Limb::HindShin, Body.shin[L]);
 	}
-	if (bSaddle) { Saddle.Add(FHorizonCrowd::Place(Body.trunk, Whole), FLinearColor::White); }
+	if (!bSaddle) { return; }
+	Saddle.Add(FHorizonCrowd::Place(Body.trunk, Whole), FLinearColor::White);
+	Bridle.Add(FHorizonCrowd::Place(Body.head, Whole), FLinearColor::White);
+	Reins.Add(FHorizonCrowd::Place(Body.head, Whole), FLinearColor::White);
 }
 
 void AHorizonHosts::Draw(int32 Key, const hz::host::Soldier& Who, const FVector& At, float Yaw, int32 Side, float DeltaTime)
@@ -185,7 +188,7 @@ void AHorizonHosts::Draw(int32 Key, const hz::host::Soldier& Who, const FVector&
 	const double Away = FVector::Dist(At, Eye);
 	if (Away > LongReach) { return; }
 	++Drawn;
-	if (Away < 12000.0) { Spots.Add({ Key, At, Side, Who.arm, Who.way, bDrawingBattle }); }
+	if (Away < 12000.0) { Spots.Add({ Key, At, Side, Who.arm, Who.way, bDrawingBattle, Who.rides }); }
 	Fallen += Who.way == Way::Fallen;
 	Fighting += Who.way == Way::Strike || Who.way == Way::Shoot || Who.way == Way::Climb;
 	const float Luck = Chance(Key, 1), Tall = 0.95f + 0.1f * Chance(Key, 2);
@@ -198,16 +201,19 @@ void AHorizonHosts::Draw(int32 Key, const hz::host::Soldier& Who, const FVector&
 	const float Quick = S.bNew ? 1.f : 1.f - FMath::Exp(-DeltaTime * 8.f);
 	S.Yaw = FRotator::NormalizeAxis(S.Yaw + FRotator::NormalizeAxis(Yaw - S.Yaw) * Quick);
 	const double Gone = Who.way == Way::Climb ? Went.Size() * 2.2 : Went.Size2D();
-	const float Long = Who.rides ? hz::figure::strideOf(hz::figure::kHorse, 1.f) : hz::figure::StrideLength * Tall * (Who.way == Way::Run ? 1.7f : 1.f);
-	if (Gone < 400.0) { S.Stride = FMath::Frac(S.Stride + static_cast<float>(Gone) / Long); }
+	const float Long = Who.rides ? hz::figure::strideOf(hz::figure::kHorse, FMath::Max(1.f, S.Pace)) : hz::figure::StrideLength * Tall * (Who.way == Way::Run ? 1.7f : 1.f);
+	const double Leap = Who.rides ? 1200.0 : 400.0;
+	if (Gone < Leap) { S.Stride = FMath::Frac(S.Stride + static_cast<float>(Gone) / Long); }
 	S.At = At;
 	S.bNew = false;
 
 	FTransform Whole(FRotator(0, S.Yaw, 0), At, FVector(Tall));
 	if (Who.rides)
 	{
-		const bool bMoves = DeltaTime > 0.f && Went.Size2D() / DeltaTime > 30.0;
-		DrawHorse(FTransform(FRotator(0, S.Yaw, 0), At), S.Stride, bMoves ? 1.f : 0.f, Luck * 9.f, Key, true);
+		const double Speed = DeltaTime > 0.f && Gone < Leap ? Went.Size2D() / DeltaTime : 0.0;
+		S.Pace = FMath::FInterpTo(S.Pace, Speed < 30.0 ? 0.f : 1.f + static_cast<float>(FMath::Clamp((Speed - 250.0) / 500.0, 0.0, 1.0)), DeltaTime, 6.f);
+		Galloping += S.Pace > 1.5f;
+		DrawHorse(FTransform(FRotator(0, S.Yaw, 0), At), S.Stride, S.Pace, Luck * 9.f, Key, true);
 	}
 	if (Away > CloseReach)
 	{
@@ -229,7 +235,10 @@ void AHorizonHosts::Draw(int32 Key, const hz::host::Soldier& Who, const FVector&
 		Target.v[Pose::KneeL] = Target.v[Pose::KneeR] = 58.f;
 		Target.v[Pose::ShoulderR] = 22.f;
 		Target.v[Pose::ElbowR] = 72.f;
-		Seat = hz::figure::backOf(hz::figure::kHorse) / Tall;
+		const float Run = FMath::Clamp(S.Pace - 1.f, 0.f, 1.f);
+		Target.v[Pose::Bend] += 16.f * Run;
+		if (Who.way == Way::Guard || Who.way == Way::Run) { Target.v[Pose::ShoulderR] = 34.f; Target.v[Pose::ElbowR] = 64.f; }
+		Seat = (hz::figure::backOf(hz::figure::kHorse) + Run * 10.f * FMath::Abs(FMath::Sin(S.Stride * UE_TWO_PI))) / Tall;
 	}
 	else if (Who.way == Way::Fallen) { Seat = 3.f; }
 	else if (Who.way == Way::Sit || Who.way == Way::Eat) { Seat = 32.f; }
@@ -264,7 +273,7 @@ void AHorizonHosts::Draw(int32 Key, const hz::host::Soldier& Who, const FVector&
 	}
 	const bool bRests = Who.way == Way::Sit || Who.way == Way::Eat || Who.way == Way::Talk || Who.way == Way::Climb;
 	if (Who.arm == Arm::Captain) { DrawFlag(FTransform(FRotator(0, S.Yaw, 0), FHorizonCrowd::Place(B.hand[1], Whole).GetLocation()), FMath::Min(Side, 1), Luck * 6.f, true); }
-	else if (!bRests) { Carry(Who.arm == Arm::Bow ? Kit::Bow : Kit::Spear, hz::host::weapon(B, Who.way, Who.arm), FLinearColor::White); }
+	else if (!bRests) { Carry(Who.arm == Arm::Bow ? Kit::Bow : Kit::Spear, hz::host::weapon(B, Who.rides && Who.way == Way::Run ? Way::Guard : Who.way, Who.arm), FLinearColor::White); }
 	if (Who.arm == Arm::Spear && (!bRests || Who.way == Way::Climb) && Side != TownSide) { Carry(Kit::Shield, hz::host::shield(B, Who.way), Coat); }
 }
 
@@ -519,16 +528,51 @@ void AHorizonHosts::DrawBattle(int32 Town, FBattle& Battle, float Minute, float 
 	}
 	else
 	{
+		// Between charges, the other side's horses pick out whoever fights against them by hand.
+		if (hz::host::charging(Minute) < 0)
+		{
+			for (int32 Side = 0; Side < 2; ++Side)
+			{
+				const double Dx = Eye.X / 100.0 - F.x, Dy = Eye.Y / 100.0 - F.y, X = Dx * Cos + Dy * Sin, Y = Dy * Cos - Dx * Sin;
+				Battle.Plan.marked[Side] = Part >= 0 && Side != PartSide && FMath::Abs(X) < 30.0 && FMath::Abs(Y) < 45.0;
+				Battle.Plan.markX[Side] = static_cast<float>(X);
+				Battle.Plan.markY[Side] = static_cast<float>(Y);
+			}
+		}
+		// People get out of the way of a horse.
+		TArray<FVector2D> Ridings;
+		for (int32 Side = 0; Side < 2 && hz::host::charging(Minute) >= 0; ++Side)
+		{
+			for (int32 I = 1; I < Plan.men[Side]; ++I)
+			{
+				const hz::host::Soldier Who = hz::host::fighter(Plan, Side, I, Minute);
+				if (Who.rides && Who.way == Way::Run) { Ridings.Add(FVector2D(Who.x, Who.y)); }
+			}
+		}
 		for (int32 Side = 0; Side < 2; ++Side)
 		{
 			for (int32 I = 0; I < Plan.men[Side]; ++I)
 			{
 				hz::host::Soldier Who = hz::host::fighter(Plan, Side, I, Minute);
+				if (!Who.rides && Who.way != Way::Fallen)
+				{
+					for (const FVector2D& Each : Ridings)
+					{
+						const FVector2D Off = FVector2D(Who.x, Who.y) - Each;
+						if (const double Far = Off.Size(); Far < 2.3 && Far > 0.01) { Who.x += static_cast<float>(Off.X / Far * (2.3 - Far)); Who.y += static_cast<float>(Off.Y / Far * (2.3 - Far)); }
+					}
+				}
 				const int32 Key = Side * 1000 + I;
 				const FDown* Lies = Downed.Find(Key);
 				if (Who.way == Way::Gone && !Lies) { continue; }
 				FVector At = OnLand(F.x + Who.x * Cos - Who.y * Sin, F.y + Who.x * Sin + Who.y * Cos);
 				float Yaw = FMath::RadiansToDegrees(Who.yaw + F.turn);
+				if (Lies && Who.rides)
+				{
+					// The horse goes on without them.
+					if (Who.way != Way::Gone) { Who.way = Way::Gone; FStance& Loose = Stances.FindOrAdd(-1 - Key); const double Went = Loose.bNew ? 0.0 : FVector::Dist2D(At, Loose.At); Loose.Seen = GFrameCounter; Loose.At = At; Loose.bNew = false; Loose.Pace = FMath::FInterpTo(Loose.Pace, Went < 30.0 * DeltaTime ? 0.f : 2.f, DeltaTime, 6.f); Loose.Yaw = FRotator::NormalizeAxis(Loose.Yaw + FRotator::NormalizeAxis(Yaw - Loose.Yaw) * (1.f - FMath::Exp(-DeltaTime * 8.f))); Loose.Stride = FMath::Frac(Loose.Stride + static_cast<float>(Went) / hz::figure::strideOf(hz::figure::kHorse, FMath::Max(1.f, Loose.Pace))); DrawHorse(FTransform(FRotator(0, Loose.Yaw, 0), At), Loose.Stride, Loose.Pace, static_cast<float>(Key), Key, true); }
+					Who.rides = false;
+				}
 				if (Lies) { Who.way = Way::Fallen; At = Lies->At; Yaw = Lies->Yaw; }
 				if (Helped.Contains(Key)) { Who.way = Way::Sit; }
 				else if (Key == Foe && !Lies) { Yaw = static_cast<float>((Eye - At).Rotation().Yaw); }
@@ -683,7 +727,7 @@ void AHorizonHosts::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
 	if (!Sim || !Sim->GetRegion() || !Sim->GetCountry()) { return; }
-	Drawn = Fighting = Fallen = Stood = 0;
+	Drawn = Fighting = Fallen = Stood = Galloping = 0;
 	Spots.Reset();
 	Seconds = static_cast<float>(FMath::Fmod(GetWorld()->GetTimeSeconds(), 36000.0));
 	if (!Skin)
@@ -701,6 +745,8 @@ void AHorizonHosts::Tick(float DeltaTime)
 		for (int32 I = 0; I < hz::host::Gears; ++I) { Gears[I].Make(this, hz::host::gear(static_cast<Gear>(I)), Skin); }
 		for (int32 I = 0; I < hz::figure::Limbs; ++I) { Horse[I].Make(this, hz::figure::shape(hz::figure::kHorse, static_cast<Limb>(I)), Skin); }
 		Saddle.Make(this, hz::figure::saddle(), Skin);
+		Bridle.Make(this, hz::figure::bridle(), Skin, false);
+		Reins.Make(this, hz::figure::reins(), Skin, false);
 	}
 	if (!Fire.IsValid()) { if (const TActorIterator<AHorizonFire> Found(GetWorld()); Found) { Fire = *Found; } }
 	if (!Sound.IsValid()) { if (const TActorIterator<AHorizonSound> Found(GetWorld()); Found) { Sound = *Found; } }
@@ -753,6 +799,8 @@ void AHorizonHosts::Tick(float DeltaTime)
 	for (FHorizonCrowd& Each : Gears) { Each.Flush(); }
 	for (FHorizonCrowd& Each : Horse) { Each.Flush(); }
 	Saddle.Flush();
+	Bridle.Flush();
+	Reins.Flush();
 	for (auto It = Stances.CreateIterator(); It; ++It) { if (It.Value().Seen != GFrameCounter) { It.RemoveCurrent(); } }
 }
 
@@ -772,7 +820,8 @@ void AHorizonHosts::Forget()
 	Cuts.Reset();
 	Loosed.Reset();
 	Foe = Tending = -1;
-	Felled = Saved = Blows = Blocked = Blown = 0;
+	Felled = Saved = Blows = Blocked = Blown = Ridden = 0;
+	Warned = -1;
 	Lasted = FakeInjury = 0.f;
 	Rest = 1.5f;
 	bDone = false;
@@ -799,7 +848,7 @@ int32 AHorizonHosts::FindNear(const FVector& Near, bool bFallen, FVector& OutAt)
 	for (const FSpot& S : Spots)
 	{
 		const bool bDown = S.Way == hz::host::Way::Fallen;
-		if (!S.bBattle || bDown != bFallen || (!bFallen && (S.Side == PartSide || S.Arm != Arm::Spear || S.Way == hz::host::Way::Sit))) { continue; }
+		if (!S.bBattle || bDown != bFallen || (!bFallen && (S.Side == PartSide || S.Arm != Arm::Spear || S.bRides || S.Way == hz::host::Way::Sit))) { continue; }
 		if (const double Far = FVector::DistSquared(S.At, Near); Far < Least) { Least = Far; Best = S.Key; OutAt = S.At; }
 	}
 	return Best;
@@ -868,7 +917,7 @@ FVector AHorizonHosts::Shove(const FVector& Feet) const
 	for (const FSpot& S : Spots)
 	{
 		if (S.Way == hz::host::Way::Fallen || S.Way == hz::host::Way::Sit || S.Way == hz::host::Way::Eat || S.Way == hz::host::Way::Climb || FMath::Abs(S.At.Z - Feet.Z) > 120.0) { continue; }
-		const double Room = S.Arm == Arm::Captain ? 95.0 : 55.0;
+		const double Room = S.Arm == Arm::Captain || S.bRides ? 95.0 : 55.0;
 		const FVector Off = (Feet - S.At) * FVector(1, 1, 0);
 		const double Far = Off.Size();
 		if (Far < Room && Far > 0.1) { Push += Off / Far * (Room - Far); }
@@ -897,10 +946,10 @@ bool AHorizonHosts::Strike(const FVector& From, const FVector& Direction)
 	for (const FSpot& S : Spots)
 	{
 		if (!S.bBattle || S.Side == PartSide || S.Arm == Arm::Captain || S.Key >= LadderKey || S.Way == Way::Fallen || S.Way == Way::Sit) { continue; }
-		const FVector To = S.At + FVector(0, 0, 110) - From;
+		const FVector Chest = S.At + FVector(0, 0, S.bRides ? 185 : 110), To = Chest - From;
 		const double Far = To.Size(), Along = To | Direction;
-		const double Off = FVector::Dist(From + Direction * Along, S.At + FVector(0, 0, 110));
-		if (Along <= 0.0 || (bBow ? Off > 60.0 + Far * 0.012 : Far > 290.0 || Along < Far * 0.7)) { continue; }
+		const double Off = FVector::Dist(From + Direction * Along, Chest);
+		if (Along <= 0.0 || (bBow ? Off > 60.0 + Far * 0.012 : Far > (S.bRides ? 360.0 : 290.0) || Along < Far * 0.7)) { continue; }
 		const double Worth = bBow ? Off + Far * 0.01 : Far;
 		if (Worth < Least) { Least = Worth; Best = &S; }
 	}
@@ -917,7 +966,7 @@ bool AHorizonHosts::Strike(const FVector& From, const FVector& Direction)
 	if (!Best) { return false; }
 	// Somebody who is drawing back for a blow has no shield in the way.
 	int32& Cut = Cuts.FindOrAdd(Best->Key);
-	Cut += Best->Key == Foe || Best->Way == Way::Climb ? 2 : 1;  // nobody can hold a shield up on a ladder
+	Cut += Best->Key == Foe || Best->Way == Way::Climb || (Best->bRides && Best->Way == Way::Run) ? 2 : 1;  // nobody can hold a shield up on a ladder, and a galloping horse does the rest
 	Ring(Hit::Clash, Best->At + FVector(0, 0, 110), 0.8f, 5000.f, FMath::FRandRange(0.85f, 1.15f));
 	if (Cut >= 2) { Fell(*Best); }
 	return true;
@@ -1102,6 +1151,43 @@ void AHorizonHosts::MindPlayer(const hz::Campaign& War, float DeltaTime)
 	}
 	else { Tending = -1; }
 
+	// Horses are heard before they are seen, and do not stop.
+	SinceRidden += DeltaTime;
+	if (M < 0.f) { Warned = -1; }
+	UntilHoof -= DeltaTime;
+	const FSpot* Nearest = nullptr;
+	double Closest = 6000.0;
+	for (const FSpot& S : Spots)
+	{
+		if (!S.bBattle || !S.bRides || S.Way != Way::Run) { continue; }
+		if (const double Far = FVector::Dist2D(S.At, Eye); Far < Closest) { Closest = Far; Nearest = &S; }
+	}
+	if (Nearest && UntilHoof <= 0.f)
+	{
+		UntilHoof = FMath::FRandRange(0.05f, 0.11f);
+		Ring(Hit::Hoof, Nearest->At, 0.9f, 7000.f, FMath::FRandRange(0.7f, 1.f));
+	}
+	if (const int32 Ride = hz::host::charging(M); Ride >= 0 && Ride != Warned && bOn && Part >= 0 && !Battle->Plan.storm && Nearest)
+	{
+		Ring(Hit::Horn, Nearest->At, 0.9f, 30000.f, 1.25f);
+		Word = Warned < 0 ? TEXT("You feel it in the ground before you hear it. Horses.") : TEXT("The horses are coming round again.");
+		Warned = Ride;
+	}
+	if (bOn && !bDone && SinceRidden > 2.2f && !Battle->Plan.storm && hz::host::charging(M) >= 0)
+	{
+		for (const FSpot& S : Spots)
+		{
+			if (!S.bBattle || !S.bRides || S.Way != Way::Run || (PartSide >= 0 && S.Side == PartSide) || FVector::Dist2D(S.At, Eye) > 190.0) { continue; }
+			SinceRidden = 0.f;
+			++Ridden;
+			const FVector From = ((S.At - Eye) * FVector(1, 1, 0)).GetSafeNormal();
+			Ring(Hit::Clash, S.At + FVector(0, 0, 150), 1.f, 7000.f, 0.7f);
+			if (bGuard && Part == Line && (From | Look.Vector()) > 0.2) { ++Blocked; Raised = 0.55f; }
+			else { TakeHit(FMath::FRandRange(0.16f, 0.24f)); }
+			break;
+		}
+	}
+
 	// One of them at a time picks the player out, draws back, and strikes.
 	const bool bBystander = Part < 0, bMercy = Part == Stretcher;
 	if (!bOn || bDone) { Foe = -1; }
@@ -1114,7 +1200,7 @@ void AHorizonHosts::MindPlayer(const hz::Campaign& War, float DeltaTime)
 			const double Stands = Eye.Z - 165.0;
 			for (const FSpot& S : Spots)
 			{
-				if (!S.bBattle || S.Arm != Arm::Spear || (S.Way != Way::Strike && S.Way != Way::Guard && S.Way != Way::Run) || (PartSide >= 0 && S.Side == PartSide) || S.At.Z - Stands > (bStorm ? 220.0 : 150.0) || Stands - S.At.Z > 150.0) { continue; }
+				if (!S.bBattle || S.bRides || S.Arm != Arm::Spear || (S.Way != Way::Strike && S.Way != Way::Guard && S.Way != Way::Run) || (PartSide >= 0 && S.Side == PartSide) || S.At.Z - Stands > (bStorm ? 220.0 : 150.0) || Stands - S.At.Z > 150.0) { continue; }
 				if (const double Far = FVector::Dist2D(S.At, Eye); Far < Least) { Least = Far; Foe = S.Key; FoeFor = 0.f; }
 			}
 		}

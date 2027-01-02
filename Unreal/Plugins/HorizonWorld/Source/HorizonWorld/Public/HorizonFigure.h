@@ -99,6 +99,9 @@ BeastBody assemble(int kind, float stride, float pace, float graze, float rest, 
 void spread(BeastBody& body, int kind, float beat, float glide);
 /** A saddle and its blanket, for a horse. It goes on the trunk. */
 Mesh saddle();
+/** What a ridden horse wears on its head, and the reins from there to the saddle. Both move with the head. */
+Mesh bridle();
+Mesh reins();
 /** How high the back of it is, where somebody would sit. */
 float backOf(int kind);
 /** How far one full cycle of the legs carries it. */

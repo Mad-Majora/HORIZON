@@ -563,6 +563,42 @@ std::string thanks(uint32_t who, bool foe)
 }
 
 // ---------------------------------------------------------------- battles
+namespace
+{
+/** A ride out from the end of the line and back, t from 0 to 1, for whoever leads it. A runs back from the other army and B outwards from the middle. */
+float between(float a, float b, float t) { return a + (b - a) * t; }
+struct Ridden { float a = 0, b = 0, toA = -1, toB = 0; };
+Ridden ride(float homeA, float homeB, float markA, float markB, float t)
+{
+	struct P2 { float a, b; };
+	const float in = std::clamp(markB, homeB - 41, homeB);  // further in than that is further than a horse goes
+	const std::array<P2, 11> way{{{homeA, homeB}, {homeA - 14, homeB - 0.5f}, {markA + 11, between(in, homeB, 0.3f)}, {markA, in}, {markA - 11, between(in, homeB, 0.15f)}, {markA - 19, between(in, homeB, 0.6f) + 4}, {markA - 17, homeB + 12}, {markA - 4, homeB + 19}, {homeA * 0.6f, homeB + 18}, {homeA + 3, homeB + 13}, {homeA + 7, homeB + 4}}};
+	constexpr int N = 11, Fine = 8;
+	auto at = [&](int i, float u)
+	{
+		const P2 &p = way[static_cast<size_t>((i + N - 1) % N)], &q = way[static_cast<size_t>(i % N)], &r = way[static_cast<size_t>((i + 1) % N)], &s = way[static_cast<size_t>((i + 2) % N)];
+		auto one = [u](float w, float x, float y, float z) { return 0.5f * (2 * x + (y - w) * u + (2 * w - 5 * x + 4 * y - z) * u * u + (3 * x - w - 3 * y + z) * u * u * u); };
+		return P2{one(p.a, q.a, r.a, s.a), one(p.b, q.b, r.b, s.b)};
+	};
+	std::array<P2, N * Fine + 1> path;
+	std::array<float, N * Fine + 1> gone;
+	gone[0] = 0;
+	for (int i = 0; i <= N * Fine; ++i)
+	{
+		const size_t k = static_cast<size_t>(i);
+		path[k] = at(i / Fine, f(i % Fine) / Fine);
+		if (i) { gone[k] = gone[k - 1] + std::hypot(path[k].a - path[k - 1].a, path[k].b - path[k - 1].b); }
+	}
+	// Off from a stand, and pulled up again at the end.
+	constexpr float Gather = 0.16f;
+	t = std::clamp(t, 0.0f, 1.0f);
+	const float full = 1 / (1 - Gather), part = t < Gather ? full * t * t / (2 * Gather) : t > 1 - Gather ? 1 - full * (1 - t) * (1 - t) / (2 * Gather) : full * (t - Gather / 2), want = part * gone.back();
+	const size_t k = std::clamp<size_t>(static_cast<size_t>(std::lower_bound(gone.begin(), gone.end(), want) - gone.begin()), 1, path.size() - 1);
+	const float u = (want - gone[k - 1]) / std::max(0.001f, gone[k] - gone[k - 1]), da = path[k].a - path[k - 1].a, db = path[k].b - path[k - 1].b, d = std::max(0.001f, std::hypot(da, db));
+	return {between(path[k - 1].a, path[k].a, u), between(path[k - 1].b, path[k].b, u), da / d, db / d};
+}
+}
+
 Soldier fighter(const Battle& battle, int side, int who, float minute)
 {
 	Soldier s;
@@ -570,11 +606,12 @@ Soldier fighter(const Battle& battle, int side, int who, float minute)
 	const float way = side ? 1.0f : -1.0f, l = luck(battle.seed, who, side), m = luck(battle.seed, who, side + 2), ahead = side ? Tau / 2 : 0.0f;
 	s.yaw = ahead;
 	const bool lost = battle.won != side;
-	const int archers = men / 5, line = men - 1 - archers, files = std::clamp(std::max(battle.men[0], battle.men[1]) / 4, 12, 58);
+	const int archers = men / 5, horses = horsemen(men), line = men - 1 - archers - horses, files = std::clamp(std::max(battle.men[0], battle.men[1]) / 4, 12, 58);
 	float deep = 0, across = 0;
 	if (who == 0) { s.arm = Arm::Captain; s.rides = true; deep = 15; across = 2; }
 	else if (who <= line) { const int k = who - 1, full = std::min(files, line); across = (f(k % full) - f(full - 1) / 2) * 1.02f; deep = f(k / full) * 1.35f; }
-	else { const int k = who - line - 1, n = std::min(files, std::max(1, archers)); s.arm = Arm::Bow; across = (f(k % n) - f(n - 1) / 2) * 1.35f + 0.5f; deep = 8.5f + 1.7f * f(k / n); }
+	else if (who <= line + horses) { const int k = who - line - 1; s.rides = true; across = way * ((f(std::min(files, line)) - 1) * 0.51f + 9 + f(k % 3) * 1.9f); deep = 4 + f(k / 3) * 3.1f; }
+	else { const int k = who - line - horses - 1, n = std::min(files, std::max(1, archers)); s.arm = Arm::Bow; across = (f(k % n) - f(n - 1) / 2) * 1.35f + 0.5f; deep = 8.5f + 1.7f * f(k / n); }
 	across += (l - 0.5f) * 0.3f; deep += (m - 0.5f) * 0.3f;
 	const float step = battle.pace;  // real seconds in a minute, so that nobody is faster than legs allow
 
@@ -582,13 +619,28 @@ Soldier fighter(const Battle& battle, int side, int who, float minute)
 	const float home = 78, leave = FormsUp + 6 * l;
 	const float push = ease((minute - Meets) / (Breaks - Meets)) * 7 * (battle.won ? -1.0f : 1.0f) + 1.6f * std::sin(minute * 0.9f + across * 0.12f) * ease((minute - Meets) / 3) * (1 - ease((minute - Breaks) / 2));
 	const float front = Apart + deep, met = (s.arm == Arm::Spear ? 0.85f + deep * 0.9f : s.arm == Arm::Bow ? 15 + deep * 0.8f : 19);
-	const float fall = lost ? 0.34f : 0.16f, when = Meets + 0.6f + (Breaks - Meets) * luck(battle.seed, who, side + 4) * (lost ? 1.05f : 0.95f);
-	const bool falls = who > 0 && s.arm == Arm::Spear && luck(battle.seed, who, side + 6) < fall * 1.25f;
+	const float fall = lost ? 0.34f : 0.16f, when = Meets + 0.6f + (Breaks - Meets) * luck(battle.seed, who, side + 4) * (lost ? 0.96f : 0.9f);
+	const bool falls = who > 0 && !s.rides && s.arm == Arm::Spear && luck(battle.seed, who, side + 6) < fall * 1.25f;
 	if (minute < leave) { s.x = way * (home + deep); s.y = across; s.way = Way::Stand; return s; }
 	const float walked = (minute - leave) * step * 1.25f, far = home + deep - front;
 	if (walked < far) { s.x = way * (home + deep - walked); s.y = across; s.way = Way::March; return s; }
 	s.y = across;
 	if (minute < 0) { s.x = way * front; s.way = minute > -4 && s.arm != Arm::Captain ? Way::Guard : Way::Stand; return s; }
+	if (s.rides && who > 0 && minute < Breaks + l * 1.5f)
+	{
+		// They wait at the end of the line, go out in a wedge, and come back to the same place.
+		const int k = who - line - 1, now = charging(minute);
+		const float lead = front - f(k / 3) * 3.1f, side2 = (f(k % 3) - 1) * 1.9f, homeB = std::fabs(across) - side2;
+		s.x = way * front; s.way = Way::Guard;
+		const float t = now < 0 ? 0 : (minute - Charges[now] - f(k / 3) * 0.1f - 0.02f * f(k % 3)) / ChargeTakes;
+		if (t <= 0 || t >= 1) { return s; }
+		const Ridden r = ride(lead, homeB, battle.marked[side] ? battle.markX[side] * way : 0.5f, battle.marked[side] ? battle.markY[side] * way : homeB - 14, t);
+		// Turned with the way they are going, out of the shape they stood in and back into it.
+		const float still = 1 - ease(t / 0.14f) * ease((1 - t) / 0.14f);
+		const float a = r.a + still * (front - lead) + (1 - still) * r.toB * side2, b = r.b + still * side2 - (1 - still) * r.toA * side2;
+		s.x = way * a; s.y = way * b; s.yaw = std::atan2(way * r.toB, way * r.toA); s.way = Way::Run;
+		return s;
+	}
 	const float moment = falls ? std::min(minute, when) : minute, close = ease(moment / Meets);
 	s.x = way * (front + (met - front) * close) + push * (falls ? ease((moment - Meets) / (Breaks - Meets)) : 1.0f);
 	if (minute < Meets) { s.way = s.arm == Arm::Bow ? (close < 0.25f || close > 0.75f ? Way::Shoot : Way::March) : s.arm == Arm::Captain ? Way::March : minute > Meets * 0.45f ? Way::Run : Way::March; return s; }
@@ -602,7 +654,8 @@ Soldier fighter(const Battle& battle, int side, int who, float minute)
 	}
 	const float since = minute - Breaks - l * 1.5f;
 	if (!lost) { s.way = since < 9 && s.arm != Arm::Captain ? Way::Cheer : Way::Stand; return s; }
-	s.x += way * since * step * (3.1f + m); s.y += (l - 0.5f) * since * 4; s.yaw = ahead + Tau / 2; s.way = std::fabs(s.x) > 135 ? Way::Gone : Way::Run;
+	if (s.rides && who > 0) { s.x = way * front; }
+	s.x += way * since * step * (3.1f + m) * (s.rides ? 2.2f : 1.0f); s.y += (l - 0.5f) * since * 4; s.yaw = ahead + Tau / 2; s.way = std::fabs(s.x) > 135 ? Way::Gone : Way::Run;
 	return s;
 }
 

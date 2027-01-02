@@ -22,6 +22,7 @@
 #include "HorizonBeasts.h"
 #include "HorizonHosts.h"
 #include "HorizonWork.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -90,6 +91,8 @@ const FView Views[] = {
 	{ TEXT("z-on-the-wall"), 10.2f, FVector(0, 0, 0), -24.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
 	{ TEXT("S-over-the-wall"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
 	{ TEXT("u-in-the-line"), 10.2f, FVector(-330, 250, 168), -4.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Rank },
+	// Horsemen going through the end of the line.
+	{ TEXT("A-horses-charge"), 10.2f, FVector(0, 0, 190), -3.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Line },
 	// Something has come out of the long grass.
 	{ TEXT("v-wolves"), 16.6f, FVector(0, 0, 168), -9.f, 0.f, Sky(0.35f, 0.3f), false, false, 0.f, EFind::Wolves },
 	{ TEXT("w-bear"), 8.4f, FVector(0, 0, 168), -6.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Bear },
@@ -505,6 +508,7 @@ bool AHorizonPhotographer::SetUpShot()
 	for (TActorIterator<AHorizonHosts> Hosts(GetWorld()); Hosts; ++Hosts)
 	{
 		Hosts->StopPretending();
+		FApp::SetUseFixedTimeStep(false);
 		if (View.Find < EFind::Army || View.Find > EFind::Gate) { continue; }
 		const int32 Town = Sim->GetHomeIndex();
 		hz::Campaign War;
@@ -528,6 +532,10 @@ bool AHorizonPhotographer::SetUpShot()
 			Aim.Yaw = (At - Where).Rotation().Yaw;
 		};
 		float Minute = 0.f;
+		// Nobody gallops in a still moment, so for that picture time goes by as it would in play.
+		const bool bCharge = View.Name[0] == TEXT('A');
+		FApp::SetUseFixedTimeStep(bCharge);
+		if (bCharge) { FApp::SetFixedDeltaTime(1.0 / 30.0); }
 		if (View.Find == EFind::Army) { War.hosts[0].doing = hz::March::Siege; Look(Hosts->GetCamp(Town, 0), (Sim->GetTownOrigin(Town) + FVector(26800, 26800, 0) - Hosts->GetCamp(Town, 0)).Rotation().Yaw); }
 		if (View.Find == EFind::Line || View.Find == EFind::Rank || View.Find == EFind::Ladders)
 		{
@@ -540,6 +548,14 @@ bool AHorizonPhotographer::SetUpShot()
 			Look(Field, Turn);
 			if (View.Name[0] == TEXT('z')) { War.part = static_cast<int8_t>(hz::WarDeed::Line); War.partSide = static_cast<int8_t>(1 - Clash.side); Minute = 15.f; }
 			if (View.Name[0] == TEXT('S')) { War.sworn = War.partSide = Clash.side; War.part = static_cast<int8_t>(hz::WarDeed::Line); Minute = 11.f; }
+			if (bCharge)
+			{
+				Minute = 8.3f - static_cast<float>(SettleFrames / 30.0 * Sim->MinutesPerSecond);
+				const FRotator Across(0, Turn, 0);
+				Where = Field + Across.RotateVector(FVector(-600, 1900, 0));
+				Where.Z = Sim->GetLandHeight(Where) + View.Offset.Z;
+				Aim.Yaw = (Field + Across.RotateVector(FVector(1200, 3000, 0)) - Where).Rotation().Yaw;
+			}
 			if (View.Find == EFind::Rank) { War.sworn = War.partSide = 0; War.part = static_cast<int8_t>(hz::WarDeed::Line); Minute = 9.f; }
 		}
 		if (View.Find == EFind::Road)

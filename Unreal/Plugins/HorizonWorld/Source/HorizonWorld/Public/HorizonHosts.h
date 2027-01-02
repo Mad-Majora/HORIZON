@@ -83,14 +83,17 @@ public:
 	int32 GetSaved() const { return Saved; }
 	int32 GetBlows() const { return Blows; }
 	int32 GetBlocked() const { return Blocked; }
+	/** How many are galloping just now, and how often one of them has ridden at the player. */
+	int32 GetCharging() const { return Galloping; }
+	int32 GetRidden() const { return Ridden; }
 
 private:
-	struct FStance { hz::figure::Pose Pose; FVector At = FVector::ZeroVector; float Yaw = 0.f, Stride = 0.f; uint64 Seen = 0; bool bPosed = false, bNew = true; };
+	struct FStance { hz::figure::Pose Pose; FVector At = FVector::ZeroVector; float Yaw = 0.f, Stride = 0.f, Pace = 0.f; uint64 Seen = 0; bool bPosed = false, bNew = true; };
 	struct FCamp { TArray<hz::host::Thing> Things; int32 Men = -1, Guns = -1; bool bSiege = false; };
 	struct FBattle { hz::host::Battle Plan; double Starts = 0.0; bool bSettled = false; std::vector<hz::host::Foot> Feet; FVector2D From = FVector2D::ZeroVector; bool bFence = false; bool bHorn = false, bEnd = false; float Minute = -99.f; };
 	struct FShot { FVector At, Speed; double Until = 0.0; };
 
-	FHorizonCrowd Parts[hz::figure::Bits], Kits[hz::host::Kits], Gears[hz::host::Gears], Horse[hz::figure::Limbs], Saddle;
+	FHorizonCrowd Parts[hz::figure::Bits], Kits[hz::host::Kits], Gears[hz::host::Gears], Horse[hz::figure::Limbs], Saddle, Bridle, Reins;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Skin;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Doors;
 	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> Bars;
@@ -101,7 +104,7 @@ private:
 	TMap<int32, FStance> Stances;
 	TArray<FShot> Shots;
 	/** Everybody drawn this frame who is near enough to matter to the player. */
-	struct FSpot { int32 Key = -1; FVector At = FVector::ZeroVector; int32 Side = 0; hz::host::Arm Arm = hz::host::Arm::Spear; hz::host::Way Way = hz::host::Way::Stand; bool bBattle = false; };
+	struct FSpot { int32 Key = -1; FVector At = FVector::ZeroVector; int32 Side = 0; hz::host::Arm Arm = hz::host::Arm::Spear; hz::host::Way Way = hz::host::Way::Stand; bool bBattle = false, bRides = false; };
 	struct FDown { FVector At; float Yaw; double Since = 0.0; };
 	struct FLoosed { int32 Key; double Until; bool bHits; };
 	static constexpr float TendTime = 2.2f;
@@ -124,6 +127,8 @@ private:
 	int32 NearLadder(const FBattle& Battle, int32 Town, double& OutFar) const;
 	FVector HeadOf(const FBattle& Battle, int32 Town, int32 Ladder, double In) const;
 	bool bAtop = false, bToldOver = false;
+	int32 Galloping = 0, Ridden = 0, Warned = -1;
+	float SinceRidden = 9.f, UntilHoof = 0.f;
 	bool bArmed = false, bGuard = false, bDrawingBattle = false, bDone = false;
 	TOptional<hz::Campaign> Pretended;
 	TWeakObjectPtr<AHorizonFire> Fire;
