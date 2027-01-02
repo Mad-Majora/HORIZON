@@ -646,12 +646,20 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 					Wait(0.2f);
 					AddInfo(Hosts->GetOrders());
 					TestTrue(TEXT("Armed, at the foot of the wall"), Hosts->IsArmed() && !Hosts->IsOver());
-					UHorizonClimb* Arms = Me->FindComponentByClass<UHorizonClimb>();
 					const float Begun = Hosts->GetBlows();
-					for (float T = 0.f; T < 14.f && !Hosts->IsOver(); T += 0.05f) { Arms->Update(0.05f, -Out, true, true); Wait(0.05f); }
-					AddInfo(FString::Printf(TEXT("Up the wall: %s, %.0f blows on the way"), Hosts->IsOver() ? TEXT("over") : TEXT("not over"), Hosts->GetBlows() - Begun));
+					FString Trail;
+					Me->AddMovementInput(-Out, 1.f);
+					Me->Leap();
+					for (int32 Count = 0; Count < 14 && !Hosts->IsOver(); ++Count)
+					{
+						Pass(1.f, [&] { if (!Hosts->IsOver()) { Me->AddMovementInput(-Out, 1.f); } });
+						const FVector Gone = Me->GetActorLocation() - FVector(0, 0, Half) - Base;
+						Trail += FString::Printf(TEXT("%.0f up, %.0f in, %s. "), Gone.Z, Gone | -Out, Me->GetClimb()->IsBusy() ? TEXT("climbing") : *Me->GetCharacterMovement()->GetMovementName());
+					}
+					Me->EndLeap();
+					Wait(0.5f);
+					AddInfo(FString::Printf(TEXT("Up the wall: %s%s, %.0f blows on the way"), *Trail, Hosts->IsOver() ? TEXT("over") : TEXT("not over"), Hosts->GetBlows() - Begun));
 					TestTrue(TEXT("The wall can be climbed"), Hosts->IsOver());
-					Arms->LetGo();
 					const int32 Were = Hosts->GetFelled();
 					Hosts->Guard(true);
 					Pass(6.f, [&] { if (Hosts->FindNear(Me->GetActorLocation(), false, Enemy) >= 0) { Mind->SetControlRotation((Enemy + FVector(0, 0, 110) - Me->GetActorLocation() - FVector(0, 0, 75)).Rotation()); } });
