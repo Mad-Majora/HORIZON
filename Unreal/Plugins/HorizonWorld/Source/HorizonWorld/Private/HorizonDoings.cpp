@@ -656,6 +656,26 @@ void spireSheet(Region& region, std::vector<Sheet>& all)
 	keep(all, std::move(give));
 }
 
+// A black dog follows somebody who is in danger. Nothing here unless one does.
+void dogSheet(Region& region, std::vector<Sheet>& all)
+{
+	Region* r = &region;
+	if (region.omen().state != DogState::Near) { return; }
+	const std::string no = region.dogRefusal();
+	Sheet dog{"A black dog", region.omen().opening + " " + region.dogText() + (no.empty() ? "" : " " + no), {}};
+	for (char& c : dog.note) { if (c == '\n') { c = ' '; } }
+	if (no.empty())
+	{
+		dog.list.push_back({"Follow the dog", [r] { return r->followDog(); }});
+		if (region.omen().soul != kPlayerSoul)
+		{
+			dog.list.push_back({"Tell them to be careful", [r] { return r->warnDog(); }});
+			dog.list.push_back({"Stay with them tonight", [r] { return r->stayBy(); }});
+		}
+	}
+	keep(all, std::move(dog));
+}
+
 // What the player has been asked to, and what they have said they will do.
 void promiseSheet(Region& region, std::vector<Sheet>& all)
 {
@@ -998,7 +1018,7 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 	keep(all, std::move(self));
 	spoilSheet(region, all);
 	powerSheets(region, all);
-	if (!outside) { startSheet(region, all); spireSheet(region, all); promiseSheet(region, all); huntSheets(region, all); }
+	if (!outside) { startSheet(region, all); spireSheet(region, all); dogSheet(region, all); promiseSheet(region, all); huntSheets(region, all); }
 	if (!outside || region.byArmy()) { warSheet(region, all); }
 	if (!outside) { crownSheet(region, all); }
 	if (const int32_t call = region.summons(); call >= 0)

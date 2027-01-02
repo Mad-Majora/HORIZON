@@ -322,6 +322,7 @@ std::string Region::passOn(int32_t soul, bool dies) {
     if (hand >= 0) { k.rank[hand] = static_cast<uint8_t>(rank); k.standing[hand] = std::max(k.standing[hand], rank == 3 ? 72.0f : rank == 2 ? 40.0f : 10.0f); } }
   { Animals& k = *kept_; k.riding = -1; k.wooed.clear(); k.hatches = 0; for (Animal& a : k.list) { if (a.owner == soul) { a.owner = kPlayerSoul; a.with = false; } else if (a.owner == kPlayerSoul) { a.trust *= child ? 0.8f : 0.5f; a.grudge *= 0.3f; a.with = false; a.town = static_cast<int16_t>(H); } if (a.waits == kPlayerSoul) a.waits = f.soul; if (a.waits == soul) { a.waits = -1; a.owner = kPlayerSoul; } } }
   { Nearness& k = *near_; k.outings.clear(); k.told.clear(); k.hoped.clear(); k.notes.clear(); }  // what was said to one person is not said to the next
+  if (omen_->soul == soul || omen_->soul == kPlayerSoul) { omen_->state = DogState::None; omen_->soul = -1; }
   { Vigil& k = *vigil_; const auto same = [&](int32_t s) { return s == soul; };
     k.strangers.clear(); k.friend_ = k.about = -1; k.willing.erase(std::remove_if(k.willing.begin(), k.willing.end(), same), k.willing.end()); if (k.gave == kPlayerSoul) k.gave = f.soul; if (k.gone == soul) k.gone = kPlayerSoul; if (k.gave == soul) k.gave = kPlayerSoul; }
   wilds_->craft *= child ? 0.4f : 0.15f; depths_->nerve *= 0.3f; wary_ = 0; w.dying = 0; w.chosen = -1; w.line.push_back(f);

@@ -332,6 +332,8 @@ DeedResult Region::workJob(int32_t id, int way) {
   }
 }
 
+void Region::callOff(int32_t id) { Broker b(*this); if (Job* j = b.job(id); j && live(*j)) { j->taker = -1; b.finish(*j, false); } }
+
 DeedResult Region::warnOf(int32_t id) {  // tell whoever it is aimed at
   sync(); const Job* k = guilds_->find(id); if (!k || !live(*k) || (k->kind != JobKind::Kill && k->kind != JobKind::Steal && k->kind != JobKind::Curse) || k->target == kPlayerSoul) return {false, "There is nobody to warn."}; if (player_ != k->town || outside_ || depths_->inside >= 0) return {false, kNotHere}; const std::vector<int32_t> here = jobsHere(); if (std::find(here.begin(), here.end(), id) == here.end()) return {false, "There is nobody to warn."};
   Town& c = at(player_); const Id bid = k->place >= 0 ? c.L(k->place).business : None, them = k->target >= 0 ? c.localOf(k->target) : bid >= 0 ? c.B(bid).owner : None; if (them < 0 || c.P(them).household < 0) return {false, "There is nobody to warn."}; const DeedResult near = c.approach(them); if (!near.ok) return near; if (c.asleep(c.P(them))) return {false, c.P(them).given + " is asleep."}; c.advance(10); sync();

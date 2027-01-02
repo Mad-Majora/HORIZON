@@ -47,7 +47,7 @@ struct RegionConfig { uint64_t seed = 1; bool aging = true; int towns = 3, villa
 struct RegionNews { Minute t; int town; int32_t event; };
 
 class Region {
-  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker; friend struct Keeper; friend struct Marshal; friend struct Confidant; friend struct Lamplighter;
+  friend struct Intrigue; friend struct Wildlife; friend struct Delving; friend struct Weave; friend struct Casting; friend struct Surveyor; friend struct Herald; friend struct Court; friend struct Revel; friend struct Broker; friend struct Keeper; friend struct Marshal; friend struct Confidant; friend struct Lamplighter; friend struct Houndsman;
  public:
   explicit Region(const RegionConfig& cfg);
   Region() = default;
@@ -319,6 +319,14 @@ class Region {
   DeedResult meetAgain(Id who);                         // once a day
   std::string spireLook(bool seen) const;               // empty while it has never gone out
   void spireShown() { vigil_->shown = true; }           // the player has been told about the night
+  // Black dogs: somebody is in danger soon. omen.cpp
+  const Omen& omen() const { return *omen_; }
+  std::string dogText() const;                          // what the player knows about it, or empty
+  std::string dogRefusal() const;                       // why nothing can be done from here, or empty
+  DeedResult followDog();                               // at night: where the danger is
+  DeedResult warnDog();                                 // tell whoever it follows. They may not listen
+  DeedResult stayBy();                                  // be there when it comes
+  void dogShown() { omen_->shown = true; }              // the player has been told that it was seen
   std::vector<int32_t> myAnimals() const;
   std::vector<int32_t> animalsHere() const;             // other people's, and ones left behind, where the player stands
   std::vector<int32_t> waitingHere() const;             // all over this town: whoever they belong to is not coming back
@@ -489,6 +497,10 @@ class Region {
   void handsHourly(int hour);
   bool handsSound() const;
   void openKept(uint64_t seed);
+  void openOmen(uint64_t seed);
+  void omenHourly(int hour);
+  void callOff(int32_t job);                            // guild.cpp: it will not be done now
+  bool omenSound() const;
   void openVigil(uint64_t seed);
   void vigilHourly(int hour);
   bool climbTo(const std::vector<Id>& with);
@@ -583,6 +595,7 @@ class Region {
   std::unique_ptr<Animals> kept_;
   std::unique_ptr<Nearness> near_;
   std::unique_ptr<Vigil> vigil_;
+  std::unique_ptr<Omen> omen_;
   std::unique_ptr<Campaign> war_;
   std::vector<int32_t> chronicled_;                     // the last event in each town that has been considered
   int player_ = -1;

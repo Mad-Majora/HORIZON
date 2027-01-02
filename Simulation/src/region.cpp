@@ -226,7 +226,7 @@ Region::Region(const RegionConfig& cfg) {
   bindFamilies(); tracePeople(); commemorate(); raisePowers(); fillWilds(); openDepths(); wakeMagic();
   life_ = std::make_unique<Life>(); life_->dice = mix64(cfg.seed ^ 0x4c494645ULL); for (auto& t : towns_) t->life_ = life_.get();
   raiseLandmarks(cfg.seed); craft_ = std::make_unique<Craft>(); craft_->dice = mix64(cfg.seed ^ 0x4352414654ULL); for (auto& t : towns_) t->craft_ = craft_.get(); homestead_ = std::make_unique<Homestead>(); homestead_->dice = mix64(cfg.seed ^ 0x484f555345ULL); realm_ = std::make_unique<Realm>(); realm_->dice = mix64(cfg.seed ^ 0x5245414c4dULL);
-  stirStrife(cfg.seed); openCourts(cfg.seed); openCustoms(cfg.seed); openHands(cfg.seed); openKept(cfg.seed); raiseWar(cfg.seed); openNear(cfg.seed); openVigil(cfg.seed);
+  stirStrife(cfg.seed); openCourts(cfg.seed); openCustoms(cfg.seed); openHands(cfg.seed); openKept(cfg.seed); raiseWar(cfg.seed); openNear(cfg.seed); openVigil(cfg.seed); openOmen(cfg.seed);
 }
 
 Minute Region::nextStop(Minute end) const { Minute s = (now_ / 60 + 1) * 60; const Minute v = now_ - now_ % kDay + kVerdictAt; if (now_ < v) s = std::min(s, v); return std::min(s, end); }
@@ -272,7 +272,7 @@ void Region::hourly() {
   if (hour == 7) { visits(); if (d.weekday == kMarketDay) marketDay(); }
   if (hour == 8) movers();
   if (hour == 11) strifeDaily();
-  courts(hour); revels(hour); handsHourly(hour); tending(hour); campaigning(hour); neighbourly(hour); vigilHourly(hour);
+  courts(hour); revels(hour); handsHourly(hour); tending(hour); campaigning(hour); neighbourly(hour); vigilHourly(hour); omenHourly(hour);
   if (hour == 17) homesteads();
   if (hour == 6 || hour == 8 || hour == 9 || hour == 18) settlements();
   if (hour == 1 && d.weekday == 0) for (size_t i = 0; i < towns_.size(); ++i) { if (sites_[i].kind != SiteKind::City) towns_[0]->treasury_ += towns_[i]->crown_; towns_[i]->crown_ = 0; }  // the crown spends in its city
