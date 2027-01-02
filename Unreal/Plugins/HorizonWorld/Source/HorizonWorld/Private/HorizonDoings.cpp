@@ -673,6 +673,12 @@ void warSheet(Region& region, std::vector<Sheet>& all)
 	war.list.push_back({"Ask about the armies", [r] { return said(r->hostText(0) + " " + r->hostText(1)); }});
 	for (const WarDeed k : region.warDeeds())
 	{
+		// A battle in the open is fought by standing in it.
+		if (const Clash* c = region.campaign().clash(here); c && !c->storm && (k == WarDeed::Line || k == WarDeed::Bow || k == WarDeed::Stretcher))
+		{
+			if (region.joinRefusal(k).empty()) { war.list.push_back({warDeedName(k), [r, k] { return r->joinBattle(k); }}); }
+			continue;
+		}
 		if (war.list.size() < 9 && region.warRefusal(k).empty()) { war.list.push_back({warDeedName(k), [r, k] { return r->warDeed(k); }, k == WarDeed::OpenGate || k == WarDeed::Leave}); }
 	}
 	keep(all, std::move(war));
@@ -953,7 +959,9 @@ std::vector<Sheet> doingsHere(Region& region, int landmark, Id plot, Bench* benc
 	keep(all, std::move(self));
 	spoilSheet(region, all);
 	powerSheets(region, all);
-	if (!outside) { startSheet(region, all); promiseSheet(region, all); huntSheets(region, all); warSheet(region, all); crownSheet(region, all); }
+	if (!outside) { startSheet(region, all); promiseSheet(region, all); huntSheets(region, all); }
+	if (!outside || region.byArmy()) { warSheet(region, all); }
+	if (!outside) { crownSheet(region, all); }
 	if (const int32_t call = region.summons(); call >= 0)
 	{
 		Sheet trial{"Your trial", region.caseText(call) + " They will hear you between ten and six.", {}};

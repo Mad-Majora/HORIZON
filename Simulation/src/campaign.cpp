@@ -8,6 +8,7 @@ size_t ix(int i) { return static_cast<size_t>(i); }
 std::string num(float v) { return std::to_string(static_cast<int>(v + 0.5f)); }
 constexpr float kEat = 0.12f;                        // what a day's bread for one soldier comes to, measured against what towns keep
 constexpr Minute kDawn = 10 * 60;                     // battles begin when there is light enough and everybody has eaten
+constexpr const char* kPromised = "You have said where you will be.";
 }  // namespace
 
 const char* warRank(int r) { static const char* const n[] = {"soldier", "sergeant", "lieutenant"}; return n[clampi(r, 0, 2)]; }
@@ -181,6 +182,18 @@ struct Marshal {
   int partOf(const Clash& c) const { const Hold q = w.hold(c.town); return c.storm ? (w.sworn == c.side ? c.side : 1 - c.side) : w.sworn < 0 && q.shut ? 1 - q.by : w.sworn; }  // whose side they would be on, or -1. In a storm everybody is on the wall, and a town that has been shut in goes out to meet whoever comes to help
   int slipTo() { const int t = r.player_; if (gate().shut) { int to = -1, top = 99999; for (const Road& q : r.roads_) if (q.a == t || q.b == t) { const int o = q.a == t ? q.b : q.a; const int m = static_cast<int>(q.effort * 12.5f); if (!H(o).shut && m < top) { top = m; to = o; } } return to; } for (const Road& q : r.roads_) if (q.a == t || q.b == t) { const int o = q.a == t ? q.b : q.a; if (H(o).shut) return o; } return -1; }
   void seen(Ev k, float amount, int weight) { event(r.player_, k, here().player_, None, amount, weight); }
+  // What a battle leaves behind in whoever stood in it. Wall: whether theirs was the side on the wall
+  std::string after(WarDeed k, int side, bool won, bool wall, int got, const std::string& cut) {
+    static const char* const line[] = {"You remember the noise, and then how quiet it was.", "There was somebody your own age on the other end of it. Neither of you seemed to know what to do next, and then it was over.", "For a long time there is only the back of the person in front of you, and then there isn't.", "You lose a boot in the mud, and never find it."}; static const char* const bow[] = {"You shoot until your fingers bleed. You never see where any of them land.", "From back there it looks like weather.", "You run out of arrows and go looking for more, which is worse."}; static const char* const carry[] = {"You carry eleven people out of it. Nine of them ask you the same question.", "They don't shoot at you, mostly. You stop hearing it after a while.", "One of them makes a joke on the way back. You will remember the joke."};
+    std::string x = k == WarDeed::Line ? line[d.below(4)] : k == WarDeed::Bow ? bow[d.below(3)] : carry[d.below(3)]; x += k == WarDeed::Stretcher ? "" : won ? wall ? " The wall holds." : " You have won, they tell you." : wall ? " The wall doesn't hold." : " You have lost, and are walking away from it, with everybody else who can.";
+    x += " " + losses() + cut; return x + paid(k, side, won, got);
+  }
+  std::string paid(WarDeed k, int side, bool won, int got) {  // what it changes between them and everybody else
+    std::string x; const int t = r.player_; if (got > 0) carried(t, got);
+    if (k != WarDeed::Stretcher) { if (Host* h = host(side); h && w.sworn == side) h->regard = clampf(h->regard + (k == WarDeed::Line ? 16.0f : 9.0f), -100, 100); if (w.sworn == side) { s.regard[side] = clampf(s.regard[side] + 8, -100, 100); w.missed = 0; const uint8_t up = w.battles >= 5 ? 2 : w.battles >= 2 ? 1 : 0; if (up > w.rank) { w.rank = up; x = std::string(" Afterwards they make you a ") + warRank(up) + ", mostly because of who is left."; } } else if (won) seen(Ev::StoodFast, 0, 2); }
+    Person& p = me(); p.joy = clampf(p.joy - 12, 0, 100); p.rest = clampf(p.rest - 30, 0, 100); return x;
+  }
+  void carried(int t, int got) { w.saved += got; for (Host& h : w.hosts) if (h.at == t || h.to == t) { h.regard = clampf(h.regard + 14, -100, 100); h.hurt = std::max(0.0f, h.hurt - static_cast<float>(got)); h.men += static_cast<float>(got) * 0.5f; } Hold& q = H(t); q.dead = std::max(0.0f, q.dead - static_cast<float>(got) * 0.5f); seen(Ev::CarriedOut, static_cast<float>(got), 2); }
 };
 
 void Region::raiseWar(uint64_t seed) { war_ = std::make_unique<Campaign>(); war_->dice = mix64(seed ^ 0x57415221ULL); war_->holds.resize(towns_.size()); for (auto& t : towns_) t->war_ = war_.get(); }
@@ -214,15 +227,15 @@ const char* warDeedName(WarDeed k) {
   return n[clampi(static_cast<int>(k), 0, kWarDeeds - 1)];
 }
 std::vector<WarDeed> Region::warDeeds() const {
-  std::vector<WarDeed> out; if (player_ < 0 || outside_ || depths_->inside >= 0) return out; Marshal g(const_cast<Region&>(*this)); const Host* h = g.near(); const Hold& q = g.gate(); const Clash* c = war_->clash(player_); const bool inside = h && !q.shut;
+  std::vector<WarDeed> out; if (player_ < 0 || (outside_ && !byArmy()) || depths_->inside >= 0) return out; Marshal g(const_cast<Region&>(*this)); const Host* h = g.near(); const Hold& q = g.gate(); const Clash* c = war_->clash(player_); const bool field = outside_, inside = h && (field || !q.shut);
   const auto add = [&](WarDeed k, bool on) { if (on) out.push_back(k); };
   add(WarDeed::Line, c != nullptr); add(WarDeed::Bow, c != nullptr); add(WarDeed::Stretcher, c != nullptr); add(WarDeed::Champion, c != nullptr);
-  add(WarDeed::LetIn, q.by >= 0 && !q.shut); add(WarDeed::KeepOut, q.by >= 0 && !q.shut); add(WarDeed::Walls, q.shut); add(WarDeed::Smuggle, q.shut); add(WarDeed::OpenGate, q.shut); add(WarDeed::Slip, g.slipTo() >= 0);
+  add(WarDeed::LetIn, !field && q.by >= 0 && !q.shut); add(WarDeed::KeepOut, !field && q.by >= 0 && !q.shut); add(WarDeed::Walls, !field && q.shut); add(WarDeed::Smuggle, !field && q.shut); add(WarDeed::OpenGate, !field && q.shut); add(WarDeed::Slip, !field && g.slipTo() >= 0);
   add(WarDeed::Enlist, inside && war_->sworn < 0); add(WarDeed::Supply, inside); add(WarDeed::Plead, inside && q.banner == h->side); add(WarDeed::Heal, inside && h->hurt > 2); add(WarDeed::Bury, q.dead >= 1); add(WarDeed::Terms, inside && war_->hosts.size() > 1); add(WarDeed::Leave, war_->sworn >= 0); return out;
 }
 std::string Region::warRefusal(WarDeed k) const {
   if (player_ < 0) return "You aren't anywhere.";
-  if (outside_ || depths_->inside >= 0) return "Not from out here.";
+  if ((outside_ && !byArmy()) || depths_->inside >= 0) return "Not from out here.";
   if (wilds_->facing >= 0) return facingText();
   const std::vector<WarDeed> can = warDeeds(); if (std::find(can.begin(), can.end(), k) == can.end()) return "There is no call for that here."; Marshal g(const_cast<Region&>(*this)); const Person& p = g.me(); const Host* h = g.near(); const Clash* c = war_->clash(player_); const int32_t day = g.today(); const int hour = static_cast<int>(now_ % kDay) / 60; const Hold& q = g.gate();
   if (p.jailUntilDay > day) return "You are locked up.";
@@ -230,8 +243,8 @@ std::string Region::warRefusal(WarDeed k) const {
   const bool dark = hour >= 20 || hour < 4;
   switch (k) {
     case WarDeed::Enlist: return h->regard < -25 ? "Captain " + h->captain + " remembers you, and not fondly." : g.here().age(p) < 16 ? "They send you home to your mother." : p.injury > 0.5f ? "They look at how you are standing, and say no." : "";
-    case WarDeed::Line: case WarDeed::Bow: if (g.partOf(*c) < 0) return "This is between soldiers. Enlist first."; if (p.injury > 0.5f) return "You can hardly stand."; [[fallthrough]];
-    case WarDeed::Stretcher: return c->at - now_ > hm(5) ? "It won't begin before ten in the morning. Come back then." : "";
+    case WarDeed::Line: case WarDeed::Bow: if (war_->part >= 0) return kPromised; if (g.partOf(*c) < 0) return "This is between soldiers. Enlist first."; if (p.injury > 0.5f) return "You can hardly stand."; [[fallthrough]];
+    case WarDeed::Stretcher: if (war_->part >= 0) return kPromised; return c->at - now_ > hm(5) ? "It won't begin before ten in the morning. Come back then." : "";
     case WarDeed::Champion: { if (g.partOf(*c) < 0) return "Nobody has asked you to speak for them. Enlist first."; if (p.injury > 0.3f) return "Not in this state."; if (c->at - now_ > hm(14)) return "They will listen in the morning, when they can see what it will cost."; const float e = g.odds(*c); return e < 0.2f || e > 0.8f ? "One side is sure of winning, and laughs at the idea." : ""; }
     case WarDeed::LetIn: case WarDeed::KeepOut: return hour < 7 || hour > 21 ? "Everybody is in bed, or pretending to be." : g.here().outcast() ? "Nobody here will listen to you." : "";
     case WarDeed::Walls: return q.walls > 97 ? "There is nothing left to mend." : hour < 6 || hour > 18 ? "Not in the dark." : p.injury > 0.5f ? "You can't lift anything like this." : "";
@@ -258,12 +271,8 @@ DeedResult Region::warDeed(WarDeed k) {
       int side; { Marshal g(*this); Clash* c = nullptr; for (Clash& x : war_->clashes) if (x.town == t) c = &x; side = g.partOf(*c); war_->part = static_cast<int8_t>(k); war_->partSide = static_cast<int8_t>(side); if (k != WarDeed::Stretcher) c->edge[side] += (k == WarDeed::Line ? 0.05f : 0.03f) + fight * 0.05f + 0.02f * static_cast<float>(war_->rank); }
       const Clash c0 = *war_->clash(t); const int fought = war_->fought; advance(static_cast<int>(std::max<Minute>(1, c0.at - now_))); war_->part = -1; war_->partSide = -1; if (war_->fought == fought || !stillHere()) return {true, "You wait all morning with your heart in your mouth, and nothing happens. Nobody knows why."};
       advance(90); Marshal g(*this); const bool won = war_->last.won == side; ++war_->battles; const bool hurt = k != WarDeed::Stretcher ? g.d.chance(clampf((k == WarDeed::Line ? 0.55f : 0.24f) - fight * 0.12f + (won ? 0.0f : 0.15f), 0.05f, 0.85f)) : g.d.chance(0.08f); const float cut = g.d.range(0.12f, won ? 0.4f : 0.6f);
-      std::string s; static const char* const line[] = {"You remember the noise, and then how quiet it was.", "There was somebody your own age on the other end of it. Neither of you seemed to know what to do next, and then it was over.", "For a long time there is only the back of the person in front of you, and then there isn't.", "You lose a boot in the mud, and never find it."}; static const char* const bow[] = {"You shoot until your fingers bleed. You never see where any of them land.", "From back there it looks like weather.", "You run out of arrows and go looking for more, which is worse."}; static const char* const carry[] = {"You carry eleven people out of it. Nine of them ask you the same question.", "They don't shoot at you, mostly. You stop hearing it after a while.", "One of them makes a joke on the way back. You will remember the joke."};
-      s = k == WarDeed::Line ? line[g.d.below(4)] : k == WarDeed::Bow ? bow[g.d.below(3)] : carry[g.d.below(3)]; s += k == WarDeed::Stretcher ? "" : won ? c0.storm && side != c0.side ? " The wall holds." : " You have won, they tell you." : c0.storm && side != c0.side ? " The wall doesn't hold." : " You have lost, and are walking away from it, with everybody else who can.";
-      s += " " + g.losses(); if (hurt) { harm(t, g.here().player_, turned(cut)); s += cut > 0.35f ? " You are badly hurt." : " Some of the blood is yours."; }
-      if (k == WarDeed::Stretcher) { const int got = 3 + g.d.below(6) + static_cast<int>(magic_->known[static_cast<size_t>(School::Mend)] * 0.08f); war_->saved += got; for (Host& h : war_->hosts) if (h.at == t || h.to == t) { h.regard = clampf(h.regard + 14, -100, 100); h.hurt = std::max(0.0f, h.hurt - static_cast<float>(got)); h.men += static_cast<float>(got) * 0.5f; } Hold& q = g.gate(); q.dead = std::max(0.0f, q.dead - static_cast<float>(got) * 0.5f); g.seen(Ev::CarriedOut, static_cast<float>(got), 2); }
-      else { if (Host* h = g.host(side); h && war_->sworn == side) h->regard = clampf(h->regard + (k == WarDeed::Line ? 16.0f : 9.0f), -100, 100); if (war_->sworn == side) { strife_->regard[side] = clampf(strife_->regard[side] + 8, -100, 100); war_->missed = 0; const uint8_t up = war_->battles >= 5 ? 2 : war_->battles >= 2 ? 1 : 0; if (up > war_->rank) { war_->rank = up; s += std::string(" Afterwards they make you a ") + warRank(up) + ", mostly because of who is left."; } } else if (won) g.seen(Ev::StoodFast, 0, 2); }
-      Person& me = g.me(); me.joy = clampf(me.joy - 12, 0, 100); me.rest = clampf(me.rest - 30, 0, 100); return {true, s}; }
+      std::string cutText; if (hurt) { harm(t, g.here().player_, turned(cut)); cutText = cut > 0.35f ? " You are badly hurt." : " Some of the blood is yours."; }
+      return {true, g.after(k, side, won, c0.storm && side != c0.side, k == WarDeed::Stretcher ? 3 + g.d.below(6) + static_cast<int>(magic_->known[static_cast<size_t>(School::Mend)] * 0.08f) : 0, cutText)}; }
     case WarDeed::Champion: {
       Marshal g(*this); Clash c = *war_->clash(t); const int side = g.partOf(c); const float odds = clampf(0.34f + fight * 0.22f + static_cast<float>(war_->rank) * 0.05f - g.me().injury * 0.5f, 0.06f, 0.88f); const bool won = g.d.chance(odds); const float cut = won ? g.d.range(0, 0.25f) : g.d.range(0.35f, 0.7f); war_->clashes.erase(std::remove_if(war_->clashes.begin(), war_->clashes.end(), [&](const Clash& x) { return x.town == t; }), war_->clashes.end());
       war_->part = static_cast<int8_t>(k); g.resolve(c, won ? side : 1 - side); war_->part = -1; ++war_->battles; harm(t, g.here().player_, turned(cut)); g.seen(Ev::Championed, won ? 1.0f : 0.0f, 3); if (war_->sworn >= 0) strife_->regard[war_->sworn] = clampf(strife_->regard[war_->sworn] + (won ? 25.0f : 5.0f), -100, 100); magic_->mana = clampf(magic_->mana + 1, -99, 99);
@@ -291,6 +300,38 @@ DeedResult Region::warDeed(WarDeed k) {
       if (!g.d.chance(odds)) return {true, "You carry it there, and the answer back, and there is a word in the answer that ruins everything. Captain " + b->captain + " is sorry about the word. They will both read the next one more slowly."};
       const int heir = strife_->arms[1] * (1 + g.leans(0, 1) * 0.003f) > strife_->arms[0] ? 1 : 0; g.seen(Ev::PeaceMade, static_cast<float>(heir), 3); strife_->regard[0] = clampf(strife_->regard[0] + 30, -100, 100); strife_->regard[1] = clampf(strife_->regard[1] + 30, -100, 100); makePeace(heir); g.disband(); return {true, "You go back and forth between two tents until neither of them can remember which insult came first. At four in the morning they both sign it. It is a bad peace, full of holes, and everybody in the Vale is going to live in it. In a year nobody will remember who carried the letters."}; }
   }
+}
+
+// ---- standing in it. The battle itself is still decided at ten, as for everybody else; what the player does there changes who comes home
+bool Region::byArmy() const {
+  if (player_ < 0 || !outside_ || depths_->inside >= 0 || !war_->in(player_)) return false;
+  const Site& s = sites_[ix(player_)];
+  return std::fabs(static_cast<float>(s.x) + 0.5f - cell_.x) < 6 && std::fabs(static_cast<float>(s.y) + 0.5f - cell_.y) < 6;
+}
+std::string Region::joinRefusal(WarDeed k) const {
+  if (k != WarDeed::Line && k != WarDeed::Bow && k != WarDeed::Stretcher) return "That is not done in a line.";
+  const std::vector<WarDeed> can = warDeeds(); if (std::find(can.begin(), can.end(), k) == can.end()) return "There is no battle here.";
+  Marshal g(const_cast<Region&>(*this)); const Clash* c = war_->clash(player_); if (c->storm) return "That will be fought on the wall."; if (war_->part >= 0) return kPromised; if (g.me().jailUntilDay > g.today()) return "You are locked up."; if (k == WarDeed::Stretcher) return "";
+  return g.partOf(*c) < 0 ? "This is between soldiers. Enlist first." : g.me().injury > 0.5f ? "You can hardly stand." : "";
+}
+DeedResult Region::joinBattle(WarDeed k) {
+  sync(); { const std::string no = joinRefusal(k); if (!no.empty()) return {false, no}; } const float fight = armed() + wilds_->craft * 0.008f + beside(false) * 0.3f; Marshal g(*this); Clash* c = nullptr; for (Clash& x : war_->clashes) if (x.town == player_) c = &x;
+  const int side = g.partOf(*c); war_->part = static_cast<int8_t>(k); war_->partSide = static_cast<int8_t>(side); war_->done[static_cast<size_t>(k)] = g.today() + 1; if (k != WarDeed::Stretcher) c->edge[side] += (k == WarDeed::Line ? 0.05f : 0.03f) + fight * 0.05f + 0.02f * static_cast<float>(war_->rank);
+  return {true, k == WarDeed::Line ? "\"Front row, before ten,\" says the sergeant, and gives you a spear and a shield. \"Keep the shield up. Watch the person beside you, and they will watch you.\"" : k == WarDeed::Bow ? "Somebody finds you a bow that nearly fits. \"Behind the line, before ten,\" they say. \"Shoot over our heads, please. Not at them.\"" : "They give you a bag of clean rags and a strip of white cloth for your arm. \"Everybody who is down is ours,\" says the woman who hands them out. \"Whatever coat they have on.\""};
+}
+float Region::struck(float hit) { if (player_ < 0) return 0; Town& c = at(player_); harm(player_, c.player_, turned(hit)); return c.P(c.player_).injury; }
+DeedResult Region::leaveBattle(bool stood, int felled, int saved) {
+  sync(); if (war_->part < 0 || player_ < 0) return {false, ""}; const WarDeed k = static_cast<WarDeed>(war_->part); const int side = war_->partSide; war_->part = war_->partSide = -1; if (k != WarDeed::Line && k != WarDeed::Bow && k != WarDeed::Stretcher) return {false, ""};
+  Marshal g(*this); const Fought& f = war_->last; const bool fought = f.town == player_ && f.day == g.today() && !war_->clash(player_); saved = clampi(saved, 0, 40);
+  if (!stood) {
+    if (!fought || war_->sworn < 0 || war_->sworn != side) return {true, fought ? "They fought without you." : ""};
+    ++war_->missed; if (Host* h = g.host(side)) h->regard = clampf(h->regard - 30, -100, 100); if (war_->missed <= 1) return {true, "They fought without you. Somebody kept a place for you until the horn went."};
+    strife_->regard[side] = clampf(strife_->regard[side] - 30, -100, 100); war_->sworn = -1; war_->rank = war_->missed = 0; return {true, "They fought without you again. Your name has been crossed off, rather hard."};
+  }
+  if (!fought) return {true, "You wait all morning with your heart in your mouth, and nothing happens. Nobody knows why."};
+  ++war_->battles; const bool won = f.won == side; if (Host* h = side >= 0 ? g.host(1 - side) : nullptr; h && felled > 0) { const float n = static_cast<float>(std::min(felled, 30)); h->men = std::max(1.0f, h->men - n); h->hurt += n * 0.8f; }
+  std::string x = k == WarDeed::Stretcher ? "It is over." : won ? "You have won, they tell you." : "You have lost, and everybody who can is walking away from it."; x += " " + g.losses(); if (saved > 0) x += " " + std::string(saved == 1 ? "One more" : num(static_cast<float>(saved)) + " more") + " would have been, without you.";
+  return {true, x + g.paid(k, side, won, saved)};
 }
 
 // What people say while it is going on around them, or empty.

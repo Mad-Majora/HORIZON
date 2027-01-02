@@ -23,11 +23,12 @@
 #include "HorizonCountryside.h"
 #include "HorizonKept.h"
 #include "HorizonReactor.h"
+#include "HorizonClimb.h"
 #include "HorizonHosts.h"
 #include "HorizonSound.h"
 #include "HorizonWork.h"
 #include "horizon/region.h"
-#include "horizon/region.h"
+#include "horizon/strife.h"
 
 // Walks the player's own character through the tavern door, then lifts, throws, talks and climbs.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHorizonWalkTest, "Horizon.Player.Walks",
@@ -360,6 +361,39 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				Sim->StopForcingWeather();
 			}
 
+			// Up the front of the tavern, and onto its roof.
+			{
+				const FVector Aside(-Ahead.Y, Ahead.X, 0);
+				double Best = 0.0;
+				bool bUpThere = false;
+				for (const double Off : { 260.0, -260.0, 380.0, -380.0 })
+				{
+					if (bUpThere) { break; }
+					Me->TeleportTo(Feet + Aside * Off + FVector(0, 0, Half + 10.f), Facing, false, true);
+					Wait(0.4f);
+					Me->AddMovementInput(Ahead, 1.f);
+					Me->Leap();
+					FString Trail;
+					int32 Count = 0;
+					Pass(12.f, [&]
+					{
+						if (Count++ % 12 == 0)
+						{
+							const FVector Gone = Me->GetActorLocation() - FVector(0, 0, Half) - Feet;
+							Trail += FString::Printf(TEXT("%.0f up, %.0f in, %.0f aside, %s%s. "), Gone.Z, Gone | Ahead, Gone | Aside, *Me->GetCharacterMovement()->GetMovementName(), Me->GetClimb()->IsHolding() ? TEXT(", holding") : Me->GetClimb()->IsBusy() ? TEXT(", pulling up") : TEXT(""));
+						}
+						Best = FMath::Max(Best, Me->GetActorLocation().Z - Half - Feet.Z);
+						bUpThere |= Me->GetActorLocation().Z - Half - Feet.Z > 290.0 && Me->GetCharacterMovement()->IsMovingOnGround();
+						if (!bUpThere) { Me->AddMovementInput(Ahead, 1.f); }
+					});
+					Me->EndLeap();
+					AddInfo(Trail);
+				}
+				TestTrue(FString::Printf(TEXT("The player climbs onto a roof (%.0f cm up)"), Best), bUpThere);
+				Me->TeleportTo(Feet + FVector(0, 0, Half + 5.f), Facing, false, true);
+				Wait(0.5f);
+			}
+
 			// Set light to a crate with a broken lamp, put it out with a pail, and then let a fire take the house.
 			TActorIterator<AHorizonReact> React(World);
 			FHorizonWeather Calm;
@@ -422,6 +456,21 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				Wait(0.3f);
 				AddInfo(FString::Printf(TEXT("Two camps: %d soldiers and %d tents, carts and fires"), Hosts->GetCount(), Hosts->GetGearCount()));
 				TestTrue(TEXT("Both armies are in camp"), Hosts->GetCount() > 50 && Hosts->GetGearCount() > 40);
+				{
+					// Anybody in the camp has something to say.
+					const FVector Eye = Hosts->GetCamp(Here, 0) + FVector(0, 0, 165);
+					Me->TeleportTo(Eye, Facing, false, true);
+					Wait(0.3f);
+					int32 Who = -1;
+					for (int32 K = 0; K < 24 && Who < 0; ++K) { Who = Hosts->FindSoldier(Eye, FRotator(-10, K * 15.0, 0).Vector(), 2500.f); }
+					FString Name, Deed;
+					if (TestTrue(TEXT("A soldier can be spoken to"), Who >= 0 && Hosts->GetSoldier(Who, Name, Deed)))
+					{
+						const FString Said = Hosts->Use(Who);
+						AddInfo(Name + TEXT(": ") + Said);
+						TestTrue(TEXT("They answer"), Said.Len() > 10);
+					}
+				}
 				hz::Clash Clash;
 				Clash.town = static_cast<int16_t>(Here);
 				Clash.at = static_cast<hz::Minute>(Sim->GetMinutes());
@@ -433,6 +482,63 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				TestTrue(TEXT("They fight"), Hosts->GetFightingCount() > 40);
 				TestTrue(TEXT("Some fall"), Hosts->GetFallenCount() > 3 && Hosts->GetFallenCount() < 90);
 				TestTrue(TEXT("The battle is heard"), static_cast<bool>(Ears) && Ears->GetHeard(hz::noise::Hit::Clash) > 0);
+
+				// The player takes a place in the front line.
+				War.sworn = 0;
+				War.part = static_cast<int8_t>(hz::WarDeed::Line);
+				War.partSide = 0;
+				Hosts->StopPretending();
+				Hosts->Pretend(War, 9.f);
+				Wait(0.1f);
+				FVector Enemy = Field;
+				Me->TeleportTo(Field + FVector(0, 0, Half + 10.f), Facing, false, true);
+				Wait(0.1f);
+				const FVector Ours = -FRotator(0, Turn, 0).Vector();
+				if (TestTrue(TEXT("The player is armed"), Hosts->IsArmed()) && TestTrue(TEXT("There are enemies"), Hosts->FindNear(Field, false, Enemy) >= 0))
+				{
+					auto Stand = [&](const FVector& At) { Me->TeleportTo(FVector(At.X, At.Y, FMath::Max<double>(At.Z, Sim->GetLandHeight(At)) + Half + 5.f), Facing, false, true); };
+					Stand(Enemy + Ours * 170.0);
+					Hosts->Guard(true);
+					Mind->SetControlRotation((-Ours).Rotation());
+					for (int32 I = 0; I < 40 && Hosts->GetBlocked() == 0 && Hosts->GetBlows() < 3; ++I) { Wait(0.25f); }
+					AddInfo(FString::Printf(TEXT("Behind a shield: %d blows stopped, %d landed"), Hosts->GetBlocked(), Hosts->GetBlows()));
+					TestTrue(TEXT("Somebody comes for the player"), Hosts->GetBlocked() + Hosts->GetBlows() > 0);
+					TestTrue(TEXT("A shield stops some of it"), Hosts->GetBlocked() > 0);
+					Hosts->Guard(false);
+					for (int32 I = 0; I < 12 && Hosts->GetFelled() == 0; ++I)
+					{
+						const FVector Eye = Me->GetActorLocation() + FVector(0, 0, 75);
+						if (Hosts->FindNear(Eye, false, Enemy) < 0) { break; }
+						Stand(Enemy + Ours * 150.0);
+						const FVector From = Me->GetActorLocation() + FVector(0, 0, 75);
+						Hosts->Strike(From, (Enemy + FVector(0, 0, 110) - From).GetSafeNormal());
+						Wait(0.7f);
+					}
+					TestTrue(TEXT("A spear brings somebody down"), Hosts->GetFelled() > 0);
+					FVector Lies;
+					if (const int32 Fallen = Hosts->FindNear(Me->GetActorLocation(), true, Lies); TestTrue(TEXT("Somebody is down"), Fallen >= 0))
+					{
+						Stand(Lies - Ours * 80.0);
+						Wait(0.1f);
+						Hosts->Use(Fallen);
+						Wait(2.6f);
+						AddInfo(FString::Printf(TEXT("Helping: %d up again, %.0f cm from them, %d blows"), Hosts->GetSaved(), FVector::Dist2D(Me->GetActorLocation(), Lies), Hosts->GetBlows()));
+						TestTrue(TEXT("Somebody who is down can be helped"), Hosts->GetSaved() > 0);
+					}
+					War.part = static_cast<int8_t>(hz::WarDeed::Bow);
+					Hosts->StopPretending();
+					Hosts->Pretend(War, 9.f);
+					Wait(0.1f);
+					Stand(Field + Ours * 2000.0);
+					for (int32 I = 0; I < 10 && Hosts->GetFelled() == 0; ++I)
+					{
+						Wait(1.7f);
+						const FVector From = Me->GetActorLocation() + FVector(0, 0, 75);
+						if (Hosts->FindNear(From, false, Enemy) >= 0) { Hosts->Strike(From, (Enemy + FVector(0, 0, 115) - From).GetSafeNormal()); }
+					}
+					TestTrue(TEXT("An arrow finds somebody"), Hosts->GetFelled() > 0);
+				}
+				War.part = War.partSide = War.sworn = -1;
 				War.clashes[0].storm = true;
 				Hosts->StopPretending();
 				Hosts->Pretend(War, 14.f);
@@ -459,6 +565,47 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 					TestFalse(TEXT("The gate opens again"), Hosts->AreGatesShut() || Blocked(-60.0));
 				}
 				Hosts->StopPretending();
+
+				// And one that is: both armies outside the town, and the player gives their word and keeps it.
+				hz::Campaign& Real = const_cast<hz::Campaign&>(Sim->GetRegion()->campaign());
+				hz::Strife& Quarrel = const_cast<hz::Strife&>(Sim->GetRegion()->strife());
+				const hz::Campaign Before = Real;
+				const hz::Reign Reign = Quarrel.reign;
+				const float Evening = Sim->GetHour();
+				Sim->SkipToHour(9.7f);
+				Quarrel.reign = hz::Reign::War;
+				Real.hosts.clear();
+				Real.clashes.clear();
+				for (int32 Side = 0; Side < 2; ++Side) { hz::Host Host; Host.side = static_cast<int8_t>(Side); Host.men = 150.f; Host.captain = "Joss Fenwick"; Host.at = Host.to = static_cast<int16_t>(Here); Real.hosts.push_back(Host); }
+				const hz::Minute Today = static_cast<hz::Minute>(Sim->GetMinutes());
+				Clash.storm = false;
+				Clash.at = Today - Today % hz::kDay + 600;
+				Real.clashes.push_back(Clash);
+				Real.sworn = 0;
+				const FVector Place = Field - FRotator(0, Turn, 0).Vector() * 3400.0;
+				Me->TeleportTo(FVector(Place.X, Place.Y, Sim->GetLandHeight(Place) + Half + 5.f), Facing, false, true);
+				Wait(0.3f);
+				TestTrue(TEXT("The player has come to the army"), Sim->GetRegion()->playerOutside() && Sim->GetRegion()->playerTown() == Here);
+				const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Me->GetActorLocation());
+				const int32 Sheet = Sheets.IndexOfByPredicate([](const FHorizonSheet& S) { return S.Title == TEXT("The war"); });
+				const int32 Deed = Sheets.IsValidIndex(Sheet) ? Sheets[Sheet].Labels.Find(TEXT("Stand in the front line")) : INDEX_NONE;
+				if (TestTrue(TEXT("The player can promise to stand in the line"), Deed != INDEX_NONE))
+				{
+					AddInfo(Sim->DoThis(Sheet, Deed));
+					TestEqual(TEXT("They are expected"), static_cast<int32>(Real.part), static_cast<int32>(hz::WarDeed::Line));
+					const int32 Fought = Real.battles;
+					Wait(0.1f);
+					AddInfo(Hosts->GetOrders());
+					TestTrue(TEXT("They are told where to be"), !Hosts->GetOrders().IsEmpty());
+					Sim->MinutesPerSecond = 1.f;
+					FString Told;
+					Pass(52.f, [&] { if (const FString& Now = Me->GetHeard(); !Now.IsEmpty() && Now != Told) { Told = Now; AddInfo(Now); } });
+					Sim->MinutesPerSecond = 0.f;
+					TestTrue(TEXT("The battle was fought, and the player was in it"), Real.battles == Fought + 1 && Real.part < 0);
+				}
+				Real = Before;
+				Quarrel.reign = Reign;
+				Sim->SkipToHour(Evening);
 				Me->TeleportTo(Feet + FVector(0, 0, Half + 5.f), Facing, false, true);
 				Wait(0.3f);
 			}
@@ -474,6 +621,19 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 			Sky->Tick(0.f);  // the conversation took a minute or two
 			const FVector Light = Sky->GetSun()->GetActorForwardVector(), Wanted = -AHorizonSky::SunDirection(Sim->GetHour());
 			TestTrue(TEXT("Sunlight follows the town clock"), (Light | Wanted) > 0.999);
+			// Some nights are bright enough to travel by, and some are not.
+			const float Evening = Sim->GetHour();
+			Sim->SkipToHour(23.9f);
+			Sky->ForceStage(0.5f);
+			Sky->Tick(0.f);
+			const float Full = Sky->GetMoonlight();
+			Sky->ForceStage(0.f);
+			Sky->Tick(0.f);
+			TestTrue(FString::Printf(TEXT("Full moons are bright (%.2f) and new ones dark (%.2f)"), Full, Sky->GetMoonlight()), Full > 2.f && Sky->GetMoonlight() < 0.05f);
+			Sky->ForceStage(-1.f);
+			TestTrue(TEXT("The great moon is nearly full on the first nights"), FMath::Abs(AHorizonSky::GetStage(1440.0, false) - 0.5f) < 0.06f);
+			Sim->SkipToHour(Evening);
+			Sky->Tick(0.f);
 			Sim->ForceMana(-0.9f);
 			Sky->Tick(0.f);
 			const double Crooked = Sky->GetSun()->GetActorForwardVector() | Light;

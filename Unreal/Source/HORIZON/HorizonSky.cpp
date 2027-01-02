@@ -36,10 +36,18 @@ FVector AHorizonSky::SunDirection(float Hour)
 	return FVector(FMath::Cos(Angle), 0.6 * FMath::Sin(Angle), 0.8 * FMath::Sin(Angle));
 }
 
-FVector AHorizonSky::SmallMoonDirection(float Hour)
+FVector AHorizonSky::MoonDirection(float Hour, float Stage, bool bSmall)
 {
-	const double Angle = (Hour - 18.6) / 12.0 * UE_DOUBLE_PI;
-	return FVector(FMath::Cos(Angle), -0.35 * FMath::Sin(Angle), 0.937 * FMath::Sin(Angle)).GetSafeNormal();
+	const double Angle = ((Hour - 6.0) / 12.0 - 2.0 * Stage) * UE_DOUBLE_PI;
+	// Neither goes quite the way of the sun, or they would cover it every time they were new.
+	return (bSmall ? FVector(FMath::Cos(Angle), -0.35 * FMath::Sin(Angle) - 0.15, 0.937 * FMath::Sin(Angle)) : FVector(FMath::Cos(Angle), 0.42 * FMath::Sin(Angle) + 0.16, 0.9 * FMath::Sin(Angle))).GetSafeNormal();
+}
+
+float AHorizonSky::GetStage(double Minutes, bool bSmall)
+{
+	// The first nights have a great moon that is nearly full, to find one's feet by.
+	const double Days = Minutes / 1440.0;
+	return static_cast<float>(FMath::Frac(bSmall ? Days / 9.0 + 0.3 : Days / 24.0 + 0.44));
 }
 
 void AHorizonSky::BeginPlay()
@@ -154,13 +162,27 @@ void AHorizonSky::Tick(float DeltaTime)
 	ToSun.Z *= 1.0 - 0.5 * Bright * FMath::Exp(-FMath::Square(ToSun.Z / 0.3));
 	ToSun.Normalize();
 	Eye->Settings.ColorSaturation = FVector4(1.0, 1.0, 1.0, 1.1 + 0.16 * Bright - 0.2 * Gloom);
+	// The light of the night comes from whichever moon gives more of it. A moon that is half lit gives much less than half.
+	const float DayNow = FMath::SmoothStep(-0.08f, 0.12f, static_cast<float>(ToSun.Z));
+	FVector Towards[2];
+	float Lit[2], Gives[2];
+	for (const int32 I : { 0, 1 })
+	{
+		Towards[I] = MoonDirection(Hour, Forced >= 0.f ? Forced : GetStage(Sim->GetMinutes(), I == 1), I == 1);
+		Lit[I] = static_cast<float>(1.0 - FVector::DotProduct(Towards[I], ToSun)) / 2.f;
+		Gives[I] = (I == 1 ? 0.45f : 2.4f) * FMath::Pow(Lit[I], 1.7f) * FMath::SmoothStep(-0.08f, 0.12f, static_cast<float>(Towards[I].Z));
+	}
+	Moonlight = Gives[0] + Gives[1];
+	// With no moon at all, the stars give just enough to tell the ground from the sky.
+	constexpr float Starlight = 0.14f;
+	const FVector ToMoon = Moonlight < 0.05f ? FVector(0.2, 0.1, 0.97).GetSafeNormal() : Towards[Gives[1] > Gives[0] ? 1 : 0];
 	// Towards the Dark, shadows fall slightly the wrong way: the light does not come from quite where the sun is.
 	const float Crooked = 24.f * Gloom;
 	bCrooked |= Crooked > 0.5f;
 	if (bCrooked)
 	{
 		Air->OverrideAtmosphereLightDirection(0, ToSun);
-		Air->OverrideAtmosphereLightDirection(1, -ToSun);
+		Air->OverrideAtmosphereLightDirection(1, ToMoon);
 	}
 	constexpr float Noon = 120.f;  // far dimmer than the real sun, but far brighter than any fire
 	auto Aim = [this, Crooked](ADirectionalLight* Light, const FVector& Towards, float Lux)
@@ -171,9 +193,11 @@ void AHorizonSky::Tick(float DeltaTime)
 		Light->GetLightComponent()->SetVisibility(Up > 0.f);
 	};
 	Aim(Sun, ToSun, Noon);
-	Aim(Moon, -ToSun, 2.f);  // enough to walk by, and dark where it does not reach
+	Aim(Moon, ToMoon, 1.f);
+	Moon->GetLightComponent()->SetIntensity((Moonlight + Starlight) * (1.f - DayNow) * (1.f - 0.88f * Overcast));
+	Moon->GetLightComponent()->SetVisibility(DayNow < 1.f);
 	// Under heavy cloud the haze reaches high up and glows grey, which hides the blue sky and the sun.
-	const float High = FMath::Max(0.f, static_cast<float>(ToSun.Z)), Day = FMath::SmoothStep(-0.08f, 0.12f, static_cast<float>(ToSun.Z));
+	const float High = FMath::Max(0.f, static_cast<float>(ToSun.Z)), Day = DayNow;
 	UExponentialHeightFogComponent* Fog = Haze->GetComponent();
 	Fog->SetFogDensity(0.003f + 0.025f * Overcast);
 	Fog->SetFogHeightFalloff(FMath::Lerp(0.2f, 0.012f, FMath::SmoothStep(0.3f, 0.8f, Overcast)));
@@ -192,11 +216,12 @@ void AHorizonSky::Tick(float DeltaTime)
 		}
 		for (int32 I = 0; I < Moons.Num(); ++I)
 		{
-			const FVector Towards = I == 2 ? SmallMoonDirection(Hour) : -ToSun;
-			Moons[I]->SetWorldLocationAndRotation(Eyes + Towards * MoonAway, (-Towards).Rotation());
-			Moons[I]->SetVisibility(Towards.Z > -0.2);
-			// The great moon stands across from the sun, so it is always nearly full.
-			MoonPaint[I]->SetVectorParameterValue(TEXT("Sun"), FLinearColor(FVector3f(ToSun + Towards * (I == 2 ? 0.0 : -0.35)).GetSafeNormal()));
+			const int32 Which = I == 2 ? 1 : 0;
+			const FVector Way = Towards[Which];
+			Moons[I]->SetWorldLocationAndRotation(Eyes + Way * MoonAway, (-Way).Rotation());
+			// By day, the side in shadow would stand out darker than the sky.
+			Moons[I]->SetVisibility(Way.Z > -0.2 && (Day < 0.3f || Lit[Which] > 0.8f));
+			MoonPaint[I]->SetVectorParameterValue(TEXT("Sun"), FLinearColor(FVector3f(ToSun + Way * -0.2).GetSafeNormal()));
 			MoonPaint[I]->SetScalarParameterValue(TEXT("Strength"), FMath::Lerp(3.5f, 26.f, Day));
 		}
 	}

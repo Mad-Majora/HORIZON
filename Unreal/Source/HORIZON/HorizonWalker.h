@@ -5,10 +5,12 @@
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.generated.h"
 
+class AHorizonHosts;
 class AHorizonKept;
 class AHorizonReact;
 class AHorizonWork;
 class UCameraComponent;
+class UHorizonClimb;
 class UPhysicsHandleComponent;
 class UPointLightComponent;
 
@@ -40,6 +42,7 @@ public:
 	bool LoadGame();
 	bool IsHolding() const;
 	bool IsAfloat() const;
+	const UHorizonClimb* GetClimb() const { return Climb; }
 	/** In the air, on something with wings. */
 	bool IsAloft() const { return bAloft; }
 
@@ -53,6 +56,9 @@ public:
 	const AHorizonWork* GetWork() const;
 	/** The animal the player is looking at, or -1. */
 	int32 GetPet() const { return Pet; }
+	/** The soldier the player is looking at, or -1. */
+	int32 GetSoldier() const { return Soldier; }
+	const AHorizonHosts* GetHosts() const { return Hosts.Get(); }
 	/** What is in the player's hands, and on the next line what can be done with it. */
 	const FString& GetHolding() const { return Holding; }
 	/** The open page, or -1. */
@@ -63,7 +69,8 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UCameraComponent> Eyes;
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UPhysicsHandleComponent> Hands;
 	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UPointLightComponent> Lantern;
-	int32 Facing = -1, Page = -1, Pet = -1;
+	UPROPERTY(VisibleAnywhere, Category = "Horizon") TObjectPtr<UHorizonClimb> Climb;
+	int32 Facing = -1, Page = -1, Pet = -1, Soldier = -1;
 	/** The person last spoken to, and the one before, who can be spoken about. */
 	int32 Last = -1, Before = -1;
 	TArray<FHorizonSheet> Pages;
@@ -72,6 +79,7 @@ private:
 	TWeakObjectPtr<AHorizonWork> Work;
 	TWeakObjectPtr<AHorizonKept> Animals;
 	TWeakObjectPtr<AHorizonReact> React;
+	TWeakObjectPtr<AHorizonHosts> Hosts;
 	FString Heard, Threat, AtHand, Holding;
 	float HeardFor = 0.f;
 	float NormalClock = 0.2f;
@@ -88,6 +96,10 @@ private:
 	void Walk();
 	/** Sits in the saddle, goes as fast as what is under it, and takes to the air on a gryphon. */
 	void Ride(float DeltaTime);
+	void RaiseShield();
+	void LowerShield();
+	/** Stands among soldiers: is pushed aside by them, struck by them, and hears how a battle ended. */
+	void Muster();
 	void ToggleLantern();
 	void Hush();
 	void HurryTime();

@@ -405,6 +405,50 @@ Soldier camper(int who, int men, float hour, float cheer, uint32_t seed)
 	return s;
 }
 
+// ---------------------------------------------------------------- what they say
+std::string word(const Mood& mood, uint32_t who, int turn)
+{
+	std::vector<const char*> l;
+	auto add = [&](std::initializer_list<const char*> lines) { l.insert(l.end(), lines); };
+	if (mood.captain)
+	{
+		if (mood.fight == 1) { add({"We fight at ten. Tell me where you will be standing, and then be there.", "I have counted them twice, and I like the second number better. What can you do?"}); }
+		else if (mood.fight == 2) { add({"Over the wall in the morning. I would rather they opened the gate. You might tell them so."}); }
+		else if (mood.siege) { add({"Nobody in there has done me any harm. I keep having to remind myself what we are here for.", "The wall will come down, or their patience will, or mine. What do you want?"}); }
+		else if (mood.hungry) { add({"If you have brought food, you are the best person I have met all week. If you haven't, be quick."}); }
+		else { add({"Say what you came to say. I have a great many people to feed.", "You are not one of mine, or I would know your name. What is it?"}); }
+		if (mood.oath == 1) { add({"There you are. Eat something, and then tell me what you need."}); }
+		if (mood.oath == 2) { add({"I know whose coat that is. You have some nerve. I like nerve. Talk."}); }
+	}
+	else
+	{
+		if (mood.road) { add({"Can't stop. If I stop, the row behind walks up my heels.", "They say it's only over that hill. They said that about the last hill.", "Mind the wheels at the back. The cannon doesn't turn for anybody."}); }
+		if (mood.gate) { add({"In or out, please. Not both.", "Nobody has tried to get past me all day. I'm nearly sorry.", "People here don't look at us. I would look at us."}); }
+		if (mood.fight == 1) { add({"At ten, in the morning. I keep thinking of things I should have said to my brother.", "See that one over there by their fire, with the red beard? I've been watching him all day. He's got a dog.", "I've sharpened it four times. It was sharp after the first.", "My hands are all right as long as I'm holding something."}); }
+		if (mood.fight == 2) { add({"I'm on the second ladder. Nobody wants to be on the first, and nobody wants to say so.", "I can see people up there. Somebody's hanging out washing.", "They pulled lots for who goes up first. She's asleep already. I don't know how."}); }
+		if (mood.siege) { add({"Every day we throw stones at them, and every night they sing at us. They're not bad.", "I grew up in a place with a wall like that. I try not to think about it.", "The cannon's mostly for the noise, if you ask me. Don't tell the gunner."}); }
+		if (mood.hungry) { add({"There's soup. It's been the same soup since the day before yesterday.", "I dreamed about a pie. Not even a good one."}); }
+		if (mood.oath == 2) { add({"That's their coat. You want to be careful, walking about in that.", "My cousin wears that coat. If you see him, tell him his mother's well."}); }
+		if (mood.oath == 1) { add({"You're with us? Good. Sit anywhere that isn't wet.", "Stay near the flag when it starts. If you can't see the flag, stay near me."}); }
+		if (mood.night && !mood.fight) { add({"Everybody's asleep but me and the owls.", "Look at that sky. I never looked up so much as I have since I joined."}); }
+		if (mood.cheer < 0.3f) { add({"There were nine of us round this fire last week. Nobody asks.", "If you walked off over that hill tonight, I wouldn't see you go. I'm only saying."}); }
+		else if (l.size() < 3) { add({"You'd be amazed how much of a war is looking for dry wood.", "I can mend boots, pluck a goose and sleep standing up. I couldn't do any of it in spring.", "Captain's all right. Shouts at the officers, never at us.", "My mother thinks I'm a cook. I am, some days."}); }
+		if (mood.bow) { add({"People ask if I ever see who I hit. I tell them no."}); }
+	}
+	return l[(static_cast<size_t>(who) * 7u + static_cast<size_t>(turn)) % l.size()];
+}
+std::string shout(uint32_t who, int turn)
+{
+	static const char* const l[] = {"Shield up!", "Stay close! Don't chase them!", "Not now!", "Watch your left!", "Hold here! Just hold!", "Behind you!"};
+	return l[(static_cast<size_t>(who) * 7u + static_cast<size_t>(turn)) % std::size(l)];
+}
+std::string thanks(uint32_t who, bool foe)
+{
+	static const char* const ours[] = {"You've stopped it. Look at that. You've stopped it.", "Is it over? Nobody's told me if it's over.", "Go and get Perrin, he's worse than me. Go on."};
+	static const char* const theirs[] = {"You've got the wrong coat on. I don't care. Thank you.", "Why would you do that? No, don't stop.", "I won't tell them if you won't."};
+	return foe ? theirs[who % std::size(theirs)] : ours[who % std::size(ours)];
+}
+
 // ---------------------------------------------------------------- battles
 Soldier fighter(const Battle& battle, int side, int who, float minute)
 {

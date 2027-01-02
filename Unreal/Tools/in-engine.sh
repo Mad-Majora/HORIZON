@@ -39,7 +39,18 @@ case $task in
       -ExecCmds="Automation RunTests Horizon;Quit" -ReportExportPath="$report" || code=$?
     # The exit code alone can say success when no test was found, so read the report.
     json=$root$report/index.json
-    [ -f "$json" ] || { echo "Unreal stopped before writing a test report (exit code $code)" >&2; exit 1; }
+    if [ ! -f "$json" ]; then
+      echo "Unreal stopped before writing a test report (exit code $code)" >&2
+      # A crash in one place is often caused by another that wrote where it should not. Look again with allocators that notice. The run fails either way.
+      for how in "Horizon -doublefreefinder" "Horizon -purgatorymalloc" "Horizon.Player.Delves -stompmalloc"; do
+        set -- $how; log=/tmp/again$2.log
+        inside timeout 7m "$engine/Binaries/Linux/UnrealEditor-Cmd" "$project" -unattended -nullrhi -nosound -nosplash -nopause -stdout -FullStdOutLogOutput "$2" \
+          -ExecCmds="Automation RunTests $1;Quit" >"$log" 2>&1 || echo "AGAIN $how: ended with code $?"
+        grep -E "Test Completed|Malloc|malloc|Canary|canary" "$log" | head -20 | sed "s/^/AGAIN $2: /" || true
+        grep -A45 -E "Critical error|Assertion failed|Ensure condition" "$log" | head -90 | sed "s/^/AGAIN $2: /" || true
+      done
+      exit 1
+    fi
     sed -i '1s/^\xEF\xBB\xBF//' "$json"
     jq -r '.tests[] | "\(.state)  \(.fullTestPath)", (.entries[]?.event | "    \(.type): \(.message)")' "$json"
     jq -e '(.succeeded + .succeededWithWarnings) >= 1 and .failed == 0 and .notRun == 0' "$json" >/dev/null || { echo "tests did not pass" >&2; exit 1; } ;;

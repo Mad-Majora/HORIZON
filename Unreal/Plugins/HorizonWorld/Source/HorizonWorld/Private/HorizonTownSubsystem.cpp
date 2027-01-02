@@ -270,6 +270,8 @@ void UHorizonTownSubsystem::PlacePlayer(const FVector& Feet, bool bCareful)
 	if (Away(Here) > 1500.0)
 	{
 		const hz::Vec2 Cell = Country->cell({ static_cast<float>(Feet.X / 100.0), static_cast<float>(Feet.Y / 100.0) });
+		// Whoever walks up to an army outside a town has come to that town, as far as the war is concerned.
+		if (Region->playerTown() != Here && Region->campaign().in(Here) && Away(Here) < 30000.0) { Region->placePlayer(Here); ++Changes; }
 		Region->placeOutside(Cell);
 		PlayerPlace = -1;
 		return;
@@ -930,6 +932,24 @@ FString UHorizonTownSubsystem::DoThis(int32 Sheet, int32 Which)
 	// A deed can take the player somewhere else: to the watch house, a cell, or home to bed.
 	if (const int32 Now = Whereabouts(); !Move && Now >= 0 && (Now != Place || Region->playerTown() != Town)) { Here = Region->playerTown(); Move = GetFoothold(Now); }
 	PlayerPlace = -1;
+	return Told;
+}
+
+float UHorizonTownSubsystem::Struck(float Hit) { return Region ? Region->struck(Hit) : 0.f; }
+
+float UHorizonTownSubsystem::GetInjury() const
+{
+	if (!Region || Region->playerTown() < 0) { return 0.f; }
+	const hz::Town& Town = Region->town(Region->playerTown());
+	return Town.player() < 0 ? 0.f : Town.people()[static_cast<size_t>(Town.player())].injury;
+}
+
+FString UHorizonTownSubsystem::AfterBattle(bool bStood, int32 Felled, int32 Saved)
+{
+	if (!Region) { return FString(); }
+	++Changes;
+	const FString Told = ToF(Region->leaveBattle(bStood, Felled, Saved).text);
+	Region->sync();
 	return Told;
 }
 

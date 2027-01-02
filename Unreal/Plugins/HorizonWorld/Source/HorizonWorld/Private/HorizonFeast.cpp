@@ -181,11 +181,11 @@ std::vector<Box> solid(const Ground& g)
 std::vector<Light> lights(const Ground& g)
 {
 	std::vector<Light> all;
-	all.push_back(g.season == 1 ? Light{{g.x, g.y, Street + 2.2f}, 16, true} : Light{{g.x, g.y, Street + 5}, 12, false});
-	for (const float x : {-1.0f, 1.0f}) { for (const float y : {-1.0f, 1.0f}) { all.push_back({{g.x + x * (g.w / 2 - 2.6f), g.y + y * (row(g) - Deep * f(rows(g) - 1) - 2.0f), Street + 1.25f}, 5, true}); } }
+	all.push_back(g.season == 1 ? Light{{g.x, g.y, Street + 2.2f}, 30, true} : Light{{g.x, g.y, Street + 5}, 30, false});
+	for (const float x : {-1.0f, 1.0f}) { for (const float y : {-1.0f, 1.0f}) { all.push_back({{g.x + x * (g.w / 2 - 2.6f), g.y + y * (row(g) - Deep * f(rows(g) - 1) - 2.0f), Street + 1.25f}, 9, true}); } }
 	// The lamps on every other post give the crowd its light.
 	const int around = posts(g);
-	for (int i = 0; i < around; i += std::max(1, around / 4)) { const V3 p = post(g, i, around); all.push_back({{p.x, p.y, Street + 2.6f}, 4, false}); }
+	for (int i = 0; i < around; i += std::max(1, around / 4)) { const V3 p = post(g, i, around); all.push_back({{p.x, p.y, Street + 2.6f}, 13, false}); }
 	return all;
 }
 

@@ -4,6 +4,8 @@
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
+#include "HorizonClimb.h"
+#include "HorizonHosts.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.h"
 #include "HorizonWork.h"
@@ -39,6 +41,11 @@ void AHorizonHUD::DrawHUD()
 		Line(Walker->GetPage() < 0 ? TEXT("E greet   Tab talk, help, court or quarrel") : TEXT("Tab next page"), H * 0.6f + 58.f * Unit, Dim, 1.f * Unit);
 	}
 
+	else if (FString Rank, Use; Walker->GetHosts() && Walker->GetSoldier() >= 0 && Walker->GetHosts()->GetSoldier(Walker->GetSoldier(), Rank, Use))
+	{
+		Line(Rank, H * 0.6f, Pale, 1.5f * Unit);
+		Line(TEXT("E ") + Use, H * 0.6f + 30.f * Unit, Dim, 1.f * Unit);
+	}
 	else if (FString Name, Deed; Walker->GetPet() >= 0 && Sim->GetPet(Walker->GetPet(), Name, Deed))
 	{
 		Line(Name, H * 0.6f, Pale, 1.5f * Unit);
@@ -106,6 +113,25 @@ void AHorizonHUD::DrawHUD()
 		Line(What, H * 0.84f, Pale, 1.3f * Unit);
 		Line(Ways, H * 0.84f + 28.f * Unit, Dim, 1.f * Unit);
 	}
+	if (const UHorizonClimb* Climb = Walker->GetClimb(); Climb->IsHolding())
+	{
+		// How much longer their hands will hold.
+		const float Wide = 220.f * Unit, Left = (Canvas->ClipX - Wide) / 2.f, Top = H * 0.58f, Grip = Climb->GetGrip();
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), Left - 3.f * Unit, Top - 3.f * Unit, Wide + 6.f * Unit, 14.f * Unit);
+		DrawRect(Grip < 0.25f ? FLinearColor(1.f, 0.4f, 0.25f, 0.9f) : FLinearColor(0.95f, 0.85f, 0.6f, 0.85f), Left, Top, Wide * Grip, 8.f * Unit);
+		Line(TEXT("W climb   S climb down   Space jump off"), Top + 18.f * Unit, Dim, 1.f * Unit);
+	}
+	if (const AHorizonHosts* Hosts = Walker->GetHosts())
+	{
+		if (!Hosts->GetOrders().IsEmpty() && Walker->GetPage() < 0) { Line(Hosts->GetOrders(), 62.f * Unit, FLinearColor(1.f, 0.8f, 0.5f), 1.2f * Unit); }
+		if (const float Done = Hosts->GetTending(); Done >= 0.f)
+		{
+			const float Wide = 220.f * Unit, Left = (Canvas->ClipX - Wide) / 2.f, Top = H * 0.56f;
+			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), Left - 3.f * Unit, Top - 3.f * Unit, Wide + 6.f * Unit, 14.f * Unit);
+			DrawRect(FLinearColor(0.95f, 0.85f, 0.6f, 0.85f), Left, Top, Wide * Done, 8.f * Unit);
+		}
+		if (const float Hurt = Sim->GetInjury(); Hurt > 0.1f && Hosts->IsArmed()) { Line(Hurt > 0.5f ? TEXT("You are badly hurt") : TEXT("You are hurt"), H * 0.9f, FLinearColor(1.f, 0.45f, 0.35f), 1.2f * Unit); }
+	}
 	Tell(Walker->GetHeard(), H * 0.72f, FLinearColor::White);
 	if (!Walker->GetThreat().IsEmpty())
 	{
@@ -116,5 +142,5 @@ void AHorizonHUD::DrawHUD()
 		Tell(Ways, H * 0.2f + 100.f * Unit, Pale, 110, -1.f, 1.2f);
 	}
 
-	Line(TEXT("WASD walk   Shift run   Space jump   E use, lift or climb   Click throw   F lantern   Tab things to do   T hurry time   M sound   F5 save   F9 load"), H - 40.f * Unit, Dim, 1.f * Unit);
+	Line(TEXT("WASD walk   Shift run   Space jump, hold to climb   E use, lift or climb   Click throw or strike   F lantern   Tab things to do   T hurry time   M sound   F5 save   F9 load"), H - 40.f * Unit, Dim, 1.f * Unit);
 }

@@ -128,13 +128,20 @@ Work furnish(FurnKind kind, float long_, float deep, uint32_t seed)
 		// The anvil on its stump at one end, and the forge with its coals beside it.
 		const float a = w > 0.45f ? w * 0.42f : 0;
 		limb(to.walls, b.at(a, 0, 0), b.at(a, 0, 0.5f), 0.25f, 0.23f, 9, oak * 1.6f);
-		b.box(a, 0, 0.54f, 0.15f, 0.11f, 0.04f, iron); b.box(a, 0, 0.62f, 0.07f, 0.06f, 0.05f, iron); b.box(a, 0, 0.735f, 0.2f, 0.085f, 0.065f, iron * 1.9f, 0.01f);
-		limb(to.walls, b.at(a + 0.19f, 0, 0.755f), b.at(a + 0.42f, 0, 0.775f), 0.065f, 0.012f, 7, iron * 1.7f);
+		b.box(a, 0, 0.54f, 0.15f, 0.11f, 0.04f, iron); b.box(a, 0, 0.62f, 0.07f, 0.06f, 0.05f, iron); b.box(a, 0, 0.735f, 0.2f, 0.085f, 0.065f, iron * 1.1f, 0.01f);
+		limb(to.walls, b.at(a + 0.19f, 0, 0.755f), b.at(a + 0.42f, 0, 0.775f), 0.065f, 0.012f, 7, iron * 1.1f);
 		g.box(a - 0.03f, 0, 0.81f, 0.17f, 0.014f, 0.012f, ember * 1.1f);  // the iron being worked
 		if (a > 0)
 		{
-			for (int k = 0; k < 3; ++k) { b.box(-w * 0.5f, 0, 0.12f + 0.2f * f(k), w * 0.48f, h * 0.95f, 0.1f, stone * d(0.8f, 1.1f), 0.05f); }
-			for (int k = 0; k < 14; ++k) { const float p = -w * 0.5f + d(-w * 0.38f, w * 0.38f), q = d(-h * 0.7f, h * 0.7f); if (k % 3) { b.lump(p, q, 0.64f, {0.07f, 0.06f, 0.05f}, {0.03f, 0.027f, 0.025f}); } else { g.lump(p, q, 0.645f, {0.06f, 0.06f, 0.05f}, ember, 1.1f); } }
+			for (int k = 0; k < 3; ++k) { b.box(-w * 0.5f, 0, 0.12f + 0.2f * f(k), w * 0.48f, h * 0.95f, 0.1f, stone * d(0.38f, 0.55f), 0.05f); }
+			// A rim about the bed of coals, which is brightest in the middle.
+			for (const float s : {-1.0f, 1.0f}) { b.box(-w * 0.5f, s * h * 0.87f, 0.67f, w * 0.48f, h * 0.08f, 0.06f, stone * 0.5f, 0.05f); b.box(-w * 0.5f + s * w * 0.43f, 0, 0.67f, w * 0.05f, h * 0.8f, 0.06f, stone * 0.5f, 0.05f); }
+			b.box(-w * 0.5f, 0, 0.625f, w * 0.4f, h * 0.8f, 0.01f, {0.03f, 0.026f, 0.024f});
+			for (int k = 0; k < 46; ++k)
+			{
+				const float p = d(-0.36f, 0.36f), q = d(-0.72f, 0.72f), r = d(0.025f, 0.045f);
+				if (std::hypot(p * 2, q) > d(0.25f, 0.7f)) { b.lump(-w * 0.5f + p * w, q * h, 0.645f, {r, r, r * 0.8f}, {0.03f, 0.027f, 0.025f}); } else { g.lump(-w * 0.5f + p * w, q * h, 0.65f, {r, r, r * 0.8f}, ember, 1.1f); }
+			}
 		}
 		break;
 	}
