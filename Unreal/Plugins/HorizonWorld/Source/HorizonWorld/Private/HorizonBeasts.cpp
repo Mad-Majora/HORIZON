@@ -858,7 +858,9 @@ void AHorizonBeasts::DrawHands()
 		}
 		return;
 	}
-	const FRotator Turn = FRotator(-28.0 - 62.0 * Swing, -24.0 * Swing, 16.0 - 62.0 * Swing) * (1.0 - Cross) + FRotator(-12.0, 0.0, -68.0) * Cross;
+	// A stick is as long as a person, and is held pointing ahead.
+	const bool bStick = Grip.Shown == Kit::Staff;
+	const FRotator Turn = FRotator(bStick ? -52.0 - 38.0 * Swing : -28.0 - 62.0 * Swing, -24.0 * Swing, 16.0 - 62.0 * Swing) * (1.0 - Cross) + FRotator(-12.0, 0.0, -68.0) * Cross;
 	const FVector At = FVector(42.0 + 18.0 * Swing, 25.0 - 26.0 * Swing, -30.0 + 6.0 * Swing) * (1.0 - Cross) + FVector(46.0, 20.0, -14.0) * Cross + FVector(0, 0, Sway);
 	Hold(Grip.Shown, Turn, At, Grip.Size);
 }

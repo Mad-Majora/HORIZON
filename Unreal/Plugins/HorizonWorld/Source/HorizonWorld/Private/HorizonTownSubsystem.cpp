@@ -6,10 +6,12 @@
 #include "GameFramework/PlayerController.h"
 #include "HorizonCountry.h"
 #include "HorizonPlants.h"
+#include "HorizonClue.h"
 #include "HorizonCourt.h"
 #include "HorizonDepths.h"
 #include "HorizonDoings.h"
 #include "HorizonFeast.h"
+#include "HorizonTrail.h"
 #include "Stats/Stats.h"
 #include "horizon/justice.h"
 #include "horizon/region.h"
@@ -29,6 +31,7 @@ struct UHorizonTownSubsystem::FGlance
 	TMap<int32, FVector> Aside;
 };
 struct UHorizonTownSubsystem::FOffered { std::vector<hz::Sheet> Sheets; hz::Bench Bench; };
+struct UHorizonTownSubsystem::FFollowed { hz::trail::Trail Trail; hz::Vec2 Last; };  // and where the animals are, as of the last look
 
 // The generated code destroys the TUniquePtr members, so it has to be compiled here, where their types are complete.
 #include UE_INLINE_GENERATED_CPP_BY_NAME(HorizonTownSubsystem)
@@ -74,6 +77,8 @@ void UHorizonTownSubsystem::LayOut()
 		if (Region->sites()[static_cast<size_t>(I)].kind == hz::SiteKind::Town) { Home = I; break; }
 	}
 	Lives = static_cast<int32>(Region->life().line.size());
+	Scenes.Reset();
+	Followed.Reset();
 	Survey();
 }
 
@@ -869,6 +874,107 @@ UHorizonTownSubsystem::ESpire UHorizonTownSubsystem::AtSpire(const FVector& Eye,
 	return At.Z < 6.0 && FVector::Dist2D(At, FVector(hz::plants::SpireDoor - 0.8, 0, 0)) < 3.2 && Faces(FVector::ZeroVector) ? ESpire::Up : ESpire::Nothing;
 }
 
+TArray<FHorizonLeft> UHorizonTownSubsystem::GetLeft() const
+{
+	TArray<FHorizonLeft> Out;
+	const hz::Town* Town = GetTown();
+	if (!Town || IsInside()) { return Out; }
+	const FVector Corner = GetTownOrigin(Here);
+	for (const hz::Case& Of : Region->justice().list)
+	{
+		if (Of.town != Here || Of.clues.empty() || !Region->fresh(Of)) { continue; }
+		const std::vector<hz::clue::Spot> Spots = hz::clue::spots(Town->places()[static_cast<size_t>(Of.place)], Of, -StreetDrop / 100.f);
+		for (size_t I = 0; I < Of.clues.size(); ++I)
+		{
+			const hz::Clue& C = Of.clues[I];
+			const hz::figure::V3& At = Spots[I].at;
+			Out.Add({ Of.id, static_cast<int32>(I), static_cast<int32>(C.kind), C.value, C.found, Corner + FVector(At.x, At.y, At.z) * 100.0, FMath::RadiansToDegrees(Spots[I].yaw) });
+		}
+	}
+	return Out;
+}
+
+TOptional<FHorizonLeft> UHorizonTownSubsystem::Notices(const FVector& Eye, const FVector& Direction) const
+{
+	TOptional<FHorizonLeft> Best;
+	if (!Region || IsInside() || Region->playerTown() != Here || Region->playerOutside()) { return Best; }
+	double Most = 0.9;
+	for (const FHorizonLeft& L : GetLeft())
+	{
+		const FVector To = L.At + FVector(0, 0, 4) - Eye;
+		if (L.bFound || To.Size() > 260.0) { continue; }
+		// Soap can't be seen. Whoever stands over it smells it, if nothing better is in front of them.
+		const bool bSmell = L.Kind == static_cast<int32>(hz::ClueKind::Habit) && L.Value == 6;
+		const double Ahead = bSmell ? (To.Size2D() < 110.0 ? 0.901 : 0.0) : To.GetSafeNormal() | Direction;
+		if (Ahead <= Most || GetWorld()->LineTraceTestByChannel(Eye, L.At + FVector(0, 0, 4) - To.GetSafeNormal() * 6.0, ECC_Visibility)) { continue; }
+		Most = Ahead;
+		Best = L;
+	}
+	return Best;
+}
+
+void UHorizonTownSubsystem::Track(int32 Band)
+{
+	Followed.Reset();
+	const hz::Band* Found = Region ? Region->wilds().find(Band) : nullptr;
+	if (!Found || !Country || !Doorstep) { return; }
+	Followed = MakeUnique<FFollowed>();
+	Followed->Last = Country->place(Region->where(*Found, GetMinutes()));
+	Followed->Trail.begin(*Country, Band, Found->kind, { static_cast<float>(Doorstep->X / 100.0), static_cast<float>(Doorstep->Y / 100.0) }, Followed->Last);
+}
+
+void UHorizonTownSubsystem::FollowOn()
+{
+	if (!Followed || !Doorstep || !Region || IsInside()) { return; }
+	const hz::Vec2 Feet{ static_cast<float>(Doorstep->X / 100.0), static_cast<float>(Doorstep->Y / 100.0) };
+	const hz::Band* Found = Region->wilds().find(Followed->Trail.band);
+	if (!Found)
+	{
+		// Whoever was there when it ended needs no telling.
+		const bool bSaw = FMath::Square(Feet.x - Followed->Last.x) + FMath::Square(Feet.y - Followed->Last.y) < FMath::Square(150.f);
+		if (!bSaw && Notice.IsEmpty()) { Notice = TEXT("The trail has gone cold. Whatever you were following, somebody or something else got there first."); }
+		Followed.Reset();
+		return;
+	}
+	Followed->Last = Country->place(Region->where(*Found, GetMinutes()));
+	Followed->Trail.follow(*Country, Feet, Followed->Last);
+}
+
+TArray<FTransform> UHorizonTownSubsystem::GetTracks(const FVector& Near, double Within, int32& OutKind) const
+{
+	TArray<FTransform> Out;
+	OutKind = -1;
+	if (!Followed || IsInside()) { return Out; }
+	OutKind = static_cast<int32>(Followed->Trail.kind);
+	for (const hz::trail::Mark& M : Followed->Trail.marks)
+	{
+		FVector At(M.x * 100.0, M.y * 100.0, 0);
+		if (M.wet || FVector::DistSquared2D(At, Near) > FMath::Square(Within)) { continue; }
+		// Flat on whatever slope there is.
+		const FVector Ahead(FMath::Cos(M.yaw), FMath::Sin(M.yaw), 0), Aside(-Ahead.Y, Ahead.X, 0);
+		At.Z = GetLandHeight(At);
+		const FVector Rise = Ahead * 120.0 + FVector(0, 0, GetLandHeight(At + Ahead * 60.0) - GetLandHeight(At - Ahead * 60.0));
+		const FVector Lean = Aside * 80.0 + FVector(0, 0, GetLandHeight(At + Aside * 40.0) - GetLandHeight(At - Aside * 40.0));
+		Out.Add(FTransform(FRotationMatrix::MakeFromXY(Rise, Lean).ToQuat(), At + FVector(0, 0, 2), FVector(100.0)));
+	}
+	return Out;
+}
+
+FString UHorizonTownSubsystem::GetTrailText() const
+{
+	const hz::Band* Found = Followed && Doorstep && Region && !IsInside() ? Region->wilds().find(Followed->Trail.band) : nullptr;
+	return Found ? ToF(Followed->Trail.read({ static_cast<float>(Doorstep->X / 100.0), static_cast<float>(Doorstep->Y / 100.0) }, Followed->Last, Found->count)) : FString();
+}
+
+bool UHorizonTownSubsystem::GetTrailAhead(FVector& Out) const
+{
+	if (!Followed || Followed->Trail.marks.empty()) { return false; }
+	const hz::trail::Mark& M = Followed->Trail.marks[static_cast<size_t>(FMath::Min(Followed->Trail.best + 20, static_cast<int32>(Followed->Trail.marks.size()) - 1))];
+	Out = FVector(M.x * 100.0, M.y * 100.0, 0);
+	Out.Z = FMath::Max(GetLandHeight(Out), GetWaterHeight(Out));
+	return true;
+}
+
 FString UHorizonTownSubsystem::GetAtHand(const FVector& Eye, const FVector& Direction) const
 {
 	switch (AtSpire(Eye, Direction))
@@ -876,8 +982,10 @@ FString UHorizonTownSubsystem::GetAtHand(const FVector& Eye, const FVector& Dire
 	case ESpire::Up: return TEXT("climb the stair");
 	case ESpire::Hollow: return TEXT("put your hand in the hollow");
 	case ESpire::Down: return TEXT("go down");
-	default: return Reach(Eye, Direction, nullptr);
+	default: break;
 	}
+	if (const TOptional<FHorizonLeft> L = Notices(Eye, Direction)) { return UTF8_TO_TCHAR(hz::clue::ask({ static_cast<hz::ClueKind>(L->Kind), static_cast<uint8_t>(L->Value) })); }
+	return Reach(Eye, Direction, nullptr);
 }
 
 FString UHorizonTownSubsystem::UseAtHand(const FVector& Eye, const FVector& Direction)
@@ -901,6 +1009,16 @@ FString UHorizonTownSubsystem::UseAtHand(const FVector& Eye, const FVector& Dire
 		Feet.Z = GetLandHeight(Feet);
 		Move = Feet;
 		return TEXT("You go down with one hand on the wall.");
+	}
+	if (const TOptional<FHorizonLeft> L = Notices(Eye, Direction))
+	{
+		++Changes;
+		FString Told = ToF(Region->pickOut(L->Case, L->Index).text);
+		Region->sync();
+		Survey();
+		int32 Rest = 0;
+		if (const hz::Case* Of = Region->justice().find(L->Case)) { for (const hz::Clue& C : Of->clues) { Rest += !C.found; } }
+		return Told + (Rest > 0 ? TEXT(" There is more here than this.") : TEXT(" That is all there is to find. Now somebody has to be asked where they were."));
 	}
 	TFunction<hz::DeedResult()> Act;
 	if (Reach(Eye, Direction, &Act).IsEmpty() || !Act) { return FString(); }
@@ -1000,6 +1118,7 @@ FString UHorizonTownSubsystem::DoThis(int32 Sheet, int32 Which)
 	const float Strain = Region->magic().strain;
 	const hz::DeedResult Done = Deed.act();
 	const FString Told = ToF(Done.text);
+	if (Deed.quarry >= 0 && Done.ok) { Track(Deed.quarry); }
 	if (Deed.school >= 0 && (Done.ok || Region->magic().strain > Strain)) { Spell = { Spell.Serial + 1, Deed.school, Deed.other, Done.ok, On }; }
 	Region->sync();
 	Survey();
@@ -1235,6 +1354,22 @@ void UHorizonTownSubsystem::Tick(float DeltaTime)
 	{
 		if (!Region->vigil().lit() && !Region->vigil().shown) { Notice = ToF(Region->vigil().opening); Region->spireShown(); }
 		else if (Region->omen().state == hz::DogState::Near && !Region->omen().shown) { Notice = ToF(Region->omen().opening); Region->dogShown(); }
+	}
+	FollowOn();
+	// Going in where something was done.
+	if (const hz::Town* Town = GetTown(); Town && Notice.IsEmpty() && Region->playerTown() == Here && !Region->playerOutside() && !IsInside() && Town->player() >= 0)
+	{
+		const hz::Id In = Town->people()[static_cast<size_t>(Town->player())].act.place;
+		for (const hz::Case& Of : Region->justice().list)
+		{
+			if (In < 0 || Of.town != Here || Of.place != In || Scenes.Contains(Of.id) || !Region->fresh(Of)) { continue; }
+			bool bMore = false;
+			for (const hz::Clue& C : Of.clues) { bMore |= !C.found; }
+			if (!bMore) { continue; }
+			Scenes.Add(Of.id);
+			Notice = ToF(Region->caseText(Of.id)) + TEXT(" Nobody has swept up since. Look at the door, and at the floor.");
+			break;
+		}
 	}
 	if (!Region->campaign().hosts.empty() && !Region->strife().words.empty())
 	{

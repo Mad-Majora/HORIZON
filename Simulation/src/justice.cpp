@@ -235,6 +235,15 @@ DeedResult Region::examine(int32_t id) {
   return {false, ""};
 }
 
+bool Region::fresh(const Case& c) const { return c.stage != CaseStage::Closed && c.place >= 0 && town(c.town).places()[ix(c.place)].usable() && static_cast<int32_t>(now_ / kDay) - c.opened <= 12; }
+
+// Nothing is left to luck here: the host has drawn it, and the player has found it.
+DeedResult Region::pickOut(int32_t id, int clue) {
+  sync(); Case* k = caseOf(*justice_, id); if (!k || clue < 0 || clue >= static_cast<int>(k->clues.size())) return {false, "There is nothing to look at."}; if (player_ != k->town || outside_ || depths_->inside >= 0) return {false, "You would have to be in " + town(k->town).name() + "."};
+  if (!fresh(*k)) return {false, "Too many people have walked through since. There is nothing left to find."};
+  at(player_).advance(3); k->clues[ix(clue)].found = true; return {true, clueText(*k, k->clues[ix(clue)])};
+}
+
 DeedResult Region::question(int32_t id, Id who) {
   sync(); Case* k = caseOf(*justice_, id); if (!k) return {false, ""}; if (player_ != k->town || outside_ || depths_->inside >= 0) return {false, "You would have to be in " + town(k->town).name() + "."}; Town& c = at(player_);
   if (who < 0 || who >= static_cast<Id>(c.people_.size()) || who == c.player_ || !c.P(who).alive || !c.P(who).inTown) return {false, "They are not here to ask."};

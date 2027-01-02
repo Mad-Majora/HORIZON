@@ -47,6 +47,9 @@ struct FHorizonStanding
 	float Yaw = 0.f;
 };
 
+/** Something left behind at a crime: which case, which of its clues, what it is in the order of hz::ClueKind, and where it lies. */
+struct FHorizonLeft { int32 Case = -1, Index = -1, Kind = 0, Value = 0; bool bFound = false; FVector At = FVector::ZeroVector; float Yaw = 0.f; };
+
 /** One list of things the player can do now, numbered from 0. */
 struct FHorizonSheet { FString Title, Note; TArray<FString> Labels; TArray<bool> Dark; bool bNext = false; };  // bNext: the last choice led here
 
@@ -163,6 +166,16 @@ public:
 	FString GetAtHand(const FVector& Eye, const FVector& Direction) const;
 	/** Takes, reads, opens or climbs it, and says how that went. */
 	FString UseAtHand(const FVector& Eye, const FVector& Direction);
+	/** What was left behind at every crime in this town that is still fresh. Found or not, it stays where it lies. */
+	TArray<FHorizonLeft> GetLeft() const;
+	/** The marks within reach of these feet that whatever the player is tracking has left, and what kind it is, in the order of hz::Beast. */
+	TArray<FTransform> GetTracks(const FVector& Near, double Within, int32& OutKind) const;
+	/** What the player can tell of the trail they are on, or empty when they follow nothing. */
+	FString GetTrailText() const;
+	/** Where the trail goes next from the furthest mark that the player has found. False when they follow nothing. */
+	bool GetTrailAhead(FVector& Out) const;
+	/** Takes up the trail of a band of animals from here, or gives up the one there was, for -1. */
+	void Track(int32 Band);
 	/** Names of the dead that the player has read here, to call out to whatever stands before them. */
 	TArray<FString> GetNamesKnown() const;
 	FString SayName(int32 Which);
@@ -320,6 +333,13 @@ private:
 	enum class ESpire : uint8 { Nothing, Up, Hollow, Down };
 	ESpire AtSpire(const FVector& Eye, const FVector& Direction) const;
 	double Breath = -100.0;
+	/** The one of those things that the player is bending over, if they have not looked at it yet. */
+	TOptional<FHorizonLeft> Notices(const FVector& Eye, const FVector& Direction) const;
+	struct FFollowed;
+	TUniquePtr<FFollowed> Followed;
+	/** Lays the trail a little further, or ends it. */
+	void FollowOn();
+	TSet<int32> Scenes;  // crimes the player has been told of on going in
 	mutable TSet<int32> Forgetting;
 	mutable int64 ForgettingAt = -1;
 	void SettleGround();

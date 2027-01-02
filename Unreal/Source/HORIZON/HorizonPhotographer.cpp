@@ -25,6 +25,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "horizon/justice.h"
 #if WITH_EDITOR
 #include "ShaderCompiler.h"
 #endif
@@ -36,7 +37,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate, Wolves, Bear };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate, Wolves, Bear, Crime, Trail };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; float Mana = 0.f; int32 Spell = -1; float Moment = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -75,7 +76,7 @@ const FView Views[] = {
 	{ TEXT("i-trial"), 10.3f, FVector(0, 0, 215), -14.f, 0.f, Sky(0.35f, 0.2f), false, false, 0.f, EFind::Trial },
 	// Animals that live with people, a gryphon over the town, and a serpent in its river.
 	{ TEXT("j-animals"), 9.5f, FVector(-520, -60, 150), -6.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Pets },
-	{ TEXT("0-black-dog"), 20.6f, FVector(470, 0, 150), -4.f, 0.f, Sky(0.1f, 0.2f), false, false, 0.f, EFind::Peoples },
+	{ TEXT("0-black-dog"), 20.1f, FVector(470, 0, 150), -4.f, 0.f, Sky(0.1f, 0.2f), false, false, 0.f, EFind::Peoples },
 	{ TEXT("k-gryphon"), 7.9f, FVector(-250, 150, 5200), -13.f, 0.f, Sky(0.3f, 0.2f), false, true, -28.f, EFind::Flight },
 	{ TEXT("l-serpent"), 8.2f, FVector(1100, 0, 230), 0.f, 0.f, Sky(0.35f, 0.15f), false, false, 0.f, EFind::Serpent },
 	// A broken lamp, a burning crate and a spilt jug.
@@ -87,7 +88,7 @@ const FView Views[] = {
 	{ TEXT("z-on-the-wall"), 10.2f, FVector(0, 0, 0), -24.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
 	{ TEXT("u-in-the-line"), 10.2f, FVector(-330, 250, 168), -4.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Rank },
 	// Something has come out of the long grass.
-	{ TEXT("v-wolves"), 18.6f, FVector(0, 0, 168), -9.f, 0.f, Sky(0.35f, 0.3f), false, false, 0.f, EFind::Wolves },
+	{ TEXT("v-wolves"), 16.6f, FVector(0, 0, 168), -9.f, 0.f, Sky(0.35f, 0.3f), false, false, 0.f, EFind::Wolves },
 	{ TEXT("w-bear"), 8.4f, FVector(0, 0, 168), -6.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Bear },
 	{ TEXT("y-robbers"), 8.4f, FVector(0, 0, 168), -6.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Bear },
 	{ TEXT("q-army-on-the-road"), 9.f, FVector(1100, 420, 260), -6.f, 0.f, Sky(0.3f, 0.3f), false, false, 0.f, EFind::Road },
@@ -98,6 +99,9 @@ const FView Views[] = {
 	{ TEXT("g-festival"), 18.7f, FVector(1250, 0, 430), -11.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Feast },
 	// The room at the top of the Lantern Spire, on a night when it is dark.
 	{ TEXT("_top-of-the-spire"), 19.3f, FVector(2.3, 1.1, 2.0), -13.f, 0.f, Sky(0.35f, 0.25f), false, true, 0.f },
+	// What somebody left on the floor of a quiet house. Capital letters are not the same as small ones here.
+	{ TEXT("C-what-was-left"), 10.5f, FVector(0, 0, 160), -38.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Crime },
+	{ TEXT("T-tracks"), 8.2f, FVector(-250, 0, 165), -24.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Trail },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
 };
 }
@@ -112,7 +116,7 @@ bool AHorizonPhotographer::Wanted()
 
 int32 AHorizonPhotographer::Pick(int32 From) const
 {
-	for (int32 I = From; I < UE_ARRAY_COUNT(Views); ++I) { if (Only.IsEmpty() || Only.Contains(FString::Chr(Views[I].Name[0]))) { return I; } }
+	for (int32 I = From; I < UE_ARRAY_COUNT(Views); ++I) { if (Only.IsEmpty() || Only.Contains(FString::Chr(Views[I].Name[0]), ESearchCase::CaseSensitive)) { return I; } }
 	return -1;
 }
 
@@ -127,8 +131,18 @@ bool AHorizonPhotographer::SetUpShot()
 	if (Sim->IsInside())
 	{
 		// Out of whatever old place the last picture was of, and back to town.
-		const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Feet);
-		if (!Sheets.IsEmpty()) { Sim->DoThis(0, Sheets[0].Labels.Num() - 1); }
+		// Nothing that lives there is going to stand in the way.
+		for (TActorIterator<AHorizonBeasts> Beasts(GetWorld()); Beasts; ++Beasts) { Beasts->SetPeace(true); Beasts->Forget(); }
+		for (int32 Try = 0; Try < 30 && Sim->IsInside(); ++Try)
+		{
+			if (!Sim->GetThreat().IsEmpty()) { Sim->FaceThreat(Try % 2 ? EHorizonStance::Hide : EHorizonStance::Run); continue; }
+			const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Feet);
+			for (int32 S = 0; S < Sheets.Num() && Sim->IsInside(); ++S)
+			{
+				if (const int32 Out = Sheets[S].Labels.Find(TEXT("Go back out the way you came")); Out != INDEX_NONE) { Sim->DoThis(S, Out); break; }
+			}
+		}
+		if (Sim->IsInside()) { UE_LOG(LogTemp, Warning, TEXT("Still in an old place, so the pictures after this one are wrong")); }
 		Sim->PlacePlayer(Feet);
 	}
 	if (View.bFire)
@@ -269,6 +283,51 @@ bool AHorizonPhotographer::SetUpShot()
 				}
 			}
 			if (Most > 0.0) { Sim->PlacePlayer(Where - FVector(0, 0, View.Offset.Z)); Place = B.place; break; }
+		}
+	}
+	else if (View.Find == EFind::Trail)
+	{
+		for (const hz::Band& B : Sim->GetRegion()->wilds().bands)
+		{
+			const FVector Spot = Sim->GetBandSpot(B.id), From = Spot + FVector(12000, 4000, 0);
+			if (B.kind != hz::Beast::Deer || Sim->GetDistanceToTown(Spot) < 15000.f || Sim->GetDistanceToTown(From) < 3000.f) { continue; }
+			Sim->PlacePlayer(From);
+			Sim->Track(B.id);
+			FVector On;
+			if (!Sim->GetTrailAhead(On) || Sim->GetWaterHeight(On) > Sim->GetLandHeight(On)) { continue; }
+			Aim.Yaw = (Spot - On).Rotation().Yaw;
+			Where = On + FRotator(0, Aim.Yaw, 0).Vector() * View.Offset.X;
+			Where.Z = Sim->GetLandHeight(Where) + View.Offset.Z;
+			for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
+			break;
+		}
+	}
+	else if (View.Find == EFind::Crime)
+	{
+		for (const hz::Place& Pl : Sim->GetTown()->places())
+		{
+			if (Pl.kind != hz::PlaceKind::House || !Pl.usable() || Pl.occupants.size() > 1) { continue; }
+			const hz::Door* In = nullptr;
+			for (const hz::Door& Door : Pl.doors) { if (Door.b == hz::None && !In) { In = &Door; } }
+			if (!In) { continue; }
+			hz::Case Theft;
+			Theft.id = 90001;
+			Theft.town = static_cast<int16_t>(Sim->GetTownIndex());
+			Theft.place = Pl.id;
+			Theft.culprit = Pl.id == 0 ? 1 : 0;
+			Theft.when = static_cast<hz::Minute>(Sim->GetMinutes());
+			Theft.opened = static_cast<int32_t>(Theft.when / hz::kDay);
+			Theft.clues = { { hz::ClueKind::Tread, 2 }, { hz::ClueKind::Habit, 0 }, { hz::ClueKind::Habit, 5 }, { hz::ClueKind::Trade, 2 } };
+			const_cast<hz::Justice&>(Sim->GetRegion()->justice()).list.push_back(Theft);
+			FVector Middle = FVector::ZeroVector;
+			int32 Count = 0;
+			for (const FHorizonLeft& L : Sim->GetLeft()) { if (L.Case == Theft.id) { Middle += L.At; ++Count; } }
+			if (Count == 0) { break; }
+			Where = Sim->GetTownOrigin(Sim->GetTownIndex()) + FVector(In->x, In->y, 0) * 100.0;
+			Sim->PlacePlayer(Where + (Middle / Count - Where).GetSafeNormal2D() * 60.0);
+			Where.Z += View.Offset.Z;
+			Aim = (Middle / Count - Where).Rotation();
+			break;
 		}
 	}
 	else if (View.Find == EFind::Trial)

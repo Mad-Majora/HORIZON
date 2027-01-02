@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       shots:
-        description: Only the pictures whose names start with one of these digits. Empty takes them all
+        description: Only the pictures whose names start with one of these letters or digits. Empty takes them all
         type: string
         default: ''
   pull_request:
@@ -80,7 +80,7 @@ jobs:
         timeout-minutes: 150
         env:
           SHOTS: ${{ inputs.shots }}
-        run: sudo Unreal/Tools/photos.sh "$ROOT" /tmp/shaders "${SHOTS//[^0-9a-z]/}"
+        run: sudo Unreal/Tools/photos.sh "$ROOT" /tmp/shaders "${SHOTS//[^0-9a-zA-Z_]/}"
       - name: Keep compiled shaders
         if: always() && steps.token.outputs.ready && inputs.photos
         uses: actions/cache/save@v4
