@@ -70,7 +70,7 @@ void Band::beside(size_t i, float x, float y, float z, float away, const Ground&
 	{
 		const float b = (a + static_cast<float>((k % 12 + 1) / 2) * (k % 2 ? 30.0f : -30.0f)) / Deg, far = k < 12 ? 1.6f : 1.0f, tx = x + std::cos(b) * far, ty = y + std::sin(b) * far;
 		float tz = z;
-		bool room = ground(tx, ty, z, tz);
+		bool room = ground(tx, ty, z, tz) && std::fabs(tz - z) < 0.4f;  // not up on the table
 		for (size_t o = 0; o < all.size(); ++o) { room = room && (o == i || std::fabs(all[o].z - z) > 2 || std::hypot(all[o].x - tx, all[o].y - ty) > 0.7f); }
 		if (room) { m.x = tx; m.y = ty; m.z = tz; return; }
 	}
@@ -158,6 +158,7 @@ std::vector<Hit> Band::step(float dt, const std::vector<Foe>& foes, const Ground
 				// Out of sight and out of reach: they catch up when nobody is looking.
 				if (end - m.gone > 45) { m.gone = end - 16; const Crumb c = at(m.gone); m.x = c.x; m.y = c.y; m.z = c.z; }
 				Crumb to = at(m.gone);
+				const float before = m.gone;
 				if (m.gone < want)
 				{
 					// Along the way the player went, a little to one side of it where there is room.
@@ -182,7 +183,8 @@ std::vector<Hit> Band::step(float dt, const std::vector<Foe>& foes, const Ground
 				m.wait = behind > 1.1f ? 1.0f : behind < 0.25f ? 0.0f : m.wait;
 				const float pace = m.wait <= 0 ? 0.0f : std::clamp(behind * 1.3f, 0.9f, 7.2f) * lame, was = std::hypot(tx - m.x, ty - m.y);
 				walk(m, tx, ty, pace, dt, ground);
-				if (pace > 0 && m.speed <= 0 && was > 0.3f) { m.z += (to.z - m.z) * std::min(1.0f, dt * 6); m.x += (tx - m.x) * std::min(1.0f, dt * 2); m.y += (ty - m.y) * std::min(1.0f, dt * 2); }  // squeezed through somehow
+				m.stuck = m.gone > before + 1e-4f || off < 0.6f || pace <= 0 ? 0 : m.stuck + dt;
+				if (pace > 0 && was > 0.3f && (m.speed <= 0 || m.stuck > 1)) { m.z += (to.z - m.z) * std::min(1.0f, dt * 6); m.x += (tx - m.x) * std::min(1.0f, dt * 2); m.y += (ty - m.y) * std::min(1.0f, dt * 2); }  // squeezed through somehow
 				if (m.speed > 0.2f) { face(m, tx - m.x, ty - m.y, dt, 8); }
 				else { face(m, way_.back().x - m.x, way_.back().y - m.y, dt, 2); }
 			}

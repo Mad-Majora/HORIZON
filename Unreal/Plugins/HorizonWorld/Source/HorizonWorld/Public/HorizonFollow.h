@@ -28,6 +28,7 @@ struct Member
 	float gone = 0;      // how far along the player's way they are
 	float side = 0.6f;   // and how far to the left of it they like to walk
 	float draw = 0, swipe = 0;  // 0..1, for whoever draws them
+	float stuck = 0;     // how long they have been getting nowhere
 	float sore = 9;      // since they were last hit
 	bool up() const { return doing != Doing::Down; }
 };

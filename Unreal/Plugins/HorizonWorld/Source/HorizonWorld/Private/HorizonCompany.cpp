@@ -336,8 +336,8 @@ void AHorizonCompany::Draw(float DeltaTime)
 			const bool bTorch = bLit && !bCarried && M.up();
 			if (bTorch) { bCarried = true; Now.v[Pose::ShoulderL] = 42.f; Now.v[Pose::ElbowL] = 72.f; Now.v[Pose::OutL] = 26.f; }
 			else if (bFights) { Now.v[Pose::ElbowL] *= 0.8f; }
-			const hz::host::Kit Arms[] = { hz::host::Kit::Staff, hz::host::Kit::Axe, hz::host::Kit::Staff, hz::host::Kit::Sword };
-			const hz::host::Kit Arm = M.mettle > 1.7f ? hz::host::Kit::Sword : Arms[M.id % 3];
+			const hz::host::Kit Arms[] = { hz::host::Kit::Staff, hz::host::Kit::Axe };
+			const hz::host::Kit Arm = M.mettle > 1.7f ? hz::host::Kit::Sword : Arms[(M.id / 2 + M.id) % 2];
 			Folk->Visit(Town, M.id, At, Self.Yaw, Now, Self.Roll + 0.05f * Sore, M.up() ? static_cast<int32>(Arm) : -1, bTorch, bFights);
 		}
 		for (const FBody& Each : Bodies) { Folk->Visit(Each.Town, Each.Id, Each.At, Each.Yaw, hz::figure::pose(hz::figure::Doing::Stand, 0.f, 0.f, 1.f), 1.f); }

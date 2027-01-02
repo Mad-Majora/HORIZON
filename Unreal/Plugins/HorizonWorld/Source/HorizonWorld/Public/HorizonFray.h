@@ -80,6 +80,8 @@ public:
 	void hold(float seconds);
 	/** They come up and stand around the player, and talk this long first, unless they are hit. */
 	void parley(float seconds) { calm_ = seconds; talks_ = true; }
+	/** Whether they are still at the talking. */
+	bool parleying() const { return talks_ && calm_ > 0; }
 
 	int kind() const { return kind_; }
 	End end() const { return end_; }

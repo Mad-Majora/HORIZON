@@ -356,7 +356,7 @@ void AHorizonBeasts::Hit(int32 Who, float Force, bool bArrow)
 std::vector<hz::follow::Foe> AHorizonBeasts::GetFoes() const
 {
 	std::vector<hz::follow::Foe> Out;
-	if (!IsFighting() || Whom >= 0 || hz::fray::temper(Fray.kind()).shy) { return Out; }
+	if (!IsFighting() || Whom >= 0 || Fray.parleying() || hz::fray::temper(Fray.kind()).shy) { return Out; }
 	for (const hz::fray::Animal& Who : Fray.all) { Out.push_back({ Who.x, Who.y, Who.up, hz::fray::temper(Fray.kind()).bulk, Who.up_() && Who.mood != Mood::Flee && Who.mood != Mood::Eat }); }
 	return Out;
 }
