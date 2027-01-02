@@ -521,7 +521,9 @@ std::vector<Foot> ladders(const TownMap& map, bool city, float nearX, float near
 					// Away from the middle is outside.
 					if ((f(ox) - f(map.w) / 2) * f(s[0]) + (f(oy) - f(map.h) / 2) * f(s[1]) < 40) { continue; }
 				}
-				const Foot at{(f(x) + 0.5f + f(s[0]) * 0.5f) * kTile, (f(y) + 0.5f + f(s[1]) * 0.5f) * kTile, f(s[0]), f(s[1])};
+				// A wall fills its tile, and a fence runs along the middle of one.
+				const float face = city ? 0.5f : 0.06f;
+				const Foot at{(f(x) + 0.5f + f(s[0]) * face) * kTile, (f(y) + 0.5f + f(s[1]) * face) * kTile, f(s[0]), f(s[1])};
 				all.push_back({std::hypot(at.x - nearX, at.y - nearY), at});
 			}
 		}

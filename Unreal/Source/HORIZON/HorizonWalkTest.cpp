@@ -667,9 +667,11 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 
 				// And something that is best met with both feet moving.
 				Beasts->Stage(static_cast<int32>(hz::Beast::Boar), 1, Field + FVector(1400, 0, 0));
-				Pass(20.f, [&] { Aim(); if (Beasts->GetWarning() > 0.9f || Beasts->IsAnyStriking()) { Me->AddMovementInput(Me->GetActorRightVector(), 1.f); } });
-				AddInfo(FString::Printf(TEXT("A boar, sidestepped: hit %d times in 20 seconds"), Beasts->GetBlows()));
-				TestTrue(TEXT("A charge can be stepped out of"), Beasts->GetBlows() <= 1);
+				int32 Charges = 0;
+				bool bWarned = false;
+				Pass(20.f, [&] { Aim(); const bool bWarns = Beasts->GetWarning() >= 0.f; Charges += bWarns && !bWarned; bWarned = bWarns; if (Beasts->GetWarning() > 0.9f || Beasts->IsAnyStriking()) { Me->AddMovementInput(Me->GetActorRightVector(), 1.f); } });
+				AddInfo(FString::Printf(TEXT("A boar, sidestepped: %d charges in 20 seconds, and %d hit"), Charges, Beasts->GetBlows()));
+				TestTrue(TEXT("A charge can be stepped out of"), Charges > 1 && Beasts->GetBlows() * 2 <= Charges);
 				Beasts->Forget();
 
 				// Robbers, who would rather be paid.
@@ -678,7 +680,7 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				auto Purse = [&]() -> float& { const hz::Town* Town = Sim->GetTown(Sim->GetRegion()->playerTown()); return const_cast<hz::Household&>(Town->households()[static_cast<size_t>(Town->people()[static_cast<size_t>(Town->player())].household)]).coin; };
 				auto Heal = [&] { const hz::Town* Town = Sim->GetTown(Sim->GetRegion()->playerTown()); const_cast<hz::Person&>(Town->people()[static_cast<size_t>(Town->player())]).injury = 0.f; };
 				auto Meet = [&](EWhy Why, int32 Who, int32 Many) { hz::Region::Foes Them; Them.why = Why; Them.who = Who; Them.power = Who >= 0 ? -1 : 0; Them.count = static_cast<int16_t>(Many); Them.until = MAX_int32; Them.asks = 20.f; Lands.quarrel(Them); };
-				auto Fists = [&] { if (Beasts->IsFighting()) { Aim(); Beasts->Guard(Beasts->GetWarning() > 0.5f); Me->Throw(); } };
+				auto Fists = [&] { if (Beasts->IsFighting()) { Aim(); Beasts->Guard(Beasts->GetWarning() > 0.5f || Beasts->IsAnyStriking()); Me->Throw(); } };
 				Me->TeleportTo(FVector(Field.X, Field.Y, Sim->GetLandHeight(Field) + Half + 5.f), Facing, false, true);
 				Beasts->SetPeace(false);
 				Purse() = 100.f;

@@ -186,7 +186,6 @@ void AHorizonBeasts::Stage(int32 Kind, int32 Count, const FVector& At, float Apa
 	}
 	Looks.SetNum(Count);
 	bOn = true;
-	Howls = 1;
 }
 
 bool AHorizonBeasts::Begin(int32 Which)
