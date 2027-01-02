@@ -945,7 +945,7 @@ void AHorizonTownPreview::UpdateLights(float DeltaTime, float Hour)
 		UpdateRoofs();
 		DyeTrees();
 		// A lamp in every window, from dusk until dawn.
-		if (LampLight) { LampLight->SetScalarParameterValue(TEXT("Strength"), 5.f + 9.f * FMath::Clamp(FMath::Max(Hour - 17.5f, 7.f - Hour) * 1.5f, 0.f, 1.f)); }
+		if (LampLight) { LampLight->SetScalarParameterValue(TEXT("Strength"), 0.25f + 13.75f * FMath::Clamp(FMath::Max(Hour - 17.5f, 7.f - Hour) * 1.5f, 0.f, 1.f)); }
 		FVector Eye = GetActorLocation();
 		if (const APlayerController* Player = GetWorld()->GetFirstPlayerController())
 		{
