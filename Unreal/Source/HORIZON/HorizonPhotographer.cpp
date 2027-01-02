@@ -158,16 +158,16 @@ bool AHorizonPhotographer::SetUpShot()
 		Sim->PlacePlayer(Feet);
 	}
 	for (TActorIterator<AHorizonCompany> Company(GetWorld()); Company; ++Company) { Company->ClearStage(); }
-	if (Sim->GetRegion()->companyOut()) { Sim->PlacePlayer(Feet); }
+	if (Sim->IsCompanyOut()) { Sim->PlacePlayer(Feet); }
 	const bool bTogether = View.Name[0] == TEXT('D') || View.Name[0] == TEXT('B');
 	if (bTogether)
 	{
 		Sim->SkipToHour(View.Hour);
 		Sim->PlacePlayer(Feet);
-		hz::Region& Whole = const_cast<hz::Region&>(*Sim->GetRegion());
+		const hz::Region& Whole = *Sim->GetRegion();
 		const hz::Town& Home = Whole.town(Whole.playerTown());
 		const_cast<hz::Household&>(Home.households()[static_cast<size_t>(Home.people()[static_cast<size_t>(Home.player())].household)]).coin += 200.f;
-		for (size_t I = 0; I < Home.people().size() && Whole.company().size() < 3; ++I) { Whole.askAlong(static_cast<hz::Id>(I)); }
+		Sim->AskAnyAlong(3);
 	}
 	if (View.bFire)
 	{
@@ -699,7 +699,7 @@ bool AHorizonPhotographer::SetUpShot()
 		At.Z = View.bCountry ? Sim->GetLandHeight(At) : Where.Z - View.Offset.Z;
 		if (View.bCountry) { Sim->PlacePlayer(At); }
 		for (TActorIterator<AHorizonCompany> Company(GetWorld()); Company; ++Company) { Company->Stage(At, static_cast<float>(Aim.Yaw) + 180.f); }
-		UE_LOG(LogTemp, Display, TEXT("Together: %d"), static_cast<int32>(Sim->GetRegion()->company().size()));
+		UE_LOG(LogTemp, Display, TEXT("Together: %d"), Sim->GetCompanySize());
 	}
 	for (TActorIterator<AHorizonWork> Work(GetWorld()); Work; ++Work) { Work->Stage(Place, static_cast<int32>(hz::BizKind::Smithy), 2, Where, Aim); }
 	return true;

@@ -1189,6 +1189,17 @@ float UHorizonTownSubsystem::FellowStruck(int32 Id, float Hit, FString& OutTold)
 	return Hurt;
 }
 
+int32 UHorizonTownSubsystem::AskAnyAlong(int32 Many)
+{
+	if (!Region || Region->playerTown() < 0) { return 0; }
+	const int32 People = static_cast<int32>(Region->town(Region->playerTown()).people().size());
+	for (int32 I = 0; I < People && GetCompanySize() < Many; ++I) { Region->askAlong(static_cast<hz::Id>(I)); }
+	return GetCompanySize();
+}
+
+int32 UHorizonTownSubsystem::GetCompanySize() const { return Region ? static_cast<int32>(Region->company().size()) : 0; }
+bool UHorizonTownSubsystem::IsCompanyOut() const { return Region && Region->companyOut(); }
+
 void UHorizonTownSubsystem::FightByHand() { if (Region && !Region->byHand()) { Region->fightByHand(true); } }
 
 float UHorizonTownSubsystem::FoesStruck(float Hit, FString& OutTold)

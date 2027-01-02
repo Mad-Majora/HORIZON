@@ -252,6 +252,11 @@ public:
 	float DeepMauled(float Hit, FString& OutTold);
 	/** The same, for somebody who has come along. Below zero when it has killed them. */
 	float FellowStruck(int32 Id, float Hit, FString& OutTold);
+	/** Asks people of the player's town to come along until there are this many, and says how many there are. For tests and pictures. */
+	int32 AskAnyAlong(int32 Many);
+	/** How many have said they will come, and whether they are on their way. */
+	int32 GetCompanySize() const;
+	bool IsCompanyOut() const;
 	FString DeepFaced(int32 How);
 	FString DeepThrow(bool& bOutTaken);
 	/** The same for people, who are in hz::Region::foes(). How: 0 beaten, 1 nobody won, 2 the player went down. */

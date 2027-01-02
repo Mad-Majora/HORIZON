@@ -60,11 +60,10 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 		AHorizonFolk* Folk = World->SpawnActor<AHorizonFolk>();
 		AHorizonCompany* Company = World->SpawnActor<AHorizonCompany>();
 		{
-			hz::Region& Region = const_cast<hz::Region&>(*Sim->GetRegion());
+			const hz::Region& Region = *Sim->GetRegion();
 			const hz::Town& Home = Region.town(Region.playerTown());
 			const_cast<hz::Household&>(Home.households()[static_cast<size_t>(Home.people()[static_cast<size_t>(Home.player())].household)]).coin += 100.f;
-			for (size_t I = 0; I < Home.people().size() && Region.company().size() < 2; ++I) { Region.askAlong(static_cast<hz::Id>(I)); }
-			TestEqual(TEXT("Two people say they will come"), static_cast<int32>(Region.company().size()), 2);
+			TestEqual(TEXT("Two people say they will come"), Sim->AskAnyAlong(2), 2);
 			Pass(0.2f, [] {});
 			TestEqual(TEXT("But not before the player goes"), Company->GetCount(), 0);
 		}
@@ -237,7 +236,7 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 			for (int32 K = 0; K < 20 && Sim->IsInside(); ++K) { Brave(); Do(TEXT("Go back out")); }
 			Pass(1.f, [] {});
 			TestFalse(TEXT("The player comes out"), Sim->IsInside());
-			TestEqual(TEXT("And whoever is left comes out too"), Company->GetCount(), static_cast<int32>(Sim->GetRegion()->company().size()));
+			TestEqual(TEXT("And whoever is left comes out too"), Company->GetCount(), Sim->GetCompanySize());
 			TestTrue(FString::Printf(TEXT("Near the player (%.1f m)"), Farthest() / 100.0), Farthest() < 700.0);
 			TestTrue(FString::Printf(TEXT("Under the open sky again, %.1f m from where they went in"), FVector::Dist2D(Stand(), Doorstep) / 100.0), FVector::Dist2D(Stand(), Doorstep) < 6000.0 && Stand().Z > Sim->GetLandHeight(Stand()) - 120.0 && Stand().Z < Sim->GetLandHeight(Stand()) + 5000.0);
 			TestEqual(TEXT("The halls are taken down"), Halls->GetWalls(), 0);
