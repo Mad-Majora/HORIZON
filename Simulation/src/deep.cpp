@@ -704,7 +704,8 @@ bool Region::depthsSound() const {
     for (const Haunt& q : d.haunts) if (q.kind >= HauntKind::Count || q.hall < 0 || q.hall >= m || q.count < 1 || q.count > 500 || q.figure < -1 || q.figure >= figures) return false; }
   if (w.inside >= 0) { const Delve& d = w.delves[ix(w.inside)]; const int m = static_cast<int>(d.halls.size()); if (w.at < 0 || w.at >= m || w.was < 0 || w.was >= m || w.haunt < -1 || w.haunt >= static_cast<int>(d.haunts.size())) return false; for (Id i : w.party) if (!who(player_, i)) return false; }
   else if (!w.party.empty() || w.haunt != -1 || w.band != -1) return false;
-  if (w.companyTown < -1 || w.companyTown >= t || w.company.size() > 4 || (w.together && w.company.empty())) return false; for (Id i : w.company) if (!who(w.companyTown, i)) return false;
+  if (w.companyTown < -1 || w.companyTown >= t || w.company.size() > 4 || (w.together && w.company.empty())) return false;
+  for (Id i : w.company) if (!who(w.companyTown, i)) return false;
   for (const Venture& v : w.ventures) { if (v.delve < 0 || v.delve >= n || v.town < 0 || v.town >= t || v.result < 0 || v.result > 7 || !num(v.coin, 0, 1e6f)) return false; for (Id i : v.party) if (!who(v.town, i)) return false; }
   for (const Missing& q : w.missing) if (!who(q.town, q.who) || q.delve < 0 || q.delve >= n || q.hall < 0 || q.hall >= static_cast<int>(w.delves[ix(q.delve)].halls.size())) return false;
   for (int32_t c : w.slain) if (c < 0 || c >= 2 * kFatal || (c & (kFatal - 1)) % 16 >= kBeasts || (c & (kFatal - 1)) / 16 > static_cast<int>(wilds_->legends.size())) return false;
