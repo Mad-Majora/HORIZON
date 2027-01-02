@@ -35,6 +35,12 @@ public:
 	void GetGate(int32 Index, FVector& OutAt, FVector& OutWay) const;
 	/** The foot of a ladder in a battle over a wall, and the way out from it. */
 	bool GetLadder(FVector& OutAt, FVector& OutWay) const;
+	/** Where somebody would stand on the wall at the head of it. */
+	bool GetPost(FVector& OutAt) const;
+	/** How many ladders the player has pushed away. */
+	int32 GetPushed() const { return Pushed.Num(); }
+	/** How many have come over the wall at the player. */
+	int32 GetOverCount() const { return Overs.Num(); }
 	/** Where the armies near a settlement meet, and the middle of a camp there. */
 	FVector GetField(int32 Town, float& OutTurn);
 	FVector GetCamp(int32 Town, int32 Side);
@@ -94,18 +100,26 @@ private:
 	TArray<FShot> Shots;
 	/** Everybody drawn this frame who is near enough to matter to the player. */
 	struct FSpot { int32 Key = -1; FVector At = FVector::ZeroVector; int32 Side = 0; hz::host::Arm Arm = hz::host::Arm::Spear; hz::host::Way Way = hz::host::Way::Stand; bool bBattle = false; };
-	struct FDown { FVector At; float Yaw; };
+	struct FDown { FVector At; float Yaw; double Since = 0.0; };
 	struct FLoosed { int32 Key; double Until; bool bHits; };
 	static constexpr float TendTime = 2.2f;
 	TArray<FSpot> Spots;
 	TMap<int32, FDown> Downed;     // by the player
-	TSet<int32> Helped;
+	TSet<int32> Helped, OnLadders;
+	TMap<int32, float> Pushed;     // ladders, and the minute and the moment they went over
+	TMap<int32, double> PushedAt;
+	TMap<int32, int32> Overs;      // those who got over the wall beside the player, and which ladder they came up
+	static constexpr int32 LadderKey = 9000;  // and up: a ladder, among the spots
+	bool bWall = false;            // the player's part is on the wall
 	TMap<int32, int32> Cuts, Turns;
 	TArray<FLoosed> Loosed;
 	FString Orders, Word;
 	FRotator Look = FRotator::ZeroRotator;
 	int32 Part = -1, PartSide = -1, Foe = -1, Tending = -1, Felled = 0, Saved = 0, Blows = 0, Blocked = 0, Blown = 0;
 	float FoeFor = 0.f, Rest = 1.5f, TendedFor = 0.f, Lasted = 0.f, Raised = 0.f, SinceStrike = 9.f, FakeInjury = 0.f;
+	/** The ladder nearest the player, or -1, and how far along the ground it is. */
+	int32 NearLadder(const FBattle& Battle, int32 Town, double& OutFar) const;
+	FVector HeadOf(const FBattle& Battle, int32 Town, int32 Ladder, double In) const;
 	bool bArmed = false, bGuard = false, bDrawingBattle = false, bDone = false;
 	TOptional<hz::Campaign> Pretended;
 	TWeakObjectPtr<AHorizonFire> Fire;

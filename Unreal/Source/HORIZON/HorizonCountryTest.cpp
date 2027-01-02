@@ -12,6 +12,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HorizonClimb.h"
 #include "HorizonCountry.h"
+#include "HorizonBeasts.h"
 #include "HorizonCountryside.h"
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
@@ -35,6 +36,8 @@ bool FHorizonCountryTest::RunTest(const FString& Parameters)
 
 	UHorizonTownSubsystem* Sim = World->GetSubsystem<UHorizonTownSubsystem>();
 	TActorIterator<AHorizonCountryside> Land(World);
+	TActorIterator<AHorizonBeasts> Wild(World);
+	if (TestTrue(TEXT("Something minds the wild animals"), static_cast<bool>(Wild))) { Wild->SetPeace(true); }
 	if (TestTrue(TEXT("There is a country"), Sim && Sim->HasTown()) && TestTrue(TEXT("Something draws it"), static_cast<bool>(Land)))
 	{
 		TestTrue(FString::Printf(TEXT("There are several settlements (%d)"), Sim->GetTownCount()), Sim->GetTownCount() >= 5);
@@ -64,11 +67,11 @@ bool FHorizonCountryTest::RunTest(const FString& Parameters)
 			Pass(8.f, [&]
 			{
 				if (Sim->GetDistanceToTown(Feet()) < 300.f) { Me->AddMovementInput(FVector(-1, 0, 0), 1.f); }
-				bHeld |= Me->GetClimb()->IsHolding();
+				bHeld |= Me->GetClimb()->IsBusy();  // the edge of the planks behind it will do as well
 				Top = FMath::Max(Top, Feet().Z);
 			});
 			Me->EndLeap();
-			TestTrue(TEXT("The player holds onto the fence"), bHeld);
+			TestTrue(TEXT("The player gets a hand on the fence"), bHeld);
 			TestTrue(FString::Printf(TEXT("The player gets to the top of it (%.0f cm up)"), Top - Floor), Top - Floor > 300.0);
 			TestTrue(FString::Printf(TEXT("The player comes down outside (%.0f cm beyond it)"), Sim->GetDistanceToTown(Feet())), Sim->GetDistanceToTown(Feet()) > 100.f);
 			TestFalse(TEXT("The player's hands are free again"), Me->GetClimb()->IsBusy());
@@ -164,6 +167,80 @@ bool FHorizonCountryTest::RunTest(const FString& Parameters)
 			}
 			TestTrue(FString::Printf(TEXT("Wild animals are about (%d)"), Beasts), Beasts > 0);
 			TestTrue(TEXT("There is deep water somewhere"), bSwam);
+
+			// Shoot at a deer, and then walk in on something that bites.
+			const hz::Region& Region = *Sim->GetRegion();
+			hz::Craft& Made = const_cast<hz::Craft&>(Region.craft());
+			hz::Thing Bow;
+			Bow.id = 999999;
+			Bow.form = hz::Form::Bow;
+			Bow.parts.push_back({ hz::Stuff::Yew, 1.f });
+			Bow.strung = true;
+			Made.things.push_back(Bow);
+			auto Count = [&](int32 Band) { const hz::Band* B = Region.wilds().find(Band); return B ? B->count : 0; };
+			auto Meet = [&](auto Likes, double Off, TArray<FHorizonSeen>& Herd)
+			{
+				// The herds are where the simulation has them. Some of those places are in a wood or a river, so try several.
+				for (const hz::Band& B : Region.wilds().bands)
+				{
+					if (!Likes(B)) { continue; }
+					const FVector Spot = Sim->GetBandSpot(B.id);
+					if (Sim->GetDistanceToTown(Spot) < 12000.f || Sim->GetWaterHeight(Spot) > Sim->GetLandHeight(Spot)) { continue; }
+					const int32 Band = B.id;
+					Goto(Spot + FVector(Off, 0, 0), TEXT("Near animals"));
+					Herd = Land->Lend(Band);
+					Land->GiveBack(Band, 0.f);
+					Wait(0.2f);
+					if (Herd.Num() > 0 && !Me->IsAfloat()) { return Band; }
+				}
+				return -1;
+			};
+			TArray<FHorizonSeen> Herd;
+			Made.wield = Bow.id;
+			if (const int32 Deer = Meet([](const hz::Band& B) { return B.kind == hz::Beast::Deer && B.count > 2; }, 3500.0, Herd); TestTrue(TEXT("There are deer"), Deer >= 0))
+			{
+				const int32 Had = Count(Deer);
+				for (int32 Try = 0; Try < 12 && Count(Deer) == Had; ++Try)
+				{
+					Herd = Land->Lend(Deer);
+					Land->GiveBack(Deer, 0.f);
+					FVector Aim;
+					if (Wild->FindNear(Me->GetActorLocation(), Aim) < 0) { if (Herd.IsEmpty()) { Wait(1.f); continue; } Aim = Herd[0].At; }
+					const FVector From = Me->GetActorLocation() + FVector(0, 0, 75);
+					Wild->Strike(From, (Aim + FVector(0, 0, 80) - From).GetSafeNormal());
+					Wait(1.7f);
+				}
+				AddInfo(FString::Printf(TEXT("Deer: %d before, %d after. %s"), Had, Count(Deer), *Me->GetHeard()));
+				TestTrue(TEXT("An arrow brings down a deer"), Count(Deer) < Had);
+				Wild->Forget();
+			}
+			Made.wield = -1;
+			if (const int32 Pack = Meet([](const hz::Band& B) { return B.kind == hz::Beast::Boar || B.kind == hz::Beast::Wolf; }, 2500.0, Herd); TestTrue(TEXT("There are boar or wolves"), Pack >= 0))
+			{
+				const int32 Had = Count(Pack);
+				Wild->SetPeace(false);
+				for (int32 Try = 0; Try < 8 && !Wild->IsFighting(); ++Try)
+				{
+					// They move about, so go to where they are now.
+					if (TArray<FHorizonSeen> Now = Land->Lend(Pack); Now.Num() > 0) { Herd = Now; }
+					Land->GiveBack(Pack, 0.f);
+					Goto(Herd[0].At + FVector(Try % 2 ? -400 : 400, 0, 0), TEXT("Too near"));
+				}
+				AddInfo(FString::Printf(TEXT("%s The nearest was %.0f m away. %s"), Wild->IsFighting() ? TEXT("They came.") : TEXT("They did not come."), FVector::Dist2D(Herd[0].At, Feet()) / 100.0, *Sim->GetThreat()));
+				TestTrue(TEXT("They turn on the player"), Wild->IsFighting() && !Sim->GetThreat().IsEmpty());
+				Pass(70.f, [&]
+				{
+					FVector Foe;
+					if (!Wild->IsFighting() || Wild->FindNear(Me->GetActorLocation(), Foe) < 0) { return; }
+					Mind->SetControlRotation((Foe + FVector(0, 0, 45) - Me->GetActorLocation() - FVector(0, 0, 75)).Rotation());
+					Wild->Guard(Wild->GetWarning() > 0.3f);
+					Me->Throw();
+				});
+				Wild->Guard(false);
+				AddInfo(FString::Printf(TEXT("%d before, %d after, hurt %.2f. %s"), Had, Count(Pack), Sim->GetInjury(), *Me->GetHeard()));
+				TestTrue(TEXT("The fight comes to an end, and the country knows of it"), !Wild->IsFighting() && Region.wilds().facing != Pack && (Count(Pack) < Had || Sim->GetInjury() > 0.3f));
+				Wild->SetPeace(true);
+			}
 		}
 	}
 

@@ -89,6 +89,12 @@ Mesh kit(Kit which)
 	case Kit::Sword:
 		limb(m, {0, 0, -9}, {0, 0, 9}, 1.7f, 1.7f, 5, oak); plank(m, d, {0, 0, 10}, {1.3f, 9, 1.3f}, steel); plank(m, d, {0, 0, 50}, {0.5f, 2.6f, 39}, steel * 2);
 		break;
+	case Kit::Staff:  // cut from a hedge, and smoothed by the hand that carries it
+		limb(m, {0, 0, -70}, {1.5f, 0.5f, 20}, 1.9f, 2.1f, 6, pale); limb(m, {1.5f, 0.5f, 20}, {0, 0, 88}, 2.1f, 2.7f, 6, pale); blob(m, d, {0, 0, 90}, {3.4f, 3.4f, 4}, 4, 6, pale * 0.8f, 0.05f);
+		break;
+	case Kit::Axe:  // the edge looks along X
+		limb(m, {0, 0, -14}, {0, 0, 52}, 1.5f, 1.7f, 5, oak * 1.5f); plank(m, d, {1, 0, 46}, {4, 2, 5}, steel); plank(m, d, {8, 0, 46}, {4, 1.1f, 8}, steel * 1.5f); plank(m, d, {12, 0, 46}, {1.5f, 0.4f, 10.5f}, steel * 2.4f);
+		break;
 	case Kit::Pole:
 		limb(m, {0, 0, -120}, {0, 0, 330}, 2.2f, 1.8f, 6, pale); blob(m, d, {0, 0, 334}, {4.5f, 4.5f, 6}, 4, 6, {0.5f, 0.33f, 0.08f}, 0.02f);
 		break;
@@ -515,7 +521,9 @@ std::vector<Foot> ladders(const TownMap& map, bool city, float nearX, float near
 					// Away from the middle is outside.
 					if ((f(ox) - f(map.w) / 2) * f(s[0]) + (f(oy) - f(map.h) / 2) * f(s[1]) < 40) { continue; }
 				}
-				const Foot at{(f(x) + 0.5f + f(s[0]) * 0.5f) * kTile, (f(y) + 0.5f + f(s[1]) * 0.5f) * kTile, f(s[0]), f(s[1])};
+				// A wall fills its tile, and a fence runs along the middle of one.
+				const float face = city ? 0.5f : 0.06f;
+				const Foot at{(f(x) + 0.5f + f(s[0]) * face) * kTile, (f(y) + 0.5f + f(s[1]) * face) * kTile, f(s[0]), f(s[1])};
 				all.push_back({std::hypot(at.x - nearX, at.y - nearY), at});
 			}
 		}
@@ -746,6 +754,9 @@ std::vector<Block> fenceBlocks(const TownMap& map)
 			while (b < length && on(b)) { ++b; }
 			const float middle = f(a + b) / 2 * kTile, half = f(b - a) / 2 * kTile;
 			out.push_back(row ? Block{{middle, deep, Street + 1.7f}, {half, 0.2f, 1.75f}} : Block{{deep, middle, Street + 1.7f}, {0.2f, half, 1.75f}});
+			// And the planks behind it, to stand on.
+			const float planks = deep + (far ? -0.78f : 0.78f), up = Street + FenceTop - 0.05f;
+			out.push_back(row ? Block{{middle, planks, up}, {half, 0.55f, 0.05f}} : Block{{planks, middle, up}, {0.55f, half, 0.05f}});
 			a = b;
 		}
 	}

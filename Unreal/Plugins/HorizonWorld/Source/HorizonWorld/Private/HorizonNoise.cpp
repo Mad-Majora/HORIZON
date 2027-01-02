@@ -410,6 +410,50 @@ std::vector<float> hit(Hit kind, int take)
 		else { ring(w, 0, d(150, 210), 1, 0.05f, 0.002f, -90); puff(w, d, 0, d(700, 1100), 0.6f, 0.9f, 0.02f); ring(w, 0.004f, d(900, 1300), 0.3f, 0.05f); }
 		level(w, 0.8f);
 		break;
+	case Hit::Growl:  // in the chest, with the teeth shut
+	{
+		make(1.3f);
+		const float p = d(58, 82), to = d(0.8f, 1.2f);
+		voice(w, 0.03f, to, p, p * d(0.85f, 1.1f), 420, 1050, 1, 0.55f, d); voice(w, 0.03f, to, p * 1.49f, p * 1.4f, 380, 900, 0.6f, 0.6f, d);
+		soften(w, 1500);
+		level(w, 0.6f);
+		break;
+	}
+	case Hit::Roar:
+	{
+		make(1.9f);
+		const float p = d(70, 95);
+		for (int i = 0; i < 3; ++i) { voice(w, 0.02f * static_cast<float>(i), d(1.2f, 1.7f), p * (1 + 0.5f * static_cast<float>(i)) * 1.3f, p * (1 + 0.5f * static_cast<float>(i)) * 0.7f, 560, 1150, 1 - 0.25f * static_cast<float>(i), 0.6f, d); }
+		puff(w, d, 0, 700, 0.5f, 0.3f, 0.6f, 0.15f);
+		soften(w, 2000);
+		level(w, 0.85f);
+		break;
+	}
+	case Hit::Howl:  // one begins, and another answers
+	{
+		make(4.2f);
+		const float p = d(360, 430);
+		voice(w, 0.05f, 0.7f, p * 0.72f, p, 520, 900, 0.8f, 0.05f, d); voice(w, 0.6f, 2.6f, p, p * 0.94f, 520, 900, 1, 0.05f, d);
+		voice(w, 1.5f, 2.1f, p * 0.9f, p * 1.2f, 560, 950, 0.45f, 0.05f, d); voice(w, 2.0f, 3.9f, p * 1.2f, p * 1.02f, 560, 950, 0.5f, 0.05f, d);
+		soften(w, 1500);
+		level(w, 0.6f);
+		break;
+	}
+	case Hit::Yelp:
+	{
+		make(0.6f);
+		const float p = d(520, 700);
+		voice(w, 0.01f, 0.2f, p * 1.3f, p * 0.7f, 900, 1700, 1, 0.3f, d); voice(w, 0.2f, 0.5f, p * 0.7f, p * 0.45f, 800, 1400, 0.5f, 0.35f, d);
+		soften(w, 3200);
+		level(w, 0.7f);
+		break;
+	}
+	case Hit::Thud:  // a body, and something hard
+		make(0.4f);
+		ring(w, 0, d(75, 105), 1, 0.07f, 0.002f, -60); puff(w, d, 0, d(300, 500), 0.7f, 0.8f, 0.03f);
+		soften(w, 1800);
+		level(w, 0.85f);
+		break;
 	case Hit::Shout:  // many people at once, too far off for words
 		make(1.8f);
 		for (int i = 0; i < 9; ++i) { const float at = d(0, 0.35f), p = d(120, 260); voice(w, at, at + d(0.5f, 1.2f), p * 1.25f, p * 0.9f, d(600, 850), d(1100, 1500), d(0.4f, 1), 0.2f, d); }

@@ -227,6 +227,29 @@ public:
 	/** In a battle: a blow lands on the player, from 0 to 1. Says how badly hurt they are afterwards, and GetInjury says it at any time. */
 	float Struck(float Hit);
 	float GetInjury() const;
+	/** Wild animals, fought by hand. These pass on what hz::Region says about it. */
+	bool Rouse(int32 Band);
+	/** Where the simulation has a band now, on the ground or the water there. */
+	FVector GetBandSpot(int32 Band) const;
+	float GetForce() const;
+	float Mauled(float Hit, FString& OutTold);
+	FString ThrowFood(bool& bOutTaken);
+	FString Faced(int32 Band, int32 Felled, bool bDown);
+	/** The same inside an old place, where it is always the one thing that has noticed the player. How: 0 beaten, 1 fed, 2 the player went down. */
+	float DeepMauled(float Hit, FString& OutTold);
+	FString DeepFaced(int32 How);
+	FString DeepThrow(bool& bOutTaken);
+	/** The same for people, who are in hz::Region::foes(). How: 0 beaten, 1 nobody won, 2 the player went down. */
+	void FightByHand();
+	float FoesStruck(float Hit, FString& OutTold);
+	FString FoesOver(int32 Felled, int32 How);
+	FString PayFoes(bool& bOutTaken);
+	/** While something in an old place is fought by hand, the player may run from it, and it is drawn by whatever moves it. */
+	void SetByHand(bool bOn) { bByHand = bOn; }
+	bool IsByHand() const { return bByHand; }
+	/** Inside: whether this spot is on the floor of the hall the player is in, and not right against a wall. */
+	bool IsInHall(const FVector& Feet, float Rim = 0.4f) const;
+	const hz::depths::Plan* GetHalls() const { return Halls.Get(); }
 	/** The battle is over for the player. Says what came of it. */
 	FString AfterBattle(bool bStood, int32 Felled, int32 Saved);
 	/** Puts the player down somewhere else, as if somebody had carried them. */
@@ -264,6 +287,7 @@ private:
 	TUniquePtr<hz::depths::Plan> Halls;
 	int32 Inside = -1, Hall = -1;  // as of the last look
 	TOptional<FVector> Move, Doorstep;
+	bool bByHand = false;
 	int32 Home = 0, Here = 0, Lay = 0, Roads = -1;
 	double Fraction = 0.0;
 	struct FOffered;

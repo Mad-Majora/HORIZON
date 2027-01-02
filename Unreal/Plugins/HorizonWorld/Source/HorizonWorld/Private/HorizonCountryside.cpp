@@ -8,6 +8,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HorizonCountry.h"
+#include "HorizonFray.h"
 #include "HorizonShapes.h"
 #include "HorizonTownPreview.h"
 #include "HorizonTownSubsystem.h"
@@ -598,6 +599,7 @@ void AHorizonCountryside::UpdateBeasts(const FVector& Eye, float DeltaTime)
 	for (const hz::Band& B : Region.wilds().bands)
 	{
 		const hz::Vec2 Middle = Land.place(Region.where(B, Now));
+		if (const double* Until = Lent.Find(B.id)) { if (Time < *Until) { continue; } Lent.Remove(B.id); }
 		if (B.count <= 0 || FVector2D::Distance(FVector2D(Middle.x, Middle.y), FVector2D(Eye) / 100.0) > BeastReach) { continue; }
 		const int32 K = static_cast<int32>(B.kind);
 		const hz::figure::Frame& Build = hz::figure::frame(K);
@@ -611,10 +613,10 @@ void AHorizonCountryside::UpdateBeasts(const FVector& Eye, float DeltaTime)
 			{
 				const float Slow = F(T * (bStill ? 0.0 : 0.035));
 				FVector2D P(Middle.x + Room * 1.8 * FMath::PerlinNoise1D(Slow + Seed) + Room * FMath::Sin(Seed * 7.f), Middle.y + Room * 1.8 * FMath::PerlinNoise1D(Slow + Seed + 91.7f) + Room * FMath::Cos(Seed * 11.f));
-				// Those that are eaten keep away from people.
+				// Those that are eaten keep away from people. A boar does not, as it has other ideas.
 				const FVector2D From = P - FVector2D(Eye) / 100.0;
 				const double Near = From.Size();
-				if (K <= 3 && Near < 30.0) { P += From.GetSafeNormal() * FMath::Square(30.0 - Near) / 30.0; }
+				if (K <= 3 && K != static_cast<int32>(hz::Beast::Boar) && Near < 30.0) { P += From.GetSafeNormal() * FMath::Square(30.0 - Near) / 30.0; }
 				return P;
 			};
 			const FVector2D P = Spot(Time);
@@ -640,6 +642,8 @@ void AHorizonCountryside::UpdateBeasts(const FVector& Eye, float DeltaTime)
 			Self.Rest += ((bStill ? 1.f : 0.f) - Self.Rest) * Quick;
 			if (Far < 500.f) { Self.Stride = FMath::Frac(Self.Stride + Far / FMath::Max(1.f, hz::figure::strideOf(K, Self.Pace))); }
 			Self.At = P;
+			Self.Z = Z;
+			Self.Kind = K;
 			Self.bNew = false;
 
 			using hz::figure::Limb;
@@ -662,6 +666,54 @@ void AHorizonCountryside::UpdateBeasts(const FVector& Eye, float DeltaTime)
 	for (auto It = Beasts.CreateIterator(); It; ++It) { if (It.Value().Seen != GFrameCounter) { It.RemoveCurrent(); } }
 }
 
+TArray<FHorizonSeen> AHorizonCountryside::Lend(int32 Band)
+{
+	TArray<FHorizonSeen> Out;
+	for (const TPair<int64, FBeast>& B : Beasts)
+	{
+		if (static_cast<int32>(B.Key >> 8) == Band) { Out.Add({ static_cast<int32>(B.Key & 255), FVector(B.Value.At.X, B.Value.At.Y, B.Value.Z) * 100.0, B.Value.Yaw }); }
+	}
+	Lent.Add(Band, TNumericLimits<double>::Max());
+	return Out;
+}
+
+void AHorizonCountryside::GiveBack(int32 Band, float After) { Lent.Add(Band, GetWorld()->GetTimeSeconds() + After); }
+
+bool AHorizonCountryside::FindBeast(const FVector& From, const FVector& Direction, float Range, int32& OutBand, int32& OutWhich, FVector& OutAt) const
+{
+	double Least = TNumericLimits<double>::Max();
+	for (const TPair<int64, FBeast>& B : Beasts)
+	{
+		const hz::fray::Temper& How = hz::fray::temper(B.Value.Kind);
+		const FVector Middle = FVector(B.Value.At.X, B.Value.At.Y, B.Value.Z + How.tall) * 100.0, To = Middle - From;
+		const double Far = To.Size(), Along = To | Direction, Off = FVector::Dist(From + Direction * Along, Middle);
+		if (Along <= 0.0 || Far > Range || Off > How.bulk * 100.0 + 30.0 + Far * 0.014) { continue; }
+		if (const double Worth = Off + Far * 0.02; Worth < Least)
+		{
+			Least = Worth;
+			OutBand = static_cast<int32>(B.Key >> 8);
+			OutWhich = static_cast<int32>(B.Key & 255);
+			OutAt = Middle;
+		}
+	}
+	return Least < TNumericLimits<double>::Max();
+}
+
+int32 AHorizonCountryside::FindRoused(const FVector& Feet) const
+{
+	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
+	const float Hour = Sim->GetHour();
+	for (const TPair<int64, FBeast>& B : Beasts)
+	{
+		const hz::Beast Kind = static_cast<hz::Beast>(B.Value.Kind);
+		// The dead lie still by day, and a serpent cannot leave its lake.
+		if (!hz::dangerous(Kind) || (Kind == hz::Beast::Wight && Hour > 5.f && Hour < 21.f)) { continue; }
+		const double Close = Kind == hz::Beast::Boar ? 8.0 : Kind == hz::Beast::Serpent ? 9.0 : hz::monstrous(Kind) ? 20.0 : 14.0;
+		if (FMath::Abs(Feet.Z / 100.0 - B.Value.Z) < 10.0 && FVector2D::DistSquared(B.Value.At, FVector2D(Feet) / 100.0) < Close * Close) { return static_cast<int32>(B.Key >> 8); }
+	}
+	return -1;
+}
+
 void AHorizonCountryside::UpdateWeather()
 {
 	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
@@ -670,11 +722,14 @@ void AHorizonCountryside::UpdateWeather()
 	for (UMaterialInstanceDynamic* M : Growing) { M->SetVectorParameterValue(TEXT("Wind"), FLinearColor(F(Wind.X), F(Wind.Y), 0.f)); }
 	// It is lit at dusk and goes out at dawn, and nobody has ever been seen to do either.
 	const float Hour = Sim->GetHour(), Dark = FMath::Clamp(FMath::Max(Hour - 18.f, 6.5f - Hour) * 2.f, 0.f, 1.f);
-	if (Lit) { Lit->SetScalarParameterValue(TEXT("Strength"), 3.f + 57.f * Dark); }
+	// Until the night it doesn't come on.
+	const hz::Region* Region = Sim->GetRegion();
+	const float Burning = Region && !Region->vigil().lit() ? 0.f : Dark;
+	if (Lit) { Lit->SetScalarParameterValue(TEXT("Strength"), Region && !Region->vigil().lit() ? 0.f : 3.f + 57.f * Dark); }
 	if (Shining) { Shining->SetScalarParameterValue(TEXT("Strength"), 2.5f + 4.f * Dark * (1.f - 0.75f * FMath::Min(1.f, FMath::Abs(Sim->GetMana())))); }
 	for (const TPair<int32, FSight>& S : Sights)
 	{
-		if (UPointLightComponent* Lamp = S.Value.Lamp.Get()) { Lamp->SetVisibility(Dark > 0.f); Lamp->SetIntensity(90000.f * Dark); }
+		if (UPointLightComponent* Lamp = S.Value.Lamp.Get()) { Lamp->SetVisibility(Burning > 0.f); Lamp->SetIntensity(90000.f * Burning); }
 	}
 	const float Wet = Sim->GetGroundWet(), White = Sim->GetSnowCover();
 	if (FMath::Abs(Wet - ShownWet) < 0.01f && FMath::Abs(White - ShownSnow) < 0.01f) { return; }

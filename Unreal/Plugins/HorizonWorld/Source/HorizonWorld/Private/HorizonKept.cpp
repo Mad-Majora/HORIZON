@@ -15,6 +15,11 @@
 namespace
 {
 constexpr double KeptReach = 9000.0;
+constexpr double Paces = 300.0, TooNear = 190.0;      // how far behind somebody the black dog keeps, and how near anybody gets to it
+const FLinearColor Blackest(0.004f, 0.004f, 0.005f);
+
+/** As high as a hip. */
+double OmenSize() { return 92.0 / hz::figure::backOf(hz::figure::kDog); }
 
 int32 ShapeOf(hz::Kin Kind)
 {
@@ -79,6 +84,92 @@ bool AHorizonKept::PickPet(const FVector& Near, double Reach, int32& OutKin, FVe
 		Out = Each.Value.At;
 	}
 	return Seen > 0;
+}
+
+bool AHorizonKept::FindOmen(FVector& Out) const
+{
+	if (Omen.bNew) { return false; }
+	Out = Omen.At;
+	return true;
+}
+
+// Four paces behind somebody, from eight in the evening until five. When they stop, it stops. When they are indoors it waits
+// outside, facing the door. Whoever walks up to it finds that it isn't there.
+void AHorizonKept::DrawOmen(float DeltaTime, const FVector& Eye, const FRotator& View, const FVector& Feet, bool bPlayer)
+{
+	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
+	const hz::Omen& Sign = Sim->GetRegion()->omen();
+	const hz::Town& Here = *Sim->GetTown();
+	const float Hour = Sim->GetHour();
+	const bool bMe = Sign.soul == hz::kPlayerSoul;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Sign.state != hz::DogState::Near || (Hour < 20.f && Hour >= 5.f) || Sim->IsInside() || (bMe && !bPlayer)) { Omen = FPet(); return; }
+	if (Now < Omen.Until) { return; }
+
+	const FVector Origin = Sim->GetTownOrigin(Town);
+	FVector Leader = Feet;
+	float LeaderYaw = static_cast<float>(View.Yaw);
+	if (!bMe)
+	{
+		const FHorizonStanding* Who = nullptr;
+		for (const FHorizonStanding& P : Sim->GetStanding()) { if (Here.people()[static_cast<size_t>(P.Id)].soul == Sign.soul) { Who = &P; break; } }
+		if (!Who) { Omen = FPet(); return; }
+		Leader = Who->Location;
+		LeaderYaw = Who->Yaw;
+	}
+	// Whichever house they are in.
+	const hz::Place* Home = nullptr;
+	const double X = (Leader.X - Origin.X) / (hz::kTile * 100.0), Y = (Leader.Y - Origin.Y) / (hz::kTile * 100.0);
+	for (const hz::Place& Pl : Here.places()) { if (!Pl.outdoor && Pl.built && X >= Pl.tx && Y >= Pl.ty && X < Pl.tx + Pl.tw && Y < Pl.ty + Pl.th) { Home = &Pl; break; } }
+	FVector To = Leader;
+	double Stop = Paces;
+	if (Home)
+	{
+		const FVector Out = Home->facing == 0 ? FVector(0, 1, 0) : Home->facing == 1 ? FVector(-1, 0, 0) : Home->facing == 2 ? FVector(0, -1, 0) : FVector(1, 0, 0);
+		To = Origin + FVector(Home->doorX + 0.5, Home->doorY + 0.5, 0) * (hz::kTile * 100.0) + Out * 110.0;
+		Stop = 12.0;
+		Omen.Face = static_cast<float>((-Out).Rotation().Yaw);
+	}
+	auto Ground = [&](const FVector& At)
+	{
+		return Sim->GetDistanceToTown(At) < 0.f ? Origin.Z - UHorizonTownSubsystem::StreetDrop : static_cast<double>(FMath::Max(Sim->GetLandHeight(At), Sim->GetWaterHeight(At) - 40.f));
+	};
+	const FVector Gap(To.X - Omen.At.X, To.Y - Omen.At.Y, 0);
+	const double Far = Gap.Size();
+	if (Omen.bNew || Far > 2500.0)
+	{
+		// It was there already when somebody looked round. Nobody sees it come.
+		FVector At = Home ? To : To - FRotator(0, LeaderYaw, 0).Vector() * Stop;
+		At.Z = Ground(At);
+		const FVector Seen = At + FVector(0, 0, 60) - Eye;
+		Omen.bNew = true;
+		if (Seen.Size() > KeptReach || Seen.Size() < TooNear * 1.3 || (Seen.Size() < 3500.0 && (Seen.GetSafeNormal() | View.Vector()) > 0.35)) { return; }
+		Omen.At = At;
+		Omen.Yaw = Home ? Omen.Face : LeaderYaw;
+		Omen.Speed = Omen.Pace = Omen.Rest = Omen.Still = 0.f;
+		Omen.bNew = false;
+	}
+	else
+	{
+		const bool bGoes = Omen.Speed > 5.f ? Far > Stop : Far > Stop + 45.0;
+		Omen.Speed = FMath::FInterpTo(Omen.Speed, bGoes ? FMath::Clamp(static_cast<float>(Far - Stop) * 2.5f, 50.f, 900.f) : 0.f, DeltaTime, 6.f);
+		if (Omen.Speed < 4.f) { Omen.Speed = 0.f; }
+		Omen.At += Gap.GetSafeNormal() * FMath::Min<double>(Omen.Speed * DeltaTime, FMath::Max(0.0, Far - Stop * 0.95));
+		const float Face = Home && Far < 60.0 ? Omen.Face : static_cast<float>(Gap.Rotation().Yaw);
+		Omen.Yaw = FRotator::NormalizeAxis(Omen.Yaw + FRotator::NormalizeAxis(Face - Omen.Yaw) * (1.f - FMath::Exp(-DeltaTime * 5.f)));
+		Omen.At.Z = FMath::FInterpTo(Omen.At.Z, Ground(Omen.At), DeltaTime, 9.f);
+	}
+	if (bPlayer && FVector::Dist2D(Omen.At, Feet) < TooNear) { Omen = FPet(); Omen.Until = Now + 25.0; return; }
+
+	const float Time = static_cast<float>(FMath::Fmod(Now, 36000.0));
+	Omen.Still = Omen.Speed > 8.f ? 0.f : Omen.Still + DeltaTime;
+	const double Size = OmenSize();
+	const float Speed = Omen.Speed / static_cast<float>(Size), Stroll = hz::figure::strideOf(hz::figure::kDog, 1.f) * 0.9f, Quick = 1.f - FMath::Exp(-DeltaTime * 3.f);
+	const float Pace = Speed < Stroll * 1.5f ? FMath::Min(1.f, Speed / (Stroll * 0.6f)) : 1.f + FMath::Clamp((Speed / Stroll - 1.5f) / 1.5f, 0.f, 1.f);
+	Omen.Pace += (Pace - Omen.Pace) * Quick;
+	Omen.Rest += ((Home && Omen.Still > 40.f ? 1.f : 0.f) - Omen.Rest) * Quick * 0.5f;
+	Omen.Stride = FMath::Frac(Omen.Stride + Speed * DeltaTime / FMath::Max(1.f, hz::figure::strideOf(hz::figure::kDog, Omen.Pace)));
+	Draw(hz::figure::kDog, Blackest, FTransform(FRotator(0, Omen.Yaw, 0), Omen.At, FVector(Size)), hz::figure::assemble(hz::figure::kDog, Omen.Stride, Omen.Pace, 0.f, Omen.Rest, Time, 4.f), false);
 }
 
 int32 AHorizonKept::FindFacing(const FVector& Eye, const FVector& Direction) const
@@ -317,11 +408,12 @@ void AHorizonKept::Tick(float DeltaTime)
 		++Drawn;
 		Along += bWith;
 	}
+	DrawOmen(DeltaTime, Eye, View, Feet, bPlayer);
 	for (const FStaged& S : Shown)
 	{
 		hz::figure::BeastBody Body = hz::figure::assemble(S.Shape, 0.1f, 0.f, S.Graze, S.bFlies ? 0.6f : 0.f, Time, static_cast<float>(S.Where.GetLocation().X));
 		if (S.bFlies) { hz::figure::spread(Body, S.Shape, 0.2f, 0.6f); }
-		Draw(S.Shape, CoatOf(S.Shape, S.Coat), S.Where, Body, S.bSaddle);
+		Draw(S.Shape, S.Coat < 0 ? Blackest : CoatOf(S.Shape, S.Coat), S.Coat < 0 ? FTransform(S.Where.GetRotation(), S.Where.GetLocation(), FVector(OmenSize())) : S.Where, Body, S.bSaddle);
 	}
 	for (TArray<FHorizonCrowd>& Limb : Kinds) { for (FHorizonCrowd& Part : Limb) { Part.Flush(); } }
 	Saddles.Flush();

@@ -311,12 +311,13 @@ bool Region::byArmy() const {
 std::string Region::joinRefusal(WarDeed k) const {
   if (k != WarDeed::Line && k != WarDeed::Bow && k != WarDeed::Stretcher) return "That is not done in a line.";
   const std::vector<WarDeed> can = warDeeds(); if (std::find(can.begin(), can.end(), k) == can.end()) return "There is no battle here.";
-  Marshal g(const_cast<Region&>(*this)); const Clash* c = war_->clash(player_); if (c->storm) return "That will be fought on the wall."; if (war_->part >= 0) return kPromised; if (g.me().jailUntilDay > g.today()) return "You are locked up."; if (k == WarDeed::Stretcher) return "";
+  Marshal g(const_cast<Region&>(*this)); const Clash* c = war_->clash(player_); if (c->storm && (outside_ || g.partOf(*c) == c->side)) return "That will be fought on the wall."; if (war_->part >= 0) return kPromised; if (g.me().jailUntilDay > g.today()) return "You are locked up."; if (k == WarDeed::Stretcher) return "";
   return g.partOf(*c) < 0 ? "This is between soldiers. Enlist first." : g.me().injury > 0.5f ? "You can hardly stand." : "";
 }
 DeedResult Region::joinBattle(WarDeed k) {
   sync(); { const std::string no = joinRefusal(k); if (!no.empty()) return {false, no}; } const float fight = armed() + wilds_->craft * 0.008f + beside(false) * 0.3f; Marshal g(*this); Clash* c = nullptr; for (Clash& x : war_->clashes) if (x.town == player_) c = &x;
   const int side = g.partOf(*c); war_->part = static_cast<int8_t>(k); war_->partSide = static_cast<int8_t>(side); war_->done[static_cast<size_t>(k)] = g.today() + 1; if (k != WarDeed::Stretcher) c->edge[side] += (k == WarDeed::Line ? 0.05f : 0.03f) + fight * 0.05f + 0.02f * static_cast<float>(war_->rank);
+  if (c->storm) return {true, k == WarDeed::Line ? "Somebody hands you a spear and a shield that has been on the wall since their grandmother's day. \"Up there before ten,\" they say. \"Don't let them get a leg over. And if you can reach a ladder, push.\"" : k == WarDeed::Bow ? "You are given a bow and told not to waste anything. \"Up on the wall before ten. Aim for the ones who are waiting, not the ones who are climbing. The ones who are climbing have enough to think about.\"" : "They give you a bag of clean rags, and show you where the steps are. \"Before ten,\" says the apothecary. \"We take whoever is down. Both sorts.\""};
   return {true, k == WarDeed::Line ? "\"Front row, before ten,\" says the sergeant, and gives you a spear and a shield. \"Keep the shield up. Watch the person beside you, and they will watch you.\"" : k == WarDeed::Bow ? "Somebody finds you a bow that nearly fits. \"Behind the line, before ten,\" they say. \"Shoot over our heads, please. Not at them.\"" : "They give you a bag of clean rags and a strip of white cloth for your arm. \"Everybody who is down is ours,\" says the woman who hands them out. \"Whatever coat they have on.\""};
 }
 float Region::struck(float hit) { if (player_ < 0) return 0; Town& c = at(player_); harm(player_, c.player_, turned(hit)); return c.P(c.player_).injury; }
@@ -330,7 +331,7 @@ DeedResult Region::leaveBattle(bool stood, int felled, int saved) {
   }
   if (!fought) return {true, "You wait all morning with your heart in your mouth, and nothing happens. Nobody knows why."};
   ++war_->battles; const bool won = f.won == side; if (Host* h = side >= 0 ? g.host(1 - side) : nullptr; h && felled > 0) { const float n = static_cast<float>(std::min(felled, 30)); h->men = std::max(1.0f, h->men - n); h->hurt += n * 0.8f; }
-  std::string x = k == WarDeed::Stretcher ? "It is over." : won ? "You have won, they tell you." : "You have lost, and everybody who can is walking away from it."; x += " " + g.losses(); if (saved > 0) x += " " + std::string(saved == 1 ? "One more" : num(static_cast<float>(saved)) + " more") + " would have been, without you.";
+  std::string x = k == WarDeed::Stretcher ? "It is over." : !outside_ ? won ? "They are going back to their tents, all but the ones who can't. The wall holds." : "The wall doesn't hold." : won ? "You have won, they tell you." : "You have lost, and everybody who can is walking away from it."; x += " " + g.losses(); if (saved > 0) x += " " + std::string(saved == 1 ? "One more" : num(static_cast<float>(saved)) + " more") + " would have been, without you.";
   return {true, x + g.paid(k, side, won, saved)};
 }
 

@@ -6,10 +6,15 @@
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "HorizonBeasts.h"
 #include "HorizonCountry.h"
+#include "HorizonKept.h"
 #include "HorizonOldPlace.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.h"
+#include "horizon/region.h"
 
 // Goes into an old place by its own door, walks from hall to hall, climbs down and up, saves there, and comes out again.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHorizonOldPlaceTest, "Horizon.Player.Delves",
@@ -138,11 +143,102 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 				TestEqual(TEXT("In the same hall"), Sim->GetWhereabouts(), Place);
 				TestTrue(TEXT("On the same spot"), FVector::Dist(At, Me->GetActorLocation()) < 60.0);
 			}
+			TActorIterator<AHorizonBeasts> Beasts(World);
+			if (Sim->IsInside() && TestTrue(TEXT("Something minds what lives here"), static_cast<bool>(Beasts)))
+			{
+				// One of each thing that lives in such places, met with a sword in hand.
+				APlayerController* Mind = World->SpawnActor<APlayerController>();
+				Mind->SetAsLocalPlayerController();
+				Mind->Possess(Me);
+				hz::Depths& Dark = const_cast<hz::Depths&>(Sim->GetRegion()->depths());  // not the one from before the game was loaded
+				hz::Delve& Den = Dark.delves[static_cast<size_t>(Dark.inside)];
+				hz::Craft& Made = const_cast<hz::Craft&>(Sim->GetRegion()->craft());
+				hz::Thing Sword;
+				Sword.id = 999999;
+				Sword.form = hz::Form::Sword;
+				Sword.parts.push_back({ hz::Stuff::IronOre, 1.f });
+				Made.things.push_back(Sword);
+				Made.wield = Sword.id;
+				if (Den.haunts.empty()) { Den.haunts.push_back({}); }
+				auto Heal = [&] { const hz::Town* Town = Sim->GetTown(Sim->GetRegion()->playerTown()); const_cast<hz::Person&>(Town->people()[static_cast<size_t>(Town->player())]).injury = 0.f; };
+				auto Put = [&](hz::HauntKind Kind, int32 Many)
+				{
+					hz::Haunt& Who = Den.haunts[0];
+					Who.kind = Kind;
+					Who.count = static_cast<int16_t>(Many);
+					Who.hall = Dark.at;
+					Who.gone = false;
+					Dark.haunt = 0;
+					Dark.band = -1;
+					Heal();
+				};
+				const TCHAR* const Names[] = { TEXT("Rats"), TEXT("Bats"), TEXT("Spiders"), TEXT("The restless dead"), TEXT("A keeper") };
+				const int32 Counts[] = { 8, 12, 2, 2, 1 };
+				for (int32 K = 0; K < 5 && Sim->IsInside(); ++K)
+				{
+					Put(static_cast<hz::HauntKind>(K), Counts[K]);
+					Pass(0.3f, [] {});
+					TestTrue(FString::Printf(TEXT("%s come for the player"), Names[K]), Beasts->IsFighting() && Beasts->GetCount() == Counts[K]);
+					float Took = 0.f;
+					Pass(40.f, [&]
+					{
+						FVector Foe;
+						if (!Beasts->IsFighting() || Beasts->FindNear(Me->GetActorLocation(), Foe) < 0) { return; }
+						Took = Beasts->GetAge();
+						Mind->SetControlRotation((Foe + FVector(0, 0, 60) - Me->GetActorLocation() - FVector(0, 0, 75)).Rotation());
+						Beasts->Guard(Beasts->GetWarning() > 0.4f || Beasts->IsAnyStriking());
+						Me->Throw();
+					});
+					Beasts->Guard(false);
+					AddInfo(FString::Printf(TEXT("%s: %.0f s, %d felt, %d kept off, hurt %.2f. %s"), Names[K], Took, Beasts->GetBlows(), Beasts->GetBlocked(), Sim->GetInjury(), *Me->GetHeard()));
+					TestTrue(FString::Printf(TEXT("%s can be beaten"), Names[K]), Sim->IsInside() && Den.haunts[0].gone && Dark.haunt < 0);
+				}
+				// Nobody has to stay and fight.
+				int32 Beside = -1;
+				for (const hz::Gap& G : Den.gaps) { if (!G.shut && (G.a == Dark.at || G.b == Dark.at)) { Beside = G.a == Dark.at ? G.b : G.a; } }
+				FVector Next;
+				if (Sim->IsInside() && Beside >= 0 && Sim->GetHall(Beside, Next, Size))
+				{
+					Put(hz::HauntKind::Dead, 2);
+					Pass(0.3f, [] {});
+					Me->TeleportTo(Next + Up + FVector(0, 0, 3), FRotator::ZeroRotator, false, true);
+					Pass(0.5f, [] {});
+					TestTrue(TEXT("The player can run from them"), Dark.at == Beside && !Beasts->IsFighting() && !Den.haunts[0].gone);
+				}
+				Beasts->SetPeace(true);
+				Mind->UnPossess();
+				Heal();
+			}
 			for (int32 K = 0; K < 20 && Sim->IsInside(); ++K) { Brave(); Do(TEXT("Go back out")); }
 			Pass(1.f, [] {});
 			TestFalse(TEXT("The player comes out"), Sim->IsInside());
 			TestTrue(FString::Printf(TEXT("Under the open sky again, %.1f m from where they went in"), FVector::Dist2D(Stand(), Doorstep) / 100.0), FVector::Dist2D(Stand(), Doorstep) < 6000.0 && Stand().Z > Sim->GetLandHeight(Stand()) - 120.0 && Stand().Z < Sim->GetLandHeight(Stand()) + 5000.0);
 			TestEqual(TEXT("The halls are taken down"), Halls->GetWalls(), 0);
+
+			// A black dog, later that night.
+			AHorizonKept* Herd = World->SpawnActor<AHorizonKept>();
+			APlayerController* Mind = World->GetFirstPlayerController();
+			if (Herd && Mind && !Sim->IsInside())
+			{
+				if (static_cast<bool>(Beasts)) { Beasts->SetPeace(true); }
+				Mind->Possess(Me);
+				Sim->SkipToHour(22.2f);
+				hz::Omen& Sign = const_cast<hz::Omen&>(Sim->GetRegion()->omen());
+				Sign.state = hz::DogState::Near;
+				Sign.soul = hz::kPlayerSoul;
+				Sign.ref = 0;
+				Sign.due = static_cast<int32>(Sim->GetRegion()->now() / hz::kDay) + 3;
+				Mind->SetControlRotation(FRotator::ZeroRotator);
+				Pass(3.f, [&] { Me->AddMovementInput(FVector::ForwardVector, 1.f); });
+				FVector It = FVector::ZeroVector;
+				const bool bThere = Herd->FindOmen(It);
+				TestTrue(FString::Printf(TEXT("It walks behind the player (%.1f m)"), FVector::Dist2D(It, Stand()) / 100.0), bThere && FVector::Dist2D(It, Stand()) > 200.0 && FVector::Dist2D(It, Stand()) < 700.0);
+				TestTrue(TEXT("On the ground"), bThere && FMath::Abs(It.Z - Sim->GetLandHeight(It)) < 60.0);
+				Pass(3.f, [&] { Me->AddMovementInput((It - Stand()).GetSafeNormal2D(), 1.f); });
+				TestFalse(TEXT("And is not there when they walk up to it"), Herd->FindOmen(It));
+				Sign.state = hz::DogState::None;
+				Sign.soul = Sign.ref = -1;
+			}
 		}
 	}
 

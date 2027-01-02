@@ -9,6 +9,7 @@
 #include "HorizonKept.h"
 #include "HorizonReactor.h"
 #include "HorizonHosts.h"
+#include "HorizonBeasts.h"
 #include "HorizonSound.h"
 #include "HorizonHUD.h"
 #include "HorizonOldPlace.h"
@@ -40,6 +41,7 @@ void AHorizonGameMode::StartPlay()
 	if (!TActorIterator<AHorizonWork>(World)) { World->SpawnActor<AHorizonWork>(); }
 	if (!TActorIterator<AHorizonReact>(World)) { World->SpawnActor<AHorizonReact>(); }
 	if (!TActorIterator<AHorizonHosts>(World)) { World->SpawnActor<AHorizonHosts>(); }
+	if (!TActorIterator<AHorizonBeasts>(World)) { World->SpawnActor<AHorizonBeasts>(); }
 	if (!TActorIterator<AHorizonSound>(World)) { World->SpawnActor<AHorizonSound>(); }
 	if (!TActorIterator<AHorizonOldPlace>(World)) { World->SpawnActor<AHorizonOldPlace>(); }
 	if (AHorizonPhotographer::Wanted()) { World->SpawnActor<AHorizonPhotographer>(); }

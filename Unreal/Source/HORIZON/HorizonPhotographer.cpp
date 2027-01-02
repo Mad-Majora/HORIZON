@@ -18,6 +18,7 @@
 #include "HorizonKept.h"
 #include "HorizonReactor.h"
 #include "HorizonSky.h"
+#include "HorizonBeasts.h"
 #include "HorizonHosts.h"
 #include "HorizonWork.h"
 #include "Misc/CommandLine.h"
@@ -35,7 +36,7 @@ constexpr int32 SettleFrames = 24, SaveFrames = 4;
 
 // Some pictures go looking for their subject. Then the offset is how far away and how high to stand.
 // For a landmark that is in metres, and the second number is its kind.
-enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate };
+enum class EFind : uint8 { Nothing, Street, Indoors, Deer, Aurochs, Sight, Glow, Camp, Peoples, Hall, Wood, Feast, Anvil, Trial, Pets, Flight, Serpent, Blaze, Army, Line, Ladders, Rank, Road, Gate, Wolves, Bear };
 struct FView { const TCHAR* Name; float Hour; FVector Offset; float Pitch; float Turn; FHorizonWeather Weather; bool bFire = false; bool bCountry = false; float Yaw = 0.f; EFind Find = EFind::Nothing; float Autumn = 0.f; float Mana = 0.f; int32 Spell = -1; float Moment = 0.f; };
 FHorizonWeather Sky(float Cloud, float Wind, float Rain = 0.f, bool bSnow = false)
 {
@@ -60,6 +61,7 @@ const FView Views[] = {
 	{ TEXT("5-glowgrass"), 21.5f, FVector(0, 0, 190), 2.f, 0.f, Sky(0.15f, 0.2f), false, false, 20.f, EFind::Glow },
 	// Kind of place, and kind of hall.
 	{ TEXT("9-cave-pool"), 11.f, FVector(2, 26, 165), -9.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
+	{ TEXT("x-spiders"), 11.f, FVector(2, 26, 165), -12.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
 	{ TEXT("a-deep-tomb"), 11.f, FVector(1, 22, 165), -9.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
 	{ TEXT("b-old-street"), 15.5f, FVector(0, 1, 165), -3.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Hall },
 	// Magic, a moment after it is cast, and a morning when the Mana has gone Dark.
@@ -73,6 +75,7 @@ const FView Views[] = {
 	{ TEXT("i-trial"), 10.3f, FVector(0, 0, 215), -14.f, 0.f, Sky(0.35f, 0.2f), false, false, 0.f, EFind::Trial },
 	// Animals that live with people, a gryphon over the town, and a serpent in its river.
 	{ TEXT("j-animals"), 9.5f, FVector(-520, -60, 150), -6.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Pets },
+	{ TEXT("0-black-dog"), 20.6f, FVector(470, 0, 150), -4.f, 0.f, Sky(0.1f, 0.2f), false, false, 0.f, EFind::Peoples },
 	{ TEXT("k-gryphon"), 7.9f, FVector(-250, 150, 5200), -13.f, 0.f, Sky(0.3f, 0.2f), false, true, -28.f, EFind::Flight },
 	{ TEXT("l-serpent"), 8.2f, FVector(1100, 0, 230), 0.f, 0.f, Sky(0.35f, 0.15f), false, false, 0.f, EFind::Serpent },
 	// A broken lamp, a burning crate and a spilt jug.
@@ -81,7 +84,12 @@ const FView Views[] = {
 	{ TEXT("n-army-camp"), 17.7f, FVector(-4600, 1500, 900), -11.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Army },
 	{ TEXT("o-battle"), 10.2f, FVector(-900, 3300, 520), -9.f, 0.f, Sky(0.45f, 0.3f), false, false, 0.f, EFind::Line },
 	{ TEXT("p-over-the-wall"), 10.2f, FVector(3600, 1300, 420), -3.f, 0.f, Sky(0.5f, 0.3f), false, false, 0.f, EFind::Ladders },
+	{ TEXT("z-on-the-wall"), 10.2f, FVector(0, 0, 0), -24.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
 	{ TEXT("u-in-the-line"), 10.2f, FVector(-330, 250, 168), -4.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Rank },
+	// Something has come out of the long grass.
+	{ TEXT("v-wolves"), 18.6f, FVector(0, 0, 168), -9.f, 0.f, Sky(0.35f, 0.3f), false, false, 0.f, EFind::Wolves },
+	{ TEXT("w-bear"), 8.4f, FVector(0, 0, 168), -6.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Bear },
+	{ TEXT("y-robbers"), 8.4f, FVector(0, 0, 168), -6.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Bear },
 	{ TEXT("q-army-on-the-road"), 9.f, FVector(1100, 420, 260), -6.f, 0.f, Sky(0.3f, 0.3f), false, false, 0.f, EFind::Road },
 	{ TEXT("r-shut-gate"), 16.5f, FVector(1300, 380, 190), 4.f, 0.f, Sky(0.35f, 0.25f), false, false, 0.f, EFind::Gate },
 	// The busiest room in town, of an evening.
@@ -220,6 +228,19 @@ bool AHorizonPhotographer::SetUpShot()
 				const bool bLong = Size.X >= Size.Y;
 				Where = Middle + FVector(bLong ? Size.X * -0.42 : Size.X * 0.12, bLong ? Size.Y * 0.12 : Size.Y * -0.42, View.Offset.Z);
 				Aim.Yaw = bLong ? -6.0 : 84.0;
+				if (View.Name[0] == TEXT('x'))
+				{
+					// And something has noticed.
+					hz::Depths& Dark = const_cast<hz::Depths&>(Region->depths());
+					hz::Delve& Den = Dark.delves[static_cast<size_t>(Dark.inside)];
+					if (Den.haunts.empty()) { Den.haunts.push_back({}); }
+					hz::Haunt& Who = Den.haunts[0];
+					Who.kind = hz::HauntKind::Spiders;
+					Who.count = 3;
+					Who.hall = Dark.at = static_cast<int16_t>(H);
+					Who.gone = false;
+					Dark.haunt = 0;
+				}
 				break;
 			}
 		}
@@ -427,6 +448,7 @@ bool AHorizonPhotographer::SetUpShot()
 			War.clashes.push_back(Clash);
 			Minute = Clash.storm ? 17.f : 14.f;
 			Look(Field, Turn);
+			if (View.Name[0] == TEXT('z')) { War.part = static_cast<int8_t>(hz::WarDeed::Line); War.partSide = static_cast<int8_t>(1 - Clash.side); Minute = 15.f; }
 			if (View.Find == EFind::Rank) { War.sworn = War.partSide = 0; War.part = static_cast<int8_t>(hz::WarDeed::Line); Minute = 9.f; }
 		}
 		if (View.Find == EFind::Road)
@@ -443,8 +465,36 @@ bool AHorizonPhotographer::SetUpShot()
 		Hosts->Pretend(War, Minute);
 		Hosts->Tick(0.01f);
 		if (View.Find == EFind::Gate && Hosts->GetGateCount() > 0) { FVector At, Out; Hosts->GetGate(0, At, Out); Look(At + FVector(0, 0, 200), Out.Rotation().Yaw); }
-		if (View.Find == EFind::Ladders) { FVector At, Turned; if (Hosts->GetLadder(At, Turned)) { Look(At, Turned.Rotation().Yaw); } }
+		if (FVector Post, Base, Out; View.Name[0] == TEXT('z') && Hosts->GetPost(Post) && Hosts->GetLadder(Base, Out))
+		{
+			// Beside the head of a ladder, looking down it.
+			Where = Post + FVector(-Out.Y, Out.X, 0) * 260.0 + FVector(0, 0, 165);
+			Aim.Yaw = (Post + Out * 420.0 - Where).Rotation().Yaw;
+		}
+		else if (View.Find == EFind::Ladders) { FVector At, Turned; if (Hosts->GetLadder(At, Turned)) { Look(At, Turned.Rotation().Yaw); } }
 		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
+	}
+	for (TActorIterator<AHorizonBeasts> Beasts(GetWorld()); Beasts; ++Beasts)
+	{
+		Beasts->SetPeace(true);
+		Beasts->Forget();
+		if (View.Name[0] == TEXT('x')) { Beasts->SetPeace(false); }
+		if (View.Find != EFind::Wolves && View.Find != EFind::Bear) { continue; }
+		float Turn = 0.f;
+		for (TActorIterator<AHorizonHosts> Hosts(GetWorld()); Hosts; ++Hosts) { Where = Hosts->GetField(Sim->GetHomeIndex(), Turn); }
+		Aim.Yaw = Turn;
+		const FVector On = Where + Aim.Vector().GetSafeNormal2D() * (View.Find == EFind::Bear ? 420.0 : 620.0);
+		Where.Z = Sim->GetLandHeight(Where) + View.Offset.Z;
+		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
+		hz::Craft& Made = const_cast<hz::Craft&>(Sim->GetRegion()->craft());
+		hz::Thing Sword;
+		Sword.id = 999999;
+		Sword.form = hz::Form::Sword;
+		Sword.parts.push_back({ hz::Stuff::IronOre, 1.f });
+		Made.things.push_back(Sword);
+		Made.wield = Sword.id;
+		if (View.Name[0] == TEXT('y')) { Beasts->Stage(hz::fray::kToughs, 3, On, 130.f); }
+		else { Beasts->Stage(static_cast<int32>(View.Find == EFind::Bear ? hz::Beast::Bear : hz::Beast::Wolf), View.Find == EFind::Bear ? 1 : 5, On); }
 	}
 	ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(Where, Aim);
 	if (!Camera) { return false; }
@@ -488,6 +538,7 @@ bool AHorizonPhotographer::SetUpShot()
 			Put(hz::figure::kCat, 0, 190, 90, 230, 0.f, false);
 			Put(hz::figure::kFalcon, 0, 130, -45, 140, 0.f, false);
 		}
+		if (View.Name[0] == TEXT('0') && !Subject.IsZero()) { Kept->Stage(hz::figure::kDog, -1, FTransform(FRotator(0, Aim.Yaw + 168.0, 0), Subject + Aim.RotateVector(FVector(270, 75, 0)) * FVector(1, 1, 0)), 0.f, false); }
 		if (View.Find == EFind::Flight) { Kept->Stage(static_cast<int32>(hz::Beast::Gryphon), 2, FTransform(FRotator(4, Aim.Yaw + 24.0, -14), Where + Turned.RotateVector(FVector(620, 60, -190))), 0.f, false, true); }
 	}
 	for (TActorIterator<AHorizonSpell> Magic(GetWorld()); Magic; ++Magic)

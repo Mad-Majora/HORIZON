@@ -430,8 +430,9 @@ struct Intrigue {
   }
   void hunted() {  // powers the player has crossed do not only talk about it
     if (r.player_ < 0) return;
+    if (r.foes_.why != Region::Quarrel::None && r.foes_.until < r.now_) r.foes_ = Region::Foes();
     Town& c = T(r.player_); if (c.player_ < 0 || !c.P(c.player_).inTown) return;
-    for (int f = 0; f < powers(); ++f) if (F(f).standing && w.mine != f && w.regard[ix(f)] < -45 && d.chance(0.3f)) { const int32_t a = agentIn(f, r.player_, true); if (a < 0) continue; const Id m = in(r.player_, a); const int32_t e = event(r.player_, Ev::Fight, m, c.player_, c.P(c.player_).act.place, 0, 2, f); gathered(c, e, c.P(c.player_).act.place); Household& h = c.houseOf(c.P(c.player_)); const float took = std::min(h.coin, 20.0f); h.coin -= took; F(f).coin += took; w.regard[ix(f)] += 12; note(f, r.player_, -1, nameOf(a) + " and some friends found you, and took " + coin(took) + ". " + cap(F(f).name) + " had not forgotten", 2, true); break; }
+    for (int f = 0; f < powers(); ++f) if (F(f).standing && w.mine != f && w.regard[ix(f)] < -45 && d.chance(0.3f)) { const int32_t a = agentIn(f, r.player_, true); if (a < 0) continue; if (r.byHand_) { if (r.foes_.why == Region::Quarrel::None) { r.foes_.why = Region::Quarrel::Sent; r.foes_.power = static_cast<int16_t>(f); r.foes_.count = static_cast<int16_t>(2 + d.below(3)); r.foes_.until = r.now_ + 2 * kDay; r.foes_.asks = 20; } break; } const Id m = in(r.player_, a); const int32_t e = event(r.player_, Ev::Fight, m, c.player_, c.P(c.player_).act.place, 0, 2, f); gathered(c, e, c.P(c.player_).act.place); Household& h = c.houseOf(c.P(c.player_)); const float took = std::min(h.coin, 20.0f); h.coin -= took; F(f).coin += took; w.regard[ix(f)] += 12; note(f, r.player_, -1, nameOf(a) + " and some friends found you, and took " + coin(took) + ". " + cap(F(f).name) + " had not forgotten", 2, true); break; }
   }
 };
 
@@ -635,6 +636,74 @@ std::string Town::powerTalk(const Person& p, bool trusted) const {
   if (!best && p.trait[Sociability] > 0.15f && q.lead >= 0 && q.kind != PowerKind::Outlaw) for (const Power& o : w.list) if (o.standing && &o != &q && o.stance[static_cast<size_t>(u)] < -45) { t += " " + cap(o.name) + " can't stand it."; break; }
   if (w.pocket[static_cast<size_t>(index_)] >= 0 && trusted) t += " And I'd look hard at the mayor's new boots.";
   return t;
+}
+
+// ---- people who mean the player harm, in a game that shows them
+void Region::footpads(Minute t) {
+  if (foes_.why != Quarrel::None && foes_.until < t) foes_ = Foes();  // they got tired of waiting
+  if (!powers_ || !history_ || player_ < 0 || foes_.why != Quarrel::None) return;
+  const int hour = static_cast<int>(t % kDay) / 60; const bool dark = hour >= 21 || hour < 5;
+  const Town& c = at(player_); const float purse = c.households_[ix(c.P(c.player_).household)].coin; if (purse < 12) return;  // nobody robs a beggar
+  for (size_t f = 0; f < powers_->list.size(); ++f) {
+    const Power& q = powers_->list[f]; if (!q.standing || q.kind != PowerKind::Outlaw || q.mark < 0 || q.members < 1 || powers_->mine == static_cast<int>(f)) continue;
+    const Mark& m = history_->marks[ix(q.mark)]; const float dx = cell_.x - static_cast<float>(m.x), dy = cell_.y - static_cast<float>(m.y); if (dx * dx + dy * dy > 49) continue;
+    Intrigue g(*this); if (!g.d.chance(dark ? 0.04f : 0.016f)) continue;
+    foes_.why = Quarrel::Robbers; foes_.power = static_cast<int16_t>(f); foes_.count = static_cast<int16_t>(std::min(2 + g.d.below(3), std::max(1, static_cast<int>(q.members)))); foes_.until = t + 60; foes_.asks = std::floor(std::min(120.0f, std::max(10.0f, purse * 0.3f))); return;
+  }
+}
+std::string Region::foesText() const {
+  if (foes_.why == Quarrel::None || player_ < 0) return "";
+  if (foes_.why == Quarrel::Brawl) { const Town& c = town(player_); return c.P(foes_.who).given + " puts their fists up."; }
+  const std::string us = powers_->list[ix(foes_.power)].name, n = foes_.count == 1 ? "One" : foes_.count == 2 ? "Two" : foes_.count == 3 ? "Three" : "Four";
+  if (foes_.why == Quarrel::Sent) return n + (foes_.count == 1 ? " person walks" : " people walk") + " straight towards you, and " + (foes_.count == 1 ? "does" : "do") + " not look away. \"" + cap(us) + " would like a word.\"";
+  return n + (foes_.count == 1 ? " of " : " of ") + us + (foes_.count == 1 ? " steps" : " step") + " out in front of you. \"" + coin(foes_.asks) + ", and you walk on.\"";
+}
+DeedResult Region::squareUp(Id who) {
+  sync(); if (player_ < 0 || (foes_.why == Quarrel::Brawl && now_ < foes_.until)) return {false, ""};
+  Town& c = at(player_); const DeedResult r = c.approach(who); if (!r.ok) return r;
+  Person& q = c.P(who); if (c.age(q) < 16 || c.age(q) > 75 || q.illness > 0.4f || q.act.kind == Act::Jail) return {false, "You think better of it."};
+  if (c.asleep(q)) return {false, q.given + " is asleep."};
+  const Id place = c.P(c.player_).act.place; const bool stands = q.trait[Courage] > -0.3f && q.injury < 0.4f;
+  const int32_t e = c.happen(stands ? Ev::Fight : Ev::Threat, c.player_, who, place, 0, 2); c.witness(e, place); c.noteLife(c.player_, e); c.noteLife(who, e);
+  Rel& x = c.rel(who, c.player_); x.affection = clampf(x.affection - 20, -100, 100); x.trust = clampf(x.trust - 20, -100, 100); x.lastMetDay = static_cast<int32_t>(now_ / kDay);
+  if (!stands) { x.fear = clampf(x.fear + 30, 0, 100); return {false, q.given + " backs away with both hands open. They are not going to fight you."}; }
+  foes_ = Foes(); foes_.why = Quarrel::Brawl; foes_.who = who; foes_.count = 1; foes_.until = now_ + 60; c.interrupt(q, 2); return {true, foesText()};
+}
+float Region::foesStruck(float hit, std::string& text) {
+  if (foes_.why != Quarrel::Brawl) return mauled(hit, text);
+  if (player_ < 0) return 0;
+  Town& c = at(player_); harm(player_, c.player_, hit); return c.P(c.player_).injury;
+}
+DeedResult Region::payFoes() {
+  if (player_ < 0 || (foes_.why != Quarrel::Robbers && foes_.why != Quarrel::Sent)) return {false, ""};
+  Town& c = at(player_); Household& h = c.houseOf(c.P(c.player_)); if (h.coin < foes_.asks) return {false, "You do not have that much, and they can see it."};
+  const int f = foes_.power; const float took = foes_.asks; const bool sent = foes_.why == Quarrel::Sent; h.coin -= took; powers_->list[ix(f)].coin += took; float& v = powers_->regard[ix(f)]; v = clampf(v + (sent ? 15.0f : 2.0f), -100, 100);
+  { Intrigue g(*this); g.note(f, player_, -1, sent ? "you paid " + powers_->list[ix(f)].name + " " + coin(took) + " to let it rest" : powers_->list[ix(f)].name + " took " + coin(took) + " from you on the road", 1, false); }
+  foes_ = Foes(); wary_ = now_ + 360; return {true, sent ? "They count it in front of you. \"We never met,\" says one of them." : "They count it, and step aside. \"Safe roads,\" says one of them, and means it."};
+}
+DeedResult Region::foesOver(int felled, Bout how) {
+  sync(); const Foes was = foes_; foes_ = Foes(); if (was.why == Quarrel::None || player_ < 0) return {false, ""};
+  Town& c = at(player_); const Id me = c.player_; const bool down = how == Bout::Down; std::string text;
+  if (was.why == Quarrel::Brawl) {
+    Person& q = c.P(was.who); Rel& x = c.rel(was.who, me);
+    if (how == Bout::Won) { harm(player_, was.who, 0.35f); x.fear = clampf(x.fear + 15 - q.trait[Courage] * 12, 0, 100); text = q.given + " stays down, and holds up a hand. It is over."; }
+    else if (down) { x.respect = clampf(x.respect - 8, -100, 100); c.P(me).injury = std::min(c.P(me).injury, 0.45f); text = "It goes badly for you. " + q.given + " leaves you in the dirt."; }
+    else { x.respect = clampf(x.respect - 14, -100, 100); text = q.given + " shouts something after you. People will remember that you ran."; }
+    return {how == Bout::Won, text};
+  }
+  const int f = was.power; Power& p = powers_->list[ix(f)]; float& v = powers_->regard[ix(f)]; const bool sent = was.why == Quarrel::Sent; const std::string us = p.name; wary_ = now_ + 360;
+  if (down) {
+    Household& h = c.houseOf(c.P(me)); const float took = std::floor(std::min(h.coin, sent ? 20.0f : std::max(was.asks, h.coin * 0.5f))); h.coin -= took; p.coin += took; v = clampf(v + (sent ? 12.0f : 0.0f), -100, 100);
+    { Intrigue g(*this); if (sent) { const int32_t a = g.agentIn(f, player_, true); const Id m = a < 0 ? None : g.in(player_, a); if (m >= 0) { const int32_t e = g.event(player_, Ev::Fight, m, me, c.P(me).act.place, 0, 2, f); c.witness(e, c.P(me).act.place); } }
+      g.note(f, player_, -1, sent ? "some people from " + us + " found you, and took " + coin(took) + ". They had not forgotten" : us + " left you lying by the road, and took " + coin(took), 2, sent); }
+    c.P(me).injury = std::min(c.P(me).injury, 0.6f); advance(sent ? 40 : 90); foes_ = Foes();
+    text = std::string("You lie where you fell until your head stops ringing. ") + (took >= 1 ? coin(took) + " of yours went with them." : "You had nothing they wanted, which did not help.");
+  } else if (how == Bout::Won) {
+    v = clampf(v - (sent ? 4.0f : 8.0f), -100, 100); if (!sent) { p.heat = std::max(0.0f, p.heat - 6); const float spoils = std::min(p.coin, static_cast<float>(3 + felled * 4)); p.coin -= spoils; c.houseOf(c.P(me)).coin += spoils; for (size_t o = 0; o < powers_->list.size(); ++o) if (powers_->list[o].kind == PowerKind::Guild) powers_->regard[o] = clampf(powers_->regard[o] + 3, -100, 100); text = "They run, and leave " + coin(spoils) + " in the grass. Every carter on this road will drink to you."; }
+    else text = "They pick each other up and go. " + cap(us) + " will hear how it went.";
+    Intrigue g(*this); g.note(f, player_, -1, sent ? "the people " + us + " sent after you came back limping" : "you drove off " + us + " by the road", 2, true);
+  } else text = sent ? "You have lost them, for now." : "Nobody is following you any more.";
+  return {how == Bout::Won, text};
 }
 
 }  // namespace hz

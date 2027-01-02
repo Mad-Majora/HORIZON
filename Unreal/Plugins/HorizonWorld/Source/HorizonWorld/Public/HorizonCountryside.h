@@ -14,6 +14,9 @@ class UPointLightComponent;
 class UProceduralMeshComponent;
 class UStaticMesh;
 
+/** An animal of a band, where it is now. */
+struct FHorizonSeen { int32 Which = 0; FVector At = FVector::ZeroVector; float Yaw = 0.f; };
+
 /**
  * Draws the land between settlements around the player: hills, rivers, the sea, roads, bridges, woods, grass
  * and wild animals. Finely near the player, coarsely far away. Settlements appear as the player comes near them.
@@ -34,6 +37,14 @@ public:
 	int32 GetTreeCount() const;
 	int32 GetGrassCount() const;
 	int32 GetBeastCount() const { return Drawn; }
+	/** Stops drawing a band, because something else does, and says where each of them was. */
+	TArray<FHorizonSeen> Lend(int32 Band);
+	/** Draws it again, once this many seconds have passed and they have had time to go somewhere else. */
+	void GiveBack(int32 Band, float After);
+	/** The animal in the way of a blow or an arrow, or false. At is its middle. */
+	bool FindBeast(const FVector& From, const FVector& Direction, float Range, int32& OutBand, int32& OutWhich, FVector& OutAt) const;
+	/** A band of something dangerous that the player has come too close to, or -1. */
+	int32 FindRoused(const FVector& Feet) const;
 	int32 GetSightCount() const { return Sights.Num(); }
 	/** The settlements that are standing now. */
 	const TMap<int32, TObjectPtr<AHorizonTownPreview>>& GetTowns() const { return Towns; }
@@ -51,7 +62,7 @@ private:
 	};
 	struct FGrove { TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Parts; bool bNear = false; int32 Trees = 0; float Autumn = 0.f; };
 	struct FSight { TWeakObjectPtr<UProceduralMeshComponent> Mesh; bool bSolid = false; TWeakObjectPtr<UPointLightComponent> Lamp; };
-	struct FBeast { FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Stride = 0.f, Pace = 0.f, Graze = 0.f, Rest = 0.f; uint64 Seen = 0; bool bNew = true; };
+	struct FBeast { int32 Kind = 0; double Z = 0.0; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Stride = 0.f, Pace = 0.f, Graze = 0.f, Rest = 0.f; uint64 Seen = 0; bool bNew = true; };
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Cube;
 	UPROPERTY() TObjectPtr<UStaticMesh> Plane;
@@ -77,6 +88,7 @@ private:
 	TMap<FIntPoint, FGrove> Swards;
 	TArray<FHorizonCrowd> Kinds[hz::figure::Limbs];  // for each limb, one for each kind of beast
 	TMap<int64, FBeast> Beasts;
+	TMap<int32, double> Lent;  // bands that something else draws, and until when
 	TMap<int32, FSight> Sights;
 	TMap<int32, TSharedPtr<hz::plants::Plant>> SightShapes;
 	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> Laid;  // water and bridges
