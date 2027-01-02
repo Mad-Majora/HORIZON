@@ -141,6 +141,40 @@ bool FHorizonCountryTest::RunTest(const FString& Parameters)
 				break;
 			}
 
+			// Up the Lantern Spire on a night when it is dark, and a hand in the hollow.
+			FTransform Spire;
+			if (TestTrue(TEXT("There is a Spire"), Sim->GetSpire(Spire)))
+			{
+				hz::Vigil& Watch = const_cast<hz::Vigil&>(Sim->GetRegion()->vigil());
+				const hz::Vigil Before = Watch;
+				Watch.stage = hz::SpireStage::Dark;
+				Watch.shown = true;
+				Goto(Spire.TransformPosition(FVector(12.5, 0, 0)), TEXT("At the Spire"));
+				Mind->SetControlRotation((Spire.GetLocation() - Me->GetActorLocation()).GetSafeNormal2D().Rotation());
+				Wait(0.3f);
+				TestEqual(TEXT("There is a stair"), Me->GetAtHand(), FString(TEXT("climb the stair")));
+				Me->Use();
+				Wait(1.f);
+				const double Up = Spire.InverseTransformPosition(Feet()).Z;
+				TestTrue(FString::Printf(TEXT("The player stands at the top (%.1f m up)"), Up), FMath::Abs(Up - 64.3) < 0.5);
+				Mind->SetControlRotation((Spire.GetLocation() - Me->GetActorLocation()).GetSafeNormal2D().Rotation());
+				Wait(0.3f);
+				TestEqual(TEXT("There is a hollow in the floor"), Me->GetAtHand(), FString(TEXT("put your hand in the hollow")));
+				Me->Use();
+				Wait(0.4f);
+				AddInfo(Me->GetHeard());
+				TestTrue(TEXT("It burns for one breath"), Watch.climbed && Sim->GetBreath() > 0.5f);
+				Wait(3.f);
+				TestEqual(TEXT("And goes out"), Sim->GetBreath(), 0.f);
+				Mind->SetControlRotation(Spire.TransformVectorNoScale(FVector(1, 0, 0)).Rotation());
+				Wait(0.3f);
+				TestEqual(TEXT("There is a way down"), Me->GetAtHand(), FString(TEXT("go down")));
+				Me->Use();
+				Wait(1.f);
+				TestTrue(TEXT("The player is on the ground again"), FMath::Abs(Feet().Z - Sim->GetLandHeight(Feet())) < 60.0);
+				Watch = Before;
+			}
+
 			// Look for wild animals and deep water across the country.
 			int32 Beasts = 0;
 			bool bSwam = false;

@@ -304,6 +304,7 @@ class Region {
   std::string spireBlame(int town) const;               // whom they blame there, once the player has asked
   std::vector<Id> spireLost() const;                    // people in the player's town who are missing something
   DeedResult askSpire(Id who);
+  bool atSpire() const;                                 // out in the country, and standing at the foot of it or up in it
   std::string spireRefusal() const;                     // why the player can't climb it now, or empty
   DeedResult climbSpire();                              // there and back
   std::vector<int32_t> spireDear() const;               // whom the player loves enough to give up, the dearest first

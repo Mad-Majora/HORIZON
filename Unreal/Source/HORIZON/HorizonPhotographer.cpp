@@ -96,6 +96,8 @@ const FView Views[] = {
 	{ TEXT("s-indoors"), 18.9f, FVector(360, 0, 185), -12.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Indoors },
 	// The next festival in the square, with dusk coming on.
 	{ TEXT("g-festival"), 18.7f, FVector(1250, 0, 430), -11.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Feast },
+	// The room at the top of the Lantern Spire, on a night when it is dark.
+	{ TEXT("_top-of-the-spire"), 19.3f, FVector(2.3, 1.1, 2.0), -13.f, 0.f, Sky(0.35f, 0.25f), false, true, 0.f },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
 };
 }
@@ -495,6 +497,13 @@ bool AHorizonPhotographer::SetUpShot()
 		Made.wield = Sword.id;
 		if (View.Name[0] == TEXT('y')) { Beasts->Stage(hz::fray::kToughs, 3, On, 130.f); }
 		else { Beasts->Stage(static_cast<int32>(View.Find == EFind::Bear ? hz::Beast::Bear : hz::Beast::Wolf), View.Find == EFind::Bear ? 1 : 5, On); }
+	}
+	if (FTransform Spire; View.Name[0] == TEXT('_') && Sim->GetSpire(Spire))
+	{
+		const_cast<hz::Vigil&>(Sim->GetRegion()->vigil()).stage = hz::SpireStage::Dark;
+		Where = Spire.TransformPosition(FVector(View.Offset.X, View.Offset.Y, 64.3 + View.Offset.Z));
+		Aim.Yaw = Spire.TransformVectorNoScale(FVector(-4.6, -1.7, 0)).Rotation().Yaw;
+		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
 	}
 	ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(Where, Aim);
 	if (!Camera) { return false; }

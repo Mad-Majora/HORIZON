@@ -285,7 +285,7 @@ void AHorizonWalker::Use()
 		return;
 	}
 	if (Facing >= 0) { Ask(EHorizonTopic::Greeting); return; }
-	if (Sim() && Sim()->IsInside())
+	if (Sim())
 	{
 		if (const FString Told = Sim()->UseAtHand(From, Ahead); !Told.IsEmpty()) { Say(Told); Follow(); return; }
 	}

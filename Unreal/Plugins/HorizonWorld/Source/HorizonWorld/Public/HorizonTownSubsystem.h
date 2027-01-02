@@ -278,6 +278,12 @@ public:
 	virtual TStatId GetStatId() const override;
 
 	static constexpr float FloorHeight = 300.f;
+	/** Where the Lantern Spire stands, in its own metres to the world's centimetres. False when there is none. */
+	bool GetSpire(FTransform& Out) const;
+	/** 0 to 1: the light that comes for one breath when somebody puts a hand in the hollow while it is dark. */
+	float GetBreath() const;
+	/** Whether somebody in this town has lately lost something to the Spire, and keeps looking for it. */
+	bool IsForgetting(int32 Id) const;
 	/** Streets lie this far below the ground floors of houses. */
 	static constexpr float StreetDrop = 15.f;
 
@@ -310,6 +316,12 @@ private:
 	/** Just inside the front door of a building of this town, or the middle of an open place. */
 	TOptional<FVector> GetFoothold(int32 Place) const;
 	FString Reach(const FVector& Eye, const FVector& Direction, TFunction<hz::DeedResult()>* Act) const;
+	/** What there is to do at the Spire: climb it, touch the hollow, go down. */
+	enum class ESpire : uint8 { Nothing, Up, Hollow, Down };
+	ESpire AtSpire(const FVector& Eye, const FVector& Direction) const;
+	double Breath = -100.0;
+	mutable TSet<int32> Forgetting;
+	mutable int64 ForgettingAt = -1;
 	void SettleGround();
 	void LayOut();
 	void Survey();

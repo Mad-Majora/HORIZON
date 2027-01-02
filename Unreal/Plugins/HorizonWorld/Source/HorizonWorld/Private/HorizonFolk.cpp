@@ -211,7 +211,10 @@ void AHorizonFolk::Tick(float DeltaTime)
 		const FVector ToPlayer = Player ? Player->GetActorLocation() - At : FVector(UE_BIG_NUMBER);
 		const bool bMet = Player && ToPlayer.Size2D() < 230.0 && FMath::Abs(ToPlayer.Z) < 200.0;
 		if (bMet && (Does == Doing::Stand || Does == Doing::Talk)) { Wanted = static_cast<float>(ToPlayer.Rotation().Yaw); }
-		const float Quick = 1.f - FMath::Exp(-DeltaTime * 6.f);
+		// Somebody who has lost something looks about for it, and stops with a hand to their head.
+		const bool bLost = !Held && Sim->IsForgetting(Now.Id) && (Does == Doing::Stand || Does == Doing::Talk || Does == Doing::Walk);
+		if (bLost && Does != Doing::Walk && !bMet) { Wanted += 70.f * FMath::PerlinNoise1D(Time * 0.13f + Seed); }
+		const float Quick = 1.f - FMath::Exp(-DeltaTime * (bLost && Does != Doing::Walk ? 2.f : 6.f));
 		Soul.Yaw = Soul.bNew ? Wanted : FRotator::NormalizeAxis(Soul.Yaw + FRotator::NormalizeAxis(Wanted - Soul.Yaw) * Quick);
 		if (Went.Size2D() < 300.0) { Soul.Stride = FMath::Frac(Soul.Stride + static_cast<float>(Went.Size2D()) / (StrideLength * Tall * (bSkirt ? SkirtStride : 1.f))); }
 		Soul.At = At;
@@ -242,6 +245,11 @@ void AHorizonFolk::Tick(float DeltaTime)
 		{
 			const float Turn = FRotator::NormalizeAxis(static_cast<float>(ToPlayer.Rotation().Yaw) - Soul.Yaw);
 			if (FMath::Abs(Turn) < 85.f) { Target.v[Pose::Turn] = FMath::Clamp(Turn, -60.f, 60.f) - Target.v[Pose::Twist]; Target.v[Pose::Nod] *= 0.3f; }
+		}
+		if (bLost)
+		{
+			if (!bMet) { Target.v[Pose::Turn] = 48.f * FMath::Sin(Time * 0.7f + Seed); }
+			if (Does != Doing::Walk && FMath::PerlinNoise1D(Time * 0.11f + Seed * 2.f) > -0.05f) { Target.v[Pose::ShoulderR] = 82.f; Target.v[Pose::ElbowR] = 130.f; Target.v[Pose::OutR] = 12.f; Target.v[Pose::Nod] = 15.f; }
 		}
 		// Bodies ease from one thing into the next.
 		if (Soul.bPosed) { Soul.Pose.towards(Target, 1.f - FMath::Exp(-DeltaTime * (Held ? 40.f : Does == Doing::Walk ? 14.f : 7.f))); }

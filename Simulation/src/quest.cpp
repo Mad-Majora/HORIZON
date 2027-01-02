@@ -189,23 +189,30 @@ DeedResult Region::askSpire(Id who) {
   c.advance(5); sync(); return {true, "\"" + s + "\""};
 }
 
+bool Region::atSpire() const {
+  const int m = spireMark(); if (!outside_ || m < 0) return false; const Landmark& s = sights_->list[ix(m)];
+  return std::hypot(static_cast<float>(s.x) + 0.5f - cell_.x, static_cast<float>(s.y) + 0.5f - cell_.y) < 1.5f;
+}
+
 std::string Region::spireRefusal() const {
   if (player_ < 0) return "There is nobody to go.";
   const int m = spireMark(); if (m < 0) return "There is no Spire.";
   if (vigil_->stage == SpireStage::Lit) return "You could walk out and look at it, like anybody.";
-  if (outside_) return "Set out from a town.";
+  if (outside_ && !atSpire()) return "Set out from a town.";
   if (depths_->inside >= 0) return "Not from in here.";
   if (wilds_->facing >= 0) return facingText();
   if (const Town& c = town(player_); c.P(c.player_).jailUntilDay > c.today()) return "You are locked up."; else if (c.P(c.player_).injury > 0.6f) return "You are too badly hurt to climb anything.";
-  if (landmarkMinutes(m) > 720) return "That is more than a day's walk from here. Get closer first.";
+  if (!outside_ && landmarkMinutes(m) > 720) return "That is more than a day's walk from here. Get closer first.";
   return "";
 }
 
 // There, whatever is done at the top, and back. The player's town does not change while they are gone.
+// Somebody who has walked there themselves stays where they are.
 bool Region::climbTo(const std::vector<Id>& with) {
+  if (atSpire()) { advance(5); return true; }
   const int mins = landmarkMinutes(spireMark()); for (Id i : with) depart(player_, i, Why::Friend); leaveTown(); advance(mins + 40); sights_->list[ix(spireMark())].seen = 1; return town(player_).P(town(player_).player_).alive;
 }
-void Region::climbDown(const std::vector<Id>& with) { const int mins = landmarkMinutes(spireMark()); advance(mins + 20); enterTown(player_); for (Id i : with) homecome(player_, i); watchPlayer(); }
+void Region::climbDown(const std::vector<Id>& with) { if (atSpire()) { advance(5); return; } const int mins = landmarkMinutes(spireMark()); advance(mins + 20); enterTown(player_); for (Id i : with) homecome(player_, i); watchPlayer(); }
 
 DeedResult Region::climbSpire() {
   sync(); if (const std::string no = spireRefusal(); !no.empty()) return {false, no};
@@ -260,6 +267,7 @@ std::string Region::offerText() const {
 DeedResult Region::takeOffer() {
   sync(); Vigil& v = *vigil_; if (v.friend_ < 0 || (v.stage != SpireStage::Known && v.stage != SpireStage::Left)) return {false, "Nobody has offered."};
   if (const std::string no = spireRefusal(); !no.empty()) return {false, no};
+  if (outside_) return {false, "They aren't here. It is a thing to walk to together. Go and fetch them."};
   Town& c = at(player_); const Id i = homeOf(v.friend_) == player_ ? c.localOf(v.friend_) : None, a = c.localOf(v.about); if (i < 0) return {false, "They are not in " + c.name_ + "."}; const Person& p = c.P(i); const std::string n = p.given, x = a >= 0 ? c.P(a).given : "";
   if (!c.resident(p) || a < 0 || !canGo(player_, p)) return {false, n + " can't come just now."};
   if (c.asleep(p)) return {false, n + " is asleep."};

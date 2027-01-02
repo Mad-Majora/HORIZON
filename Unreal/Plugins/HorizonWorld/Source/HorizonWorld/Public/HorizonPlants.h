@@ -34,6 +34,8 @@ constexpr int Sights = static_cast<int>(Sight::Count);
  * which has two or three ways for most kinds, chosen by look. X runs along a bridge, and away from the cliff of a waterfall.
  */
 Plant sight(Sight kind, int look, bool ruined);
+/** The room at the top of the Lantern Spire, in its own metres: its floor, the head of the stair, where somebody who has come up it stands, and where they stand below, outside the door. The hollow is in the middle. */
+inline constexpr float SpireFloor = 64.3f, SpireStair = 2.1f, SpireArrives = 1.3f, SpireDoor = 10.9f;
 /** Which look and state make a different shape, so that alike ones are only made once. */
 int sightShape(Sight kind, int look, bool ruined);
 }  // namespace hz::plants
