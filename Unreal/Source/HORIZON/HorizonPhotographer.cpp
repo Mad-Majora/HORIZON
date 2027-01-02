@@ -83,6 +83,7 @@ const FView Views[] = {
 	{ TEXT("n-army-camp"), 17.7f, FVector(-4600, 1500, 900), -11.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Army },
 	{ TEXT("o-battle"), 10.2f, FVector(-900, 3300, 520), -9.f, 0.f, Sky(0.45f, 0.3f), false, false, 0.f, EFind::Line },
 	{ TEXT("p-over-the-wall"), 10.2f, FVector(3600, 1300, 420), -3.f, 0.f, Sky(0.5f, 0.3f), false, false, 0.f, EFind::Ladders },
+	{ TEXT("z-on-the-wall"), 10.2f, FVector(0, 0, 0), -24.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
 	{ TEXT("u-in-the-line"), 10.2f, FVector(-330, 250, 168), -4.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Rank },
 	// Something has come out of the long grass.
 	{ TEXT("v-wolves"), 18.6f, FVector(0, 0, 168), -9.f, 0.f, Sky(0.35f, 0.3f), false, false, 0.f, EFind::Wolves },
@@ -446,6 +447,7 @@ bool AHorizonPhotographer::SetUpShot()
 			War.clashes.push_back(Clash);
 			Minute = Clash.storm ? 17.f : 14.f;
 			Look(Field, Turn);
+			if (View.Name[0] == TEXT('z')) { War.part = static_cast<int8_t>(hz::WarDeed::Line); War.partSide = static_cast<int8_t>(1 - Clash.side); Minute = 15.f; }
 			if (View.Find == EFind::Rank) { War.sworn = War.partSide = 0; War.part = static_cast<int8_t>(hz::WarDeed::Line); Minute = 9.f; }
 		}
 		if (View.Find == EFind::Road)
@@ -462,7 +464,13 @@ bool AHorizonPhotographer::SetUpShot()
 		Hosts->Pretend(War, Minute);
 		Hosts->Tick(0.01f);
 		if (View.Find == EFind::Gate && Hosts->GetGateCount() > 0) { FVector At, Out; Hosts->GetGate(0, At, Out); Look(At + FVector(0, 0, 200), Out.Rotation().Yaw); }
-		if (View.Find == EFind::Ladders) { FVector At, Turned; if (Hosts->GetLadder(At, Turned)) { Look(At, Turned.Rotation().Yaw); } }
+		if (FVector Post, Base, Out; View.Name[0] == TEXT('z') && Hosts->GetPost(Post) && Hosts->GetLadder(Base, Out))
+		{
+			// Beside the head of a ladder, looking down it.
+			Where = Post + FVector(-Out.Y, Out.X, 0) * 260.0 + FVector(0, 0, 165);
+			Aim.Yaw = (Post + Out * 420.0 - Where).Rotation().Yaw;
+		}
+		else if (View.Find == EFind::Ladders) { FVector At, Turned; if (Hosts->GetLadder(At, Turned)) { Look(At, Turned.Rotation().Yaw); } }
 		for (TActorIterator<AHorizonCountryside> Land(GetWorld()); Land; ++Land) { Land->Settle(Where); }
 	}
 	for (TActorIterator<AHorizonBeasts> Beasts(GetWorld()); Beasts; ++Beasts)

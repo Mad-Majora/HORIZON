@@ -549,6 +549,44 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				FVector Ladder, Out;
 				TestTrue(TEXT("Ladders go up against the wall"), Hosts->GetLadder(Ladder, Out));
 
+				// Up there, with the town, while they come.
+				War.part = static_cast<int8_t>(hz::WarDeed::Line);
+				War.partSide = static_cast<int8_t>(1 - War.clashes[0].side);
+				Sim->MinutesPerSecond = 0.2f;
+				Hosts->StopPretending();
+				Hosts->Pretend(War, 8.f);
+				Wait(0.3f);
+				if (FVector Post; TestTrue(TEXT("There is a place on the wall"), Hosts->GetPost(Post)))
+				{
+					Me->TeleportTo(Post + FVector(0, 0, Half + 6.f), Facing, false, true);
+					Wait(0.4f);
+					AddInfo(FString::Printf(TEXT("On the wall, %.0f cm from the spot, %.1f m up: %s"), FVector::Dist(Me->GetActorLocation() - FVector(0, 0, Half), Post), (Post.Z - Sim->GetLandHeight(Post)) / 100.0, *Hosts->GetOrders()));
+					TestTrue(TEXT("The wall can be stood on"), FMath::Abs(Me->GetActorLocation().Z - Half - Post.Z) < 40.0 && Hosts->IsArmed());
+					int32 Over = 0;
+					Pass(30.f, [&]
+					{
+						Over = FMath::Max(Over, Hosts->GetOverCount());
+						const FVector From = Me->GetActorLocation() + FVector(0, 0, 75);
+						if (Hosts->FindNear(From, false, Enemy) < 0) { return; }
+						Mind->SetControlRotation((Enemy + FVector(0, 0, 110) - From).Rotation());
+						if (Over > 0) { Hosts->Strike(From, (Enemy + FVector(0, 0, 110) - From).GetSafeNormal()); }
+					});
+					AddInfo(FString::Printf(TEXT("On the wall: %d came over, %d down, %d blows landed"), Over, Hosts->GetFelled(), Hosts->GetBlows()));
+					TestTrue(TEXT("They come over the wall"), Over > 0);
+					TestTrue(TEXT("They can be thrown back"), Hosts->GetFelled() > 0);
+					FString What, Deed;
+					if (TestTrue(TEXT("A ladder can be reached"), Hosts->GetSoldier(9000, What, Deed)))
+					{
+						Me->TeleportTo(Post + FVector(0, 0, Half + 6.f), Facing, false, true);
+						AddInfo(What + TEXT(": ") + Deed);
+						Hosts->Use(9000);
+						Wait(2.7f);
+						TestEqual(TEXT("And pushed away"), Hosts->GetPushed(), 1);
+					}
+				}
+				Sim->MinutesPerSecond = 0.f;
+				War.part = War.partSide = -1;
+
 				War.clashes.clear();
 				War.hosts.clear();
 				War.holds[static_cast<size_t>(Here)].shut = true;

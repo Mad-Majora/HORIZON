@@ -1,5 +1,6 @@
 #include "HorizonHosts.h"
 
+#include "CollisionShape.h"
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -104,6 +105,35 @@ bool AHorizonHosts::GetLadder(FVector& OutAt, FVector& OutWay) const
 		const hz::host::Foot& Foot = Each.Value.Feet[0];
 		OutAt = GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetTownOrigin(Each.Key) + FVector(Foot.x, Foot.y, 0) * 100.0;
 		OutWay = FVector(Foot.outX, Foot.outY, 0);
+		return true;
+	}
+	return false;
+}
+
+FVector AHorizonHosts::HeadOf(const FBattle& Battle, int32 Town, int32 Ladder, double In) const
+{
+	const hz::host::Foot& Foot = Battle.Feet[static_cast<size_t>(Ladder)];
+	const float Top = Battle.bFence ? hz::host::FenceTop : hz::host::WallTop + 0.25f;
+	return GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetTownOrigin(Town) + FVector(Foot.x - Foot.outX * In, Foot.y - Foot.outY * In, Top) * 100.0 - FVector(0, 0, UHorizonTownSubsystem::StreetDrop);
+}
+
+int32 AHorizonHosts::NearLadder(const FBattle& Battle, int32 Town, double& OutFar) const
+{
+	int32 Best = -1;
+	OutFar = 1e12;
+	for (int32 I = 0; I < static_cast<int32>(Battle.Feet.size()); ++I)
+	{
+		if (const double Far = FVector::Dist2D(HeadOf(Battle, Town, I, 0.9), Eye); Far < OutFar) { OutFar = Far; Best = I; }
+	}
+	return Best;
+}
+
+bool AHorizonHosts::GetPost(FVector& OutAt) const
+{
+	for (const TPair<int32, FBattle>& Each : Battles)
+	{
+		if (Each.Value.Feet.empty()) { continue; }
+		OutAt = HeadOf(Each.Value, Each.Key, 0, 0.9);
 		return true;
 	}
 	return false;
@@ -395,7 +425,32 @@ void AHorizonHosts::DrawBattle(int32 Town, FBattle& Battle, float Minute, float 
 		const FVector Corner = Sim->GetTownOrigin(Town) / 100.0;
 		const float Top = Battle.bFence ? hz::host::FenceTop : hz::host::WallTop;
 		const float Ground = -UHorizonTownSubsystem::StreetDrop / 100.f;
-		if (Minute > -3.f) { for (const hz::host::Foot& Foot : Battle.Feet) { Gears[static_cast<int32>(Gear::Ladder)].Add(FTransform(FRotator(0, FMath::RadiansToDegrees(FMath::Atan2(-Foot.outY, -Foot.outX)), 0), (Corner + FVector(Foot.x + Foot.outX * 0.1, Foot.y + Foot.outY * 0.1, Ground)) * 100.0, FVector(1, 1, Battle.bFence ? 0.66 : 1.0)), FLinearColor::White); ++Stood; } }
+		const int32 Ladders = static_cast<int32>(Battle.Feet.size());
+		for (int32 L = 0; L < Ladders; ++L)
+		{
+			const hz::host::Foot& Foot = Battle.Feet[static_cast<size_t>(L)];
+			const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(-Foot.outY, -Foot.outX)), Tall = Battle.bFence ? 0.66 : 1.0;
+			// One on the inside, for those who live there.
+			const double Behind = Battle.bFence ? 1.45 : 2.1;
+			Gears[static_cast<int32>(Gear::Ladder)].Add(FTransform(FRotator(0, Yaw + 180.0, 0), (Corner + FVector(Foot.x - Foot.outX * Behind, Foot.y - Foot.outY * Behind, Ground)) * 100.0, FVector(1, 1, Battle.bFence ? 0.45 : 1.0)), FLinearColor::White);
+			if (Minute <= -3.f) { continue; }
+			FTransform Leans(FRotator(0, Yaw, 0), (Corner + FVector(Foot.x + Foot.outX * 0.1, Foot.y + Foot.outY * 0.1, Ground)) * 100.0);
+			if (const double* Went = PushedAt.Find(L))
+			{
+				// Over backwards, turning on its feet, slowly and then not.
+				const double T = FMath::Min(1.0, (GetWorld()->GetTimeSeconds() - *Went) / 1.5);
+				const FRotator Falls(104.0 * T * T, 0, 0);
+				const FVector Stands(-160, 0, 0);
+				Leans = FTransform(Falls, Stands - Falls.RotateVector(Stands)) * Leans;
+			}
+			Leans = FTransform(FQuat::Identity, FVector::ZeroVector, FVector(1, 1, Tall)) * Leans;
+			Gears[static_cast<int32>(Gear::Ladder)].Add(Leans, FLinearColor::White);
+			++Stood;
+			if (bWall && Part >= 0 && !Pushed.Contains(L) && Minute < hz::host::Breaks) { Spots.Add({ LadderKey + L, HeadOf(Battle, Town, L, 0.0) - FVector(0, 0, 70), Plan.comes, Arm::Captain, Way::Stand, false }); }
+		}
+		double FarOff = 0.0;
+		const int32 Mine = bWall && Part >= 0 ? NearLadder(Battle, Town, FarOff) : -1;
+		const bool bUp = Mine >= 0 && FarOff < 650.0 && Eye.Z - 165.0 > HeadOf(Battle, Town, Mine, 0.9).Z - 90.0;
 		auto Place = [&](const hz::host::Soldier& Who, int32 Key, int32 Side)
 		{
 			FVector At = OnLand(Corner.X + Who.x, Corner.Y + Who.y);
@@ -403,7 +458,41 @@ void AHorizonHosts::DrawBattle(int32 Town, FBattle& Battle, float Minute, float 
 			if (Who.way == Way::Shoot) { Archers[Side == TownSide].Add(At + FVector(0, 0, 150)); }
 			Draw(Key, Who, At, FMath::RadiansToDegrees(Who.yaw), Side, DeltaTime);
 		};
-		for (int32 I = 0; I < Plan.men[Plan.comes]; ++I) { Place(hz::host::climber(Plan, Battle.Feet, I, static_cast<float>(Battle.From.X), static_cast<float>(Battle.From.Y), Top, Minute), Plan.comes * 1000 + I, Plan.comes); }
+		for (int32 I = 0; I < Plan.men[Plan.comes]; ++I)
+		{
+			const int32 Key = Plan.comes * 1000 + I, L = Ladders > 0 ? I % Ladders : -1;
+			auto At = [&](float When) { return hz::host::climber(Plan, Battle.Feet, I, static_cast<float>(Battle.From.X), static_cast<float>(Battle.From.Y), Top, When); };
+			hz::host::Soldier Who = At(Minute);
+			if (const FDown* Lies = Downed.Find(Key); Lies && L >= 0)
+			{
+				// Off the wall, and a little way out from it.
+				const hz::host::Foot& Foot = Battle.Feet[static_cast<size_t>(L)];
+				const double T = GetWorld()->GetTimeSeconds() - Lies->Since;
+				const bool bOver = Overs.Contains(Key);
+				FVector Spot = Lies->At + (bOver ? FVector::ZeroVector : FVector(Foot.outX, Foot.outY, 0) * 150.0 * FMath::Min(1.0, T * 1.6));
+				if (!bOver) { Spot.Z = FMath::Max(OnLand(Spot.X / 100.0, Spot.Y / 100.0).Z, Lies->At.Z - 490.0 * T * T); }
+				Who.way = Helped.Contains(Key) ? Way::Sit : Way::Fallen;
+				Draw(Key, Who, Spot, Lies->Yaw, Plan.comes, DeltaTime);
+				continue;
+			}
+			if (const float* Went = Pushed.Find(L); Went && (Who.way == Way::Climb || Who.way == Way::Gone || Who.way == Way::Fallen)) { Who = At(*Went); if (Who.way == Way::Climb) { Who.way = Way::Gone; } }
+			if (Who.way == Way::Climb) { OnLadders.Add(Key); }
+			else if (Who.way == Way::Gone && OnLadders.Remove(Key) > 0 && bUp && L == Mine && Minute < hz::host::Breaks) { Overs.Add(Key, L); }
+			if (const int32* From = Overs.Find(Key); From && Minute < hz::host::Breaks + 1.f)
+			{
+				// A leg over, and then there they are.
+				int32 Turn = 0;
+				for (const TPair<int32, int32>& Each : Overs) { Turn += Each.Key < Key && Each.Value == *From && !Downed.Contains(Each.Key); }
+				const hz::host::Foot& Foot = Battle.Feet[static_cast<size_t>(*From)];
+				const double Aside = (Turn % 2 ? 0.75 : -0.75) * ((Turn + 1) / 2);
+				const FVector Spot = HeadOf(Battle, Town, *From, 0.55) + FVector(Foot.outY, Foot.outX, 0) * Aside * 100.0;
+				Who.way = Way::Guard;
+				Who.up = 1.f;
+				Draw(Key, Who, Spot, static_cast<float>((Eye - Spot).Rotation().Yaw), Plan.comes, DeltaTime);
+				continue;
+			}
+			Place(Who, Key, Plan.comes);
+		}
 		for (int32 I = 0; I < static_cast<int32>(Battle.Feet.size()) * 6; ++I) { Place(hz::host::keeper(Plan, Battle.Feet, I, Top, Minute), TownSide * 1000 + I, TownSide); }
 		if (!Battle.Feet.empty()) { Thick = (Corner + FVector(Battle.Feet[0].x, Battle.Feet[0].y, 2)) * 100.0; }
 	}
@@ -654,6 +743,11 @@ void AHorizonHosts::Forget()
 {
 	Downed.Reset();
 	Helped.Reset();
+	OnLadders.Reset();
+	Pushed.Reset();
+	PushedAt.Reset();
+	Overs.Reset();
+	bWall = false;
 	Cuts.Reset();
 	Loosed.Reset();
 	Foe = Tending = -1;
@@ -693,13 +787,14 @@ int32 AHorizonHosts::FindNear(const FVector& Near, bool bFallen, FVector& OutAt)
 bool AHorizonHosts::IsCaptain(int32 Key) const
 {
 	const FSpot* S = SpotOf(Key);
-	return S && S->Arm == Arm::Captain && !S->bBattle;
+	return S && Key < LadderKey && S->Arm == Arm::Captain && !S->bBattle;
 }
 
 bool AHorizonHosts::GetSoldier(int32 Key, FString& OutName, FString& OutDeed) const
 {
 	const FSpot* S = SpotOf(Key);
 	if (!S) { return false; }
+	if (Key >= LadderKey) { OutName = TEXT("One of their ladders"); OutDeed = TEXT("hold to push it away"); return true; }
 	const FString House = S->Side == TownSide ? FString(TEXT("the town")) : FString(UTF8_TO_TCHAR(hz::causeName(S->Side)));
 	const hz::Host* Host = S->Side == TownSide ? nullptr : GetWar().host(S->Side);
 	if (S->Way == hz::host::Way::Fallen) { OutName = FString::Printf(TEXT("Somebody in the coat of %s"), *House); OutDeed = TEXT("hold to help them"); return true; }
@@ -714,7 +809,7 @@ FString AHorizonHosts::Use(int32 Key)
 	using hz::host::Way;
 	const FSpot* S = SpotOf(Key);
 	if (!S) { return FString(); }
-	if (S->Way == Way::Fallen)
+	if (S->Way == Way::Fallen || Key >= LadderKey)
 	{
 		Tending = Key;
 		TendedFor = 0.f;
@@ -746,6 +841,7 @@ FString AHorizonHosts::Use(int32 Key)
 
 FVector AHorizonHosts::Shove(const FVector& Feet) const
 {
+	if (bWall) { return FVector::ZeroVector; }  // there is nowhere to be shoved to
 	FVector Push = FVector::ZeroVector;
 	if (Tending >= 0) { return Push; }  // soldiers step around somebody who is kneeling by the fallen
 	for (const FSpot& S : Spots)
@@ -763,7 +859,7 @@ void AHorizonHosts::Fell(const FSpot& Who)
 {
 	if (Downed.Contains(Who.Key) || Helped.Contains(Who.Key)) { return; }
 	const FStance* S = Stances.Find(Who.Key);
-	Downed.Add(Who.Key, { Who.At, (S ? S->Yaw : 0.f) + FMath::FRandRange(-60.f, 60.f) });
+	Downed.Add(Who.Key, { Who.At, (S ? S->Yaw : 0.f) + FMath::FRandRange(-60.f, 60.f), GetWorld()->GetTimeSeconds() });
 	++Felled;
 	if (Foe == Who.Key) { Foe = -1; Rest = 0.9f; }
 	Ring(Hit::Shout, Who.At + FVector(0, 0, 120), 0.7f, 6000.f, FMath::FRandRange(0.85f, 1.1f));
@@ -779,7 +875,7 @@ bool AHorizonHosts::Strike(const FVector& From, const FVector& Direction)
 	double Least = TNumericLimits<double>::Max();
 	for (const FSpot& S : Spots)
 	{
-		if (!S.bBattle || S.Side == PartSide || S.Arm == Arm::Captain || S.Way == Way::Fallen || S.Way == Way::Sit) { continue; }
+		if (!S.bBattle || S.Side == PartSide || S.Arm == Arm::Captain || S.Key >= LadderKey || S.Way == Way::Fallen || S.Way == Way::Sit) { continue; }
 		const FVector To = S.At + FVector(0, 0, 110) - From;
 		const double Far = To.Size(), Along = To | Direction;
 		const double Off = FVector::Dist(From + Direction * Along, S.At + FVector(0, 0, 110));
@@ -800,7 +896,7 @@ bool AHorizonHosts::Strike(const FVector& From, const FVector& Direction)
 	if (!Best) { return false; }
 	// Somebody who is drawing back for a blow has no shield in the way.
 	int32& Cut = Cuts.FindOrAdd(Best->Key);
-	Cut += Best->Key == Foe ? 2 : 1;
+	Cut += Best->Key == Foe || Best->Way == Way::Climb ? 2 : 1;  // nobody can hold a shield up on a ladder
 	Ring(Hit::Clash, Best->At + FVector(0, 0, 110), 0.8f, 5000.f, FMath::FRandRange(0.85f, 1.15f));
 	if (Cut >= 2) { Fell(*Best); }
 	return true;
@@ -815,8 +911,26 @@ void AHorizonHosts::TakeHit(float Power)
 	if ((Pretended ? FakeInjury : Sim->Struck(Power)) < 0.75f) { return; }
 	// That is all anybody can take. Their own side carries them back to the camp.
 	const int32 Town = Sim->GetTownIndex();
+	if (const FBattle* Battle = Battles.Find(Town); bWall && Battle && !Battle->Feet.empty())
+	{
+		// Down the inside, and laid somewhere out of the way.
+		double Off = 0.0;
+		const int32 L = NearLadder(*Battle, Town, Off);
+		FVector Lain = HeadOf(*Battle, Town, L, 4.0);
+		for (const double In : { 4.0, 5.5, 7.0, 9.0, 11.0 })
+		{
+			const FVector Spot = HeadOf(*Battle, Town, L, In);
+			Lain = FVector(Spot.X, Spot.Y, Sim->GetLandHeight(Spot));
+			if (!GetWorld()->OverlapBlockingTestByChannel(Lain + FVector(0, 0, 110), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(35.f, 90.f))) { break; }
+		}
+		Sim->Carry(Lain);
+		Word = TEXT("You go down. Then there are hands under your arms, and steps, and somebody saying mind the step, mind the step.");
+		Foe = Tending = -1;
+		Settle(true);
+		return;
+	}
 	const hz::host::Field& F = FieldOf(Town);
-	const int32 Side = FMath::Max(0, PartSide);
+	const int32 Side = FMath::Clamp(PartSide, 0, 1);
 	const FVector2D Back = FMath::Lerp(FVector2D(F.x, F.y), FVector2D(F.campX[Side], F.campY[Side]), 0.72);
 	Sim->Carry(OnLand(Back.X, Back.Y));
 	Word = TEXT("You go down. Then there is sky, and somebody's hands under your arms, and the noise gets smaller.");
@@ -849,7 +963,10 @@ void AHorizonHosts::MindPlayer(const hz::Campaign& War, float DeltaTime)
 	bArmed = false;
 	Orders.Reset();
 	const FBattle* Battle = Battles.Find(Town);
-	if (!Battle || Battle->Plan.storm || Sim->IsInside())
+	const hz::Clash* Coming = War.clash(Town);
+	if (Coming || Battle) { bWall = bPart && (Battle ? Battle->Plan.storm && PartSide != Battle->Plan.comes : Coming->storm && PartSide != Coming->side); }
+	if (bWall) { PartSide = TownSide; }
+	if (!Battle || (Battle->Plan.storm && !bWall) || Sim->IsInside())
 	{
 		Foe = Tending = -1;
 		if (!Battle && !Pretended)
@@ -860,22 +977,33 @@ void AHorizonHosts::MindPlayer(const hz::Campaign& War, float DeltaTime)
 			if (Part >= 0 && !War.clash(At) && !Battles.Contains(At)) { Settle(War.last.town == At && War.last.day == static_cast<int32>(Sim->GetMinutes() / hz::kDay) && Sim->GetHour() < 11.f && Sim->GetRegion()->byArmy()); bDone = false; }
 		}
 	}
-	const hz::Clash* Coming = War.clash(Town);
-	if (Part >= 0 && ((Coming && !Coming->storm) || (Battle && !Battle->Plan.storm && Battle->Minute < 0.f)))
+	static const TCHAR* const Winds[] = { TEXT("east"), TEXT("south-east"), TEXT("south"), TEXT("south-west"), TEXT("west"), TEXT("north-west"), TEXT("north"), TEXT("north-east") };
+	if (Part >= 0 && bWall && (Battle ? Battle->Minute < 0.f : Coming != nullptr))
+	{
+		const hz::host::Field& F = FieldOf(Town);
+		double Off = 0.0;
+		const int32 L = Battle ? NearLadder(*Battle, Town, Off) : -1;
+		const FVector Head = L >= 0 ? HeadOf(*Battle, Town, L, 0.9) : FVector(F.townX, F.townY, 0) * 100.0;
+		const FVector2D To = FVector2D(Head - Eye) / 100.0;
+		const int32 Wind = FMath::RoundToInt32(FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)) / 45.0 + 8.0) % 8;
+		Orders = To.Size() > 7.0 ? FString::Printf(TEXT("They come at ten. Your place is up on the wall, %d steps to the %s."), FMath::RoundToInt32(To.Size() / 0.75), Winds[Wind])
+			: L >= 0 && Eye.Z - 165.0 < Head.Z - 90.0 ? FString(TEXT("They come at ten. Climb up: walk into the wall and keep walking.")) : FString(TEXT("This is your place. They come at ten. Hold T to hurry time."));
+	}
+	if (Part >= 0 && !bWall && ((Coming && !Coming->storm) || (Battle && !Battle->Plan.storm && Battle->Minute < 0.f)))
 	{
 		const hz::host::Field& F = FieldOf(Town);
 		const double Toward = PartSide == 1 ? 1.0 : -1.0, Back = hz::host::Apart + (Part == Line ? 0.0 : 10.0);
 		const FVector2D To = FVector2D(F.x + FMath::Cos(F.turn) * Toward * Back, F.y + FMath::Sin(F.turn) * Toward * Back) - FVector2D(Eye) / 100.0;
-		static const TCHAR* const Winds[] = { TEXT("east"), TEXT("south-east"), TEXT("south"), TEXT("south-west"), TEXT("west"), TEXT("north-west"), TEXT("north"), TEXT("north-east") };
 		const int32 Wind = FMath::RoundToInt32(FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)) / 45.0 + 8.0) % 8;
 		Orders = To.Size() < 14.0 ? FString(TEXT("This is your place. They fight at ten. Hold T to hurry time.")) : FString::Printf(TEXT("They fight at ten. Your place is %d steps to the %s."), FMath::RoundToInt32(To.Size() / 0.75), Winds[Wind]);
 	}
-	if (!Battle || Battle->Plan.storm || Sim->IsInside()) { return; }
+	if (!Battle || (Battle->Plan.storm && !bWall) || Sim->IsInside()) { return; }
 
 	const float M = Battle->Minute;
 	const hz::host::Field& F = FieldOf(Town);
-	const double Away = FVector2D::Distance(FVector2D(F.x, F.y) * 100.0, FVector2D(Eye));
-	const bool bClose = Away < 9000.0, bOn = M > 0.f && M < hz::host::Breaks + 1.5f && bClose;
+	double Away = FVector2D::Distance(FVector2D(F.x, F.y) * 100.0, FVector2D(Eye));
+	if (bWall) { NearLadder(*Battle, Town, Away); }
+	const bool bClose = Away < (bWall ? 2500.0 : 9000.0), bOn = M > 0.f && M < hz::host::Breaks + 1.5f && bClose;
 	bArmed = bClose && M > hz::host::FormsUp && M < hz::host::Breaks + 4.f && (Part == Line || Part == Bow);
 	if (bOn && M > hz::host::Meets * 0.5f && Part >= 0) { Lasted += DeltaTime; }
 	if (Part >= 0 && M >= 0.f && bClose)
@@ -883,6 +1011,8 @@ void AHorizonHosts::MindPlayer(const hz::Campaign& War, float DeltaTime)
 		Orders = Part == Line ? TEXT("Click to strike. Hold the right button to keep your shield up. Hold E by somebody who is down to help them.")
 			: Part == Bow ? TEXT("Click to shoot. Hold E by somebody who is down to help them.") : TEXT("Hold E by anybody who is down. It doesn't matter whose coat they have on.");
 	}
+
+	if (Part >= 0 && M >= 0.f && bClose && bWall && Part != Stretcher) { Orders = Part == Line ? TEXT("Click to strike whoever comes up. Hold the right button to keep your shield up. Hold E by the top of a ladder to push it away.") : TEXT("Click to shoot. Hold E by the top of a ladder to push it away."); }
 
 	// Arrows that have arrived.
 	const double Now = GetWorld()->GetTimeSeconds();
@@ -893,8 +1023,25 @@ void AHorizonHosts::MindPlayer(const hz::Campaign& War, float DeltaTime)
 	}
 	Loosed.RemoveAll([Now](const FLoosed& Each) { return Each.Until <= Now; });
 
+	// A ladder being pushed away from the wall, with everybody who is on it.
+	if (const FSpot* Rung = Tending < LadderKey ? nullptr : SpotOf(Tending); Rung && FVector::Dist(Rung->At, Eye) < 330.0)
+	{
+		TendedFor += DeltaTime;
+		if (TendedFor >= TendTime)
+		{
+			const int32 L = Tending - LadderKey, Of = static_cast<int32>(Battle->Feet.size());
+			TArray<FSpot> Were;
+			for (const FSpot& Each : Spots) { if (Each.Way == Way::Climb && Each.Key % 1000 % Of == L) { Were.Add(Each); } }
+			for (const FSpot& Each : Were) { Fell(Each); }
+			Pushed.Add(L, M);
+			PushedAt.Add(L, Now);
+			Ring(Hit::Smash, HeadOf(*Battle, Town, L, -3.0) - FVector(0, 0, 400), 0.9f, 9000.f, 0.8f);
+			Word = Were.Num() > 1 ? TEXT("It stands straight up for a moment, with all of them on it. Then it goes.") : TEXT("It stands straight up for a moment, and then it goes over.");
+			Tending = -1;
+		}
+	}
 	// Somebody being helped.
-	if (const FSpot* S = Tending < 0 ? nullptr : SpotOf(Tending); S && S->Way == Way::Fallen && FVector::Dist2D(S->At, Eye) < 260.0)
+	else if (const FSpot* S = Tending < 0 ? nullptr : SpotOf(Tending); S && S->Way == Way::Fallen && FVector::Dist2D(S->At, Eye) < 260.0)
 	{
 		TendedFor += DeltaTime;
 		if (TendedFor >= TendTime)
@@ -916,9 +1063,10 @@ void AHorizonHosts::MindPlayer(const hz::Campaign& War, float DeltaTime)
 		if (Rest <= 0.f)
 		{
 			double Least = bBystander ? 190.0 : 265.0;
+			const double Stands = Eye.Z - 165.0;
 			for (const FSpot& S : Spots)
 			{
-				if (!S.bBattle || S.Arm != Arm::Spear || (S.Way != Way::Strike && S.Way != Way::Guard && S.Way != Way::Run) || (PartSide >= 0 && S.Side == PartSide)) { continue; }
+				if (!S.bBattle || S.Arm != Arm::Spear || (S.Way != Way::Strike && S.Way != Way::Guard && S.Way != Way::Run) || (PartSide >= 0 && S.Side == PartSide) || FMath::Abs(S.At.Z - Stands) > 150.0) { continue; }
 				if (const double Far = FVector::Dist2D(S.At, Eye); Far < Least) { Least = Far; Foe = S.Key; FoeFor = 0.f; }
 			}
 		}

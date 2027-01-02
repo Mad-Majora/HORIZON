@@ -752,6 +752,9 @@ std::vector<Block> fenceBlocks(const TownMap& map)
 			while (b < length && on(b)) { ++b; }
 			const float middle = f(a + b) / 2 * kTile, half = f(b - a) / 2 * kTile;
 			out.push_back(row ? Block{{middle, deep, Street + 1.7f}, {half, 0.2f, 1.75f}} : Block{{deep, middle, Street + 1.7f}, {0.2f, half, 1.75f}});
+			// And the planks behind it, to stand on.
+			const float planks = deep + (far ? -0.78f : 0.78f), up = Street + FenceTop - 0.05f;
+			out.push_back(row ? Block{{middle, planks, up}, {half, 0.55f, 0.05f}} : Block{{planks, middle, up}, {0.55f, half, 0.05f}});
 			a = b;
 		}
 	}

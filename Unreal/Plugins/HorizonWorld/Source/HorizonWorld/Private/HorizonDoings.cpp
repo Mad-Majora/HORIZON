@@ -673,8 +673,8 @@ void warSheet(Region& region, std::vector<Sheet>& all)
 	war.list.push_back({"Ask about the armies", [r] { return said(r->hostText(0) + " " + r->hostText(1)); }});
 	for (const WarDeed k : region.warDeeds())
 	{
-		// A battle in the open is fought by standing in it.
-		if (const Clash* c = region.campaign().clash(here); c && !c->storm && (k == WarDeed::Line || k == WarDeed::Bow || k == WarDeed::Stretcher))
+		// A battle in the open is fought by standing in it, and so is one on the wall, for those who live behind it.
+		if (const Clash* c = region.campaign().clash(here); c && (!c->storm || region.campaign().sworn != c->side) && (k == WarDeed::Line || k == WarDeed::Bow || k == WarDeed::Stretcher))
 		{
 			if (region.joinRefusal(k).empty()) { war.list.push_back({warDeedName(k), [r, k] { return r->joinBattle(k); }}); }
 			continue;
