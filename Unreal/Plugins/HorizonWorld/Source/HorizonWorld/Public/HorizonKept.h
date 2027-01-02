@@ -24,9 +24,11 @@ public:
 	bool PickPet(const FVector& Near, double Reach, int32& OutKin, FVector& Out) const;
 	/** The animal that someone looks at from close by, or -1. */
 	int32 FindFacing(const FVector& Eye, const FVector& Direction) const;
+	/** The black dog that walks behind somebody at night, when it can be seen from where the player is. Nobody hears it, and nobody gets near it. */
+	bool FindOmen(FVector& Out) const;
 	/** How high the back of an animal is, by its kind in the order of hz::Kin. */
 	static float GetBack(int32 Kin);
-	/** Shows one of a kind of body at a place, for pictures. One that flies has its wings open. */
+	/** Shows one of a kind of body at a place, for pictures. One that flies has its wings open. A coat below zero is the black dog's. */
 	void Stage(int32 Shape, int32 Coat, const FTransform& Where, float Graze, bool bSaddle, bool bFlies = false);
 	void ClearStage() { Shown.Reset(); }
 
@@ -47,8 +49,10 @@ private:
 	TArray<bool> Made;
 	FHorizonCrowd Saddles;
 	TMap<int32, FPet> Pets;
+	FPet Omen;
 	TArray<FStaged> Shown;
 	int32 Town = -1, Drawn = 0, Along = 0;
 
+	void DrawOmen(float DeltaTime, const FVector& Eye, const FRotator& View, const FVector& Feet, bool bPlayer);
 	void Draw(int32 Shape, const FLinearColor& Coat, const FTransform& Whole, const hz::figure::BeastBody& Body, bool bSaddle);
 };

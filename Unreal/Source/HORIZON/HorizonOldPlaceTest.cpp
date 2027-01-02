@@ -10,6 +10,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HorizonBeasts.h"
 #include "HorizonCountry.h"
+#include "HorizonKept.h"
 #include "HorizonOldPlace.h"
 #include "HorizonTownSubsystem.h"
 #include "HorizonWalker.h"
@@ -213,6 +214,31 @@ bool FHorizonOldPlaceTest::RunTest(const FString& Parameters)
 			TestFalse(TEXT("The player comes out"), Sim->IsInside());
 			TestTrue(FString::Printf(TEXT("Under the open sky again, %.1f m from where they went in"), FVector::Dist2D(Stand(), Doorstep) / 100.0), FVector::Dist2D(Stand(), Doorstep) < 6000.0 && Stand().Z > Sim->GetLandHeight(Stand()) - 120.0 && Stand().Z < Sim->GetLandHeight(Stand()) + 5000.0);
 			TestEqual(TEXT("The halls are taken down"), Halls->GetWalls(), 0);
+
+			// A black dog, later that night.
+			AHorizonKept* Herd = World->SpawnActor<AHorizonKept>();
+			APlayerController* Mind = World->GetFirstPlayerController();
+			if (Herd && Mind && !Sim->IsInside())
+			{
+				if (static_cast<bool>(Beasts)) { Beasts->SetPeace(true); }
+				Mind->Possess(Me);
+				Sim->SkipToHour(22.2f);
+				hz::Omen& Sign = const_cast<hz::Omen&>(Sim->GetRegion()->omen());
+				Sign.state = hz::DogState::Near;
+				Sign.soul = hz::kPlayerSoul;
+				Sign.ref = 0;
+				Sign.due = static_cast<int32>(Sim->GetRegion()->now() / hz::kDay) + 3;
+				Mind->SetControlRotation(FRotator::ZeroRotator);
+				Pass(3.f, [&] { Me->AddMovementInput(FVector::ForwardVector, 1.f); });
+				FVector It = FVector::ZeroVector;
+				const bool bThere = Herd->FindOmen(It);
+				TestTrue(FString::Printf(TEXT("It walks behind the player (%.1f m)"), FVector::Dist2D(It, Stand()) / 100.0), bThere && FVector::Dist2D(It, Stand()) > 200.0 && FVector::Dist2D(It, Stand()) < 700.0);
+				TestTrue(TEXT("On the ground"), bThere && FMath::Abs(It.Z - Sim->GetLandHeight(It)) < 60.0);
+				Pass(3.f, [&] { Me->AddMovementInput((It - Stand()).GetSafeNormal2D(), 1.f); });
+				TestFalse(TEXT("And is not there when they walk up to it"), Herd->FindOmen(It));
+				Sign.state = hz::DogState::None;
+				Sign.soul = Sign.ref = -1;
+			}
 		}
 	}
 

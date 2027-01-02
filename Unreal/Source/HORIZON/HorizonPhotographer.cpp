@@ -75,6 +75,7 @@ const FView Views[] = {
 	{ TEXT("i-trial"), 10.3f, FVector(0, 0, 215), -14.f, 0.f, Sky(0.35f, 0.2f), false, false, 0.f, EFind::Trial },
 	// Animals that live with people, a gryphon over the town, and a serpent in its river.
 	{ TEXT("j-animals"), 9.5f, FVector(-520, -60, 150), -6.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Pets },
+	{ TEXT("0-black-dog"), 20.6f, FVector(470, 0, 150), -4.f, 0.f, Sky(0.1f, 0.2f), false, false, 0.f, EFind::Peoples },
 	{ TEXT("k-gryphon"), 7.9f, FVector(-250, 150, 5200), -13.f, 0.f, Sky(0.3f, 0.2f), false, true, -28.f, EFind::Flight },
 	{ TEXT("l-serpent"), 8.2f, FVector(1100, 0, 230), 0.f, 0.f, Sky(0.35f, 0.15f), false, false, 0.f, EFind::Serpent },
 	// A broken lamp, a burning crate and a spilt jug.
@@ -537,6 +538,7 @@ bool AHorizonPhotographer::SetUpShot()
 			Put(hz::figure::kCat, 0, 190, 90, 230, 0.f, false);
 			Put(hz::figure::kFalcon, 0, 130, -45, 140, 0.f, false);
 		}
+		if (View.Name[0] == TEXT('0') && !Subject.IsZero()) { Kept->Stage(hz::figure::kDog, -1, FTransform(FRotator(0, Aim.Yaw + 168.0, 0), Subject + Aim.RotateVector(FVector(270, 75, 0)) * FVector(1, 1, 0)), 0.f, false); }
 		if (View.Find == EFind::Flight) { Kept->Stage(static_cast<int32>(hz::Beast::Gryphon), 2, FTransform(FRotator(4, Aim.Yaw + 24.0, -14), Where + Turned.RotateVector(FVector(620, 60, -190))), 0.f, false, true); }
 	}
 	for (TActorIterator<AHorizonSpell> Magic(GetWorld()); Magic; ++Magic)
