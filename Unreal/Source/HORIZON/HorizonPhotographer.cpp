@@ -76,7 +76,7 @@ const FView Views[] = {
 	{ TEXT("i-trial"), 10.3f, FVector(0, 0, 215), -14.f, 0.f, Sky(0.35f, 0.2f), false, false, 0.f, EFind::Trial },
 	// Animals that live with people, a gryphon over the town, and a serpent in its river.
 	{ TEXT("j-animals"), 9.5f, FVector(-520, -60, 150), -6.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Pets },
-	{ TEXT("0-black-dog"), 20.6f, FVector(470, 0, 150), -4.f, 0.f, Sky(0.1f, 0.2f), false, false, 0.f, EFind::Peoples },
+	{ TEXT("0-black-dog"), 20.1f, FVector(470, 0, 150), -4.f, 0.f, Sky(0.1f, 0.2f), false, false, 0.f, EFind::Peoples },
 	{ TEXT("k-gryphon"), 7.9f, FVector(-250, 150, 5200), -13.f, 0.f, Sky(0.3f, 0.2f), false, true, -28.f, EFind::Flight },
 	{ TEXT("l-serpent"), 8.2f, FVector(1100, 0, 230), 0.f, 0.f, Sky(0.35f, 0.15f), false, false, 0.f, EFind::Serpent },
 	// A broken lamp, a burning crate and a spilt jug.
@@ -88,7 +88,7 @@ const FView Views[] = {
 	{ TEXT("z-on-the-wall"), 10.2f, FVector(0, 0, 0), -24.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
 	{ TEXT("u-in-the-line"), 10.2f, FVector(-330, 250, 168), -4.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Rank },
 	// Something has come out of the long grass.
-	{ TEXT("v-wolves"), 18.6f, FVector(0, 0, 168), -9.f, 0.f, Sky(0.35f, 0.3f), false, false, 0.f, EFind::Wolves },
+	{ TEXT("v-wolves"), 16.6f, FVector(0, 0, 168), -9.f, 0.f, Sky(0.35f, 0.3f), false, false, 0.f, EFind::Wolves },
 	{ TEXT("w-bear"), 8.4f, FVector(0, 0, 168), -6.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Bear },
 	{ TEXT("y-robbers"), 8.4f, FVector(0, 0, 168), -6.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Bear },
 	{ TEXT("q-army-on-the-road"), 9.f, FVector(1100, 420, 260), -6.f, 0.f, Sky(0.3f, 0.3f), false, false, 0.f, EFind::Road },
@@ -131,8 +131,18 @@ bool AHorizonPhotographer::SetUpShot()
 	if (Sim->IsInside())
 	{
 		// Out of whatever old place the last picture was of, and back to town.
-		const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Feet);
-		if (!Sheets.IsEmpty()) { Sim->DoThis(0, Sheets[0].Labels.Num() - 1); }
+		// Nothing that lives there is going to stand in the way.
+		for (TActorIterator<AHorizonBeasts> Beasts(GetWorld()); Beasts; ++Beasts) { Beasts->SetPeace(true); Beasts->Forget(); }
+		for (int32 Try = 0; Try < 30 && Sim->IsInside(); ++Try)
+		{
+			if (!Sim->GetThreat().IsEmpty()) { Sim->FaceThreat(Try % 2 ? EHorizonStance::Hide : EHorizonStance::Run); continue; }
+			const TArray<FHorizonSheet> Sheets = Sim->GetDoings(-1, -1, Feet);
+			for (int32 S = 0; S < Sheets.Num() && Sim->IsInside(); ++S)
+			{
+				if (const int32 Out = Sheets[S].Labels.Find(TEXT("Go back out the way you came")); Out != INDEX_NONE) { Sim->DoThis(S, Out); break; }
+			}
+		}
+		if (Sim->IsInside()) { UE_LOG(LogTemp, Warning, TEXT("Still in an old place, so the pictures after this one are wrong")); }
 		Sim->PlacePlayer(Feet);
 	}
 	if (View.bFire)
