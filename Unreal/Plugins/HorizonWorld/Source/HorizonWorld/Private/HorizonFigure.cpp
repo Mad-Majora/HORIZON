@@ -1,5 +1,7 @@
 #include "HorizonFigure.h"
 
+#include "HorizonClay.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -532,12 +534,159 @@ const Looks Look[] = {
 
 const Frame& frame(int kind) { return Frames[std::clamp(kind, 0, Kinds - 1)]; }
 
-Mesh shape(int kind, Limb limb)
+namespace
+{
+enum { Hare, Deer, Boar, Goat, Aurochs, Wolf, Bear, Troll, Gryphon, Wight, Wyrm, Serpent, Dog, Cat, Horse, Falcon };
+
+/** The line of the face: where the neck ends, which way the nose points, and which way is up from there. */
+struct Face { V3 poll, way, over; };
+Face faceOf(int kind)
+{
+	const Looks& k = Look[kind];
+	const float up = kind == Bear || kind == Boar || kind == Aurochs ? 0.35f : kind == Wolf || kind == Dog || kind == Cat ? 0.75f : kind == Wyrm ? 0.8f : kind == Serpent ? 2.4f : kind == Horse ? 0.85f : 1.25f, n = k.neckLong / std::sqrt(1 + up * up);
+	const V3 way = unit({1, 0, kind == Boar ? -0.75f : -0.5f});
+	return {{n, 0, n * up}, way, unit({-way.z, 0, way.x})};
+}
+
+/** How long the hair is, as a part of the girth, how wide each stroke of it, and how many strokes there are to a body as large as its own girth. */
+struct Hair { float length, wide, thick; };
+Hair hairOf(int kind)
+{
+	switch (kind)
+	{
+	case Hare: return {0.42f, 0.3f, 1.1f};
+	case Deer: return {0.3f, 0.26f, 0.9f};
+	case Boar: return {0.5f, 0.13f, 1.5f};
+	case Goat: return {0.85f, 0.17f, 1.4f};
+	case Aurochs: return {0.24f, 0.24f, 1};
+	case Wolf: return {0.62f, 0.2f, 1.6f};
+	case Bear: return {0.42f, 0.2f, 1.6f};
+	case Gryphon: return {0.34f, 0.42f, 1.2f};
+	case Wyrm: return {0.24f, 0.75f, 1.3f};
+	case Serpent: return {0.3f, 0.7f, 0.9f};
+	case Dog: return {0.36f, 0.24f, 1.1f};
+	case Cat: return {0.4f, 0.24f, 1.1f};
+	case Falcon: return {0.5f, 0.5f, 1};
+	default: return {0, 0, 0};
+	}
+}
+
+/** What the coat does to the colour: darker along the back, paler below, and the marks that each kind is known by. Up is from -1 to 1. */
+V3 markOf(int kind, Limb limb, V3 at, float up, float luck)
+{
+	const Looks& k = Look[kind];
+	const bool trunk = limb == Limb::Trunk, head = limb == Limb::Head, shin = limb == Limb::ForeShin || limb == Limb::HindShin;
+	const float h = Frames[kind].long_ / 2, spine = clamp01((up - 0.55f) * 3);
+	V3 c = grey(mix(1.12f, 0.86f, up * 0.5f + 0.5f));
+	auto blend = [&](V3 to, float t) { c = c + (to - c) * clamp01(t); };
+	switch (kind)
+	{
+	case Wolf: if (trunk) { blend(grey(0.34f), clamp01((up - 0.25f) * 2.2f)); blend({1.7f, 1.6f, 1.45f}, clamp01(-up * 1.3f - 0.1f)); } if (shin) { blend({1.6f, 1.45f, 1.25f}, 0.9f); } if (limb == Limb::Tail) { blend(grey(0.4f), at.z < -22 ? 1.0f : 0.2f); } if (head) { blend(grey(0.5f), spine); blend({1.9f, 1.8f, 1.65f}, clamp01(0.35f - up) * 0.9f); } break;
+	case Bear: if (trunk) { blend({1.9f, 1.65f, 1.35f}, clamp01((at.x - h * 0.2f) / h) * spine * 0.8f); } if (shin) { blend(grey(0.68f), 1); } if (head) { blend({2.3f, 2.0f, 1.7f}, clamp01((at.x - k.neckLong - k.headLong * 0.35f) / 10) * 0.7f); } break;
+	case Boar: blend(grey(0.35f), spine * 0.9f); if (trunk && luck > 0.75f) { blend({2.0f, 1.8f, 1.5f}, 0.7f); } if (shin) { blend(grey(0.5f), 1); } break;
+	case Aurochs: if (trunk && std::fabs(at.y) < 4) { blend({3.4f, 3.2f, 2.8f}, spine * 0.9f); } if (head) { blend({3.2f, 3.1f, 3}, clamp01((at.x - k.neckLong - k.headLong * 0.62f) / 8) * 0.8f); } break;
+	case Deer: if (trunk && luck > 0.83f && up > 0.05f && at.x < h * 0.7f) { blend({2.6f, 3.0f, 3.4f}, 0.85f); } else if (trunk) { blend(grey(0.62f), spine); } break;
+	case Goat: if (trunk) { blend(grey(0.45f), spine * 0.8f); } if (shin) { blend(grey(0.3f), 1); } break;
+	case Cat: case Dog: if (trunk) { blend(grey(0.7f), spine * 0.7f); } if (kind == Cat && std::sin(at.x * 1.5f) > 0.3f && up > -0.3f) { blend(grey(0.55f), 0.8f); } break;
+	case Gryphon: if (trunk) { blend({0.6f, 0.6f, 0.62f}, clamp01((at.x - h * 0.3f) / (h * 0.5f)) * 0.7f); } break;
+	case Wyrm: blend({0.45f, 0.5f, 0.6f}, spine); if (up < -0.5f) { blend({2.1f, 2.4f, 2.0f}, 0.6f); } break;
+	case Falcon: if (luck > 0.6f) { blend(grey(0.5f), 0.6f); } break;
+	default: break;
+	}
+	return c;
+}
+
+/** Strokes of hair, feathers or scales, laid over the body the way they grow. */
+void clothe(Mesh& m, int kind, Limb limb)
+{
+	const Hair hair = hairOf(kind);
+	const Looks& k = Look[kind];
+	clay::Dice d(static_cast<uint32_t>(kind) * 31u + static_cast<uint32_t>(limb) * 7u + 1u);
+	const float girth = kind == Troll ? 44.0f : k.girth;
+	const bool head = limb == Limb::Head;
+	if (limb == Limb::Wing || kind == Wight) { return; }
+	const Face face = kind == Troll ? Face{} : faceOf(kind);
+	const V3 nose = face.poll + face.way * k.headLong;
+	if (kind != Troll) { for (size_t i = 0; i < m.at.size(); ++i) { const V3 by = markOf(kind, limb, m.at[i], m.out[i].z, 0.5f); m.colour[i] = {m.colour[i].x * by.x, m.colour[i].y * by.y, m.colour[i].z * by.z}; } }
+	if (hair.length <= 0) { return; }
+	const std::vector<int32_t> skin = m.faces;
+	float all = 0;
+	std::vector<float> upTo;
+	auto P = [&](size_t i) { return m.at[static_cast<size_t>(skin[i])]; };
+	for (size_t t = 0; t + 2 < skin.size(); t += 3) { const V3 c = cross(P(t + 1) - P(t), P(t + 2) - P(t)); all += std::sqrt(dot(c, c)) / 2; upTo.push_back(all); }
+	const int strokes = std::min(620, static_cast<int>(all / (girth * girth) * 17 * hair.thick));
+	for (int s = 0; s < strokes; ++s)
+	{
+		const size_t t = static_cast<size_t>(std::lower_bound(upTo.begin(), upTo.end(), d(0, all)) - upTo.begin()) * 3;
+		if (t + 2 >= skin.size()) { continue; }
+		float u = d(), v = d();
+		if (u + v > 1) { u = 1 - u; v = 1 - v; }
+		auto among = [&](const std::vector<V3>& of) { const V3 a = of[static_cast<size_t>(skin[t])]; return a + (of[static_cast<size_t>(skin[t + 1])] - a) * u + (of[static_cast<size_t>(skin[t + 2])] - a) * v; };
+		const V3 at = among(m.at), out = unit(among(m.out)), paint = among(m.colour);
+		float length = girth * hair.length * d(0.65f, 1.3f);
+		if ((limb == Limb::ForeShin || limb == Limb::HindShin) && at.z < -0.8f * (limb == Limb::ForeShin ? Frames[kind].foreShin : Frames[kind].hindShin)) { continue; }
+		V3 flow{-1, 0, -0.55f};
+		if (limb != Limb::Trunk && !head) { flow = {-0.45f, 0, -1}; length *= limb == Limb::Tail ? 1.0f : limb == Limb::ForeShin || limb == Limb::HindShin ? 0.32f : 0.6f; }
+		if (limb == Limb::Trunk && out.z > 0.75f && (kind == Boar || kind == Wolf)) { length *= 1.35f; }
+		if (limb == Limb::Trunk && out.z < -0.3f && kind == Goat) { length *= 1.5f; flow = {-0.3f, 0, -1}; }
+		if (head && kind != Troll)
+		{
+			// Short on the face, and none about the eyes and the nose. On the cheeks it stands out to the sides.
+			const float back = dot(nose - at, face.way) / k.headLong;
+			// Ears are smooth, and horns are bare.
+			if (kind != Wyrm && kind != Serpent && back < 1.5f && dot(at - face.poll, face.over) > k.head * 0.86f) { continue; }
+			if (back < 0.12f || (kind != Wyrm && kind != Serpent && back < 0.72f && dot(at - face.poll, face.over) > k.head * 0.1f)) { continue; }
+			length *= back < 0.7f ? 0.35f : back < 1.1f ? 0.7f : 1.0f;
+			flow = face.way * -1 + V3{0, at.y > 0 ? 0.45f : -0.45f, -0.35f};
+		}
+		const V3 along = unit(flow - out * dot(flow, out) + clay::any(d) * 0.22f);
+		const float lift = kind == Wyrm || kind == Serpent ? 0.1f : 0.24f, light = d(0.72f, 1.3f);
+		const V3 mark = d() > 0.5f ? markOf(kind, limb, at, out.z, 1) : V3{1, 1, 1};
+		const V3 base = markOf(kind, limb, at, out.z, 0.5f);
+		const V3 colour = mark.x == 1 && mark.y == 1 ? paint * light : V3{paint.x / std::max(0.05f, base.x) * mark.x, paint.y / std::max(0.05f, base.y) * mark.y, paint.z / std::max(0.05f, base.z) * mark.z} * light;
+		clay::leaf(m, at - along * (length * 0.3f) - out * (length * 0.02f), unit(along + out * lift), unit(out + along * 0.12f), length, length * hair.wide * d(0.7f, 1.3f), colour);
+	}
+}
+
+/** Eyes that catch the light, and a wet nose, set into the head once its skin is made. */
+void look(Mesh& m, int kind)
+{
+	const Looks& k = Look[kind];
+	const Face face = faceOf(kind);
+	clay::Dice d(static_cast<uint32_t>(kind) + 5u);
+	const bool hunts = kind == Wolf || kind == Cat || kind == Falcon || kind == Gryphon || kind == Wyrm || kind == Serpent;
+	const float r = k.head * (kind == Deer ? 0.22f : kind == Cat || kind == Hare ? 0.17f : 0.16f) + 0.15f;
+	const V3 iris = kind == Wyrm ? V3{6, 2.5f, 0.3f} : kind == Serpent ? V3{9, 7, 1} : V3{3.2f, 2.3f, 0.5f};
+	if (kind == Wolf || kind == Bear || kind == Deer || kind == Dog || kind == Cat || kind == Hare || kind == Goat || kind == Aurochs)
+	{
+		// Where the skin ends, a little above the middle.
+		const V3 line = face.poll + face.over * (k.snout * 0.35f);
+		float reach = k.headLong;
+		for (const V3& p : m.at) { const V3 off = p - line; const float along = dot(off, face.way); if (along > reach && dot(off, off) - along * along < k.snout * k.snout * 0.3f) { reach = along; } }
+		const V3 tip = line + face.way * (reach - k.snout * 0.2f);
+		const float wide = k.snout * (kind == Aurochs ? 0.95f : kind == Deer || kind == Goat ? 0.62f : kind == Hare || kind == Cat ? 0.34f : 0.66f);
+		clay::blob(m, d, tip, {wide * 0.72f, wide, wide * 0.66f}, 5, 9, V3{0.016f, 0.014f, 0.013f} * (1 / std::max(0.02f, Frames[kind].colour.x)), 0.03f);
+	}
+	for (float s : {-1.0f, 1.0f})
+	{
+		const V3 side = unit(V3{0, s, 0} + face.way * (hunts || kind == Bear || kind == Dog ? 0.75f : 0.2f) + face.over * 0.25f);
+		V3 at = face.poll + face.way * (k.headLong * 0.43f) + face.over * (k.head * 0.38f) + V3{0, s * k.head * 0.58f, 0};
+		// Out to where the skin is.
+		float far = 0;
+		for (const V3& p : m.at) { const V3 off = p - at; const float along = dot(off, side); if (along > far && dot(off, off) - along * along < r * r * 1.2f && along < k.head * 0.6f) { far = along; } }
+		at = at + side * std::max(0.0f, far - r * 0.45f);
+		const V3 dark = V3{0.012f, 0.011f, 0.01f} * (1 / std::max(0.02f, Frames[kind].colour.x));
+		clay::blob(m, d, at - side * (r * 0.16f), V3{1, 1, 1} * (r * 1.16f), 5, 9, dark, 0.02f);
+		if (hunts) { clay::blob(m, d, at + side * (r * 0.36f), V3{1, 1, 1} * (r * 0.84f), 7, 12, iris, 0); clay::blob(m, d, at + side * (r * 0.82f), V3{1, 1, 1} * (r * 0.46f), 6, 10, dark, 0); }
+		clay::blob(m, d, at + side * (r * (hunts ? 1.05f : 0.82f)) + face.over * (r * 0.42f) + face.way * (r * 0.2f), V3{1, 1, 1} * (r * 0.2f), 3, 5, V3{1, 1, 1} * (0.9f / std::max(0.02f, Frames[kind].colour.x)), 0.02f);
+	}
+}
+
+Mesh body(int kind, Limb limb)
 {
 	const Frame& f = frame(kind);
 	const Looks& k = Look[std::clamp(kind, 0, Kinds - 1)];
 	using L = std::vector<Lump>;
-	enum { Hare, Deer, Boar, Goat, Aurochs, Wolf, Bear, Troll, Gryphon, Wight, Wyrm, Serpent, Dog, Cat, Horse, Falcon };
 	const V3 pale = kind == Deer || kind == Hare || kind == Wolf ? V3{1.9f, 2.1f, 2.4f} : kind == Gryphon ? V3{1.7f, 1.9f, 2.4f} : grey(0.8f), dark = grey(0.35f), bone = kind == Aurochs ? V3{5, 7, 8} : V3{1.3f, 1.8f, 2.4f}, eye = grey(0.03f);
 	if (f.upright)
 	{
@@ -548,7 +697,7 @@ Mesh shape(int kind, Limb limb)
 		case Limb::Trunk:  // the joint is between the hips
 			return sculpt(L{{{0, -30 * g, 0}, {0, 30 * g, 0}, 30 * g, 30 * g, 1, 1}, {{12 * g, 0, back * 0.25f}, {4 * g, 0, back * 0.6f}, 44 * g, 46 * g, 1.2f, 1, troll ? V3{1.25f, 1.2f, 1.2f} : grey(1)}, {{0, -f.track * 1.35f, back}, {0, f.track * 1.35f, back}, 27 * g, 27 * g, 1, 1}, {{-14 * g, 0, back * 0.95f}, {-6 * g, 0, back * 1.15f}, 30 * g, 22 * g, 1.4f, 1}}, troll ? 7 : 3, troll ? 24 : 8);
 		case Limb::Head:
-			if (troll) { return sculpt(L{{{0, 0, 0}, {14, 0, 6}, 24, 22, 1, 1}, {{16, 0, 12}, {26, 0, 0}, 19, 17, 1.05f, 1}, {{38, 0, 10}, {48, 0, 0}, 5, 8, 1, 1, {1.3f, 0.95f, 0.95f}}, {{34, -14, 17}, {34, 14, 17}, 6, 6, 1, 1}, {{39, -9, 10}, {39, -9, 10}, 3.4f, 3.4f, 1, 1, eye}, {{39, 9, 10}, {39, 9, 10}, 3.4f, 3.4f, 1, 1, eye}, {{12, -21, 10}, {0, -36, 22}, 6, 2, 1, 1}, {{12, 21, 10}, {0, 36, 22}, 6, 2, 1, 1}, {{40, -9, -9}, {43, -10, 2}, 3, 1, 1, 1, bone * 2}, {{40, 9, -9}, {43, 10, 2}, 3, 1, 1, 1, bone * 2}}, 3, 7); }
+			if (troll) { return sculpt(L{{{0, 0, 0}, {14, 0, 6}, 24, 22, 1, 1}, {{16, 0, 12}, {26, 0, 0}, 19, 17, 1.05f, 1}, {{38, 0, 10}, {48, 0, 0}, 5, 8, 1, 1, {1.3f, 0.95f, 0.95f}}, {{34, -14, 17}, {34, 14, 17}, 6, 6, 1, 1}, {{39, -9, 10}, {39, -9, 10}, 3.4f, 3.4f, 1, 1, eye}, {{39, 9, 10}, {39, 9, 10}, 3.4f, 3.4f, 1, 1, eye}, {{12, -21, 10}, {0, -36, 22}, 6, 2, 1, 1}, {{12, 21, 10}, {0, 36, 22}, 6, 2, 1, 1}, {{40, -9, -9}, {43, -10, 2}, 3, 1, 1, 1, {3.2f, 2.5f, 3.0f}}, {{40, 9, -9}, {43, 10, 2}, 3, 1, 1, 1, {3.2f, 2.5f, 3.0f}}}, 3, 7); }
 			return sculpt(L{{{0, 0, -6}, {0, 0, 8}, 5, 5, 1, 1}, {{-1, 0, 18}, {2, 0, 19}, 9, 8.6f, 0.9f, 1.1f, bone}, {{5, 0, 10}, {6, 0, 8}, 5, 3.6f, 0.9f, 1, bone}, {{9, -3.6f, 17.5f}, {9, -3.6f, 17.5f}, 2.7f, 2.7f, 1, 1, eye}, {{9, 3.6f, 17.5f}, {9, 3.6f, 17.5f}, 2.7f, 2.7f, 1, 1, eye}, {{-4, 0, 22}, {-8, 0, -4}, 10, 11, 1.1f, 1, dark}}, 1.3f, 2);
 		case Limb::Fore: return sculpt(L{{{0, 0, 0}, {0, 0, -f.foreLeg}, 21 * g, 15 * g, 1, 1}}, troll ? 5 : 2.4f, 4);
 		case Limb::ForeShin: return sculpt(L{{{0, 0, 0}, {0, 0, -f.foreShin * 0.8f}, 16 * g, 14 * g, 1, 1}, {{2 * g, 0, -f.foreShin * 0.85f}, {8 * g, 0, -f.foreShin}, 15 * g, 13 * g, 0.8f, 1, dark * 2}}, troll ? 5 : 2, 6);
@@ -586,9 +735,8 @@ Mesh shape(int kind, Limb limb)
 	case Limb::Head:  // neck and head together. The joint is at the base of the neck.
 	{
 		// The neck runs forward and up, and the head hangs from its end.
-		const float up = kind == Bear || kind == Boar || kind == Aurochs ? 0.35f : kind == Wolf || kind == Dog || kind == Cat ? 0.75f : kind == Wyrm ? 0.8f : kind == Serpent ? 2.4f : kind == Horse ? 0.85f : 1.25f, n = k.neckLong / std::sqrt(1 + up * up);
-		const V3 poll{n, 0, n * up}, way = unit({1, 0, kind == Boar ? -0.75f : -0.5f}), nose = poll + way * k.headLong;
-		const V3 over = unit({-way.z * -1, 0, way.x});  // upwards from the line of the face
+		const Face line = faceOf(kind);
+		const V3 poll = line.poll, way = line.way, over = line.over, nose = poll + way * k.headLong;
 		L b{{{-k.neckWide * 0.3f, 0, 0}, poll, k.neckWide * 1.15f, k.neckWide * 0.8f, 0.72f, 1}, {poll + way * (k.head * 0.2f), poll + way * (k.headLong * 0.45f), k.head, k.head * 0.8f, 0.86f, 1}, {poll + way * (k.headLong * 0.45f) - over * (k.head * 0.12f), nose, k.head * 0.72f, k.snout, 0.85f, 1}, {nose + over * (k.snout * 0.35f), nose + way * (k.snout * 0.5f) + over * (k.snout * 0.3f), k.snout * 0.72f, k.snout * 0.6f, 0.95f, 1, kind == Boar ? V3{2, 1.7f, 1.6f} : dark}};
 		if (kind == Deer || kind == Wolf || kind == Goat) { b.push_back({poll + way * (k.headLong * 0.5f) - over * (k.head * 0.55f), nose - over * (k.snout * 0.4f), k.head * 0.34f, k.snout * 0.55f, 1, 1, pale}); }
 		if (kind == Dog || kind == Cat) { b.push_back({poll + way * (k.head * 0.2f), poll, k.head * 1.05f, k.head, 1, 1}); }
@@ -615,7 +763,7 @@ Mesh shape(int kind, Limb limb)
 			else if (kind == Dog) { b.push_back({crown - over, crown + V3{-2, s * 4.4f, -7}, 2.4f, 2.7f, 1, 1, grey(0.6f)}); }
 			else if (kind == Cat) { b.push_back({crown - over * 0.5f, crown + V3{-0.5f, s * 0.9f, 3.6f}, 1.7f, 0.5f, 1, 1, grey(0.75f)}); }
 			else if (kind == Horse) { b.push_back({crown, crown + V3{-1, s * 2, 11}, 3, 0.9f, 1, 1}); }
-			else if (kind == Wolf || kind == Gryphon) { b.push_back({crown, crown + V3{-1, s * 1.4f, k.ear}, 3, 0.8f, 1, 1, grey(0.7f)}); }
+			else if (kind == Wolf || kind == Gryphon) { b.push_back({crown - over * 2, crown + V3{-1, s * 1.8f, k.ear * 1.15f}, 3.8f, 0.9f, 1.1f, 1, grey(0.6f)}); }
 			else { b.push_back({crown - over * 2, crown + V3{-k.ear * 0.35f, s * k.ear * 0.85f, k.ear * 0.25f}, k.ear * 0.17f, k.ear * 0.13f, 1, 1.4f}); }
 			if (kind == Deer)
 			{
@@ -671,6 +819,17 @@ Mesh shape(int kind, Limb limb)
 	}
 	default: return {};
 	}
+}
+}  // namespace
+
+Mesh shape(int kind, Limb limb)
+{
+	kind = std::clamp(kind, 0, Kinds - 1);
+	Mesh m = body(kind, limb);
+	if (m.faces.empty()) { return m; }
+	clothe(m, kind, limb);
+	if (limb == Limb::Head && !frame(kind).upright) { look(m, kind); }
+	return m;
 }
 
 void spread(BeastBody& body, int kind, float beat, float glide)
