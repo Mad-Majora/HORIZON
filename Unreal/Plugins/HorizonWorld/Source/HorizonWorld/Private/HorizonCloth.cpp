@@ -45,7 +45,7 @@ void UHorizonCloth::Blow(float DeltaTime, const FVector& Wind, float Wet, const 
 	if (Points.IsEmpty()) { return; }
 	const FTransform& Here = GetComponentTransform();
 	const FVector W = Here.InverseTransformVector(Wind);
-	std::vector<hz::Sheet::Body> Bodies;
+	std::vector<hz::Cloth::Body> Bodies;
 	for (const FVector& F : Feet)
 	{
 		const FVector L = Here.InverseTransformPosition(F);

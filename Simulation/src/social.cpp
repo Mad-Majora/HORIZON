@@ -105,6 +105,7 @@ Town::Impact Town::impactOf(Ev k) const {
     case Ev::Closed: return {0, 0, 0.4f};         case Ev::Mastery: return {0.25f, 0, 0.35f};
     case Ev::LaidOff: return {0, 0, 0.35f};       case Ev::Rumour: return {-0.45f, 0.5f, 0.5f};
     case Ev::HarvestFailed: case Ev::Fever: return {0, 0, 0.8f};
+    case Ev::SpireDark: case Ev::SpireLit: return {0, 0, 0.9f};
     case Ev::Festival: case Ev::HarvestGood: return {0, 0, 0.5f};
     case Ev::FellIll: return {0, 0, 0.35f};       case Ev::Reconciled: return {0.1f, -0.2f, 0.25f};
     case Ev::Repaid: return {0.2f, -0.2f, 0.15f}; case Ev::Arrived: return {0, 0, 0.35f};
@@ -181,7 +182,8 @@ void Town::feel(Person& p, const Event& e, Id blamed, float strength, bool first
   else if (e.b == p.id) feeling = -im.harm * (e.kind == Ev::Wedding ? 3.3f : e.kind == Ev::Betrothal ? 3.5f : 1.0f);
   else if (e.kind == Ev::Death) { float t = aff(e.a); feeling = t > 0 ? -t * (related(p, P(e.a)) || p.partner == e.a ? 1.3f : 0.9f) : 0.05f; }
   else if (e.kind == Ev::Birth) feeling = e.a >= 0 && P(e.a).father == p.id ? 1.0f : 0.1f + 0.7f * std::max(aff(e.b), 0.0f);
-  else if (e.kind == Ev::HarvestFailed || e.kind == Ev::Fever) feeling = -0.35f - 0.2f * p.trait[Worry];
+  else if (e.kind == Ev::SpireLit) feeling = 0.4f;
+  else if (e.kind == Ev::SpireDark || e.kind == Ev::HarvestFailed || e.kind == Ev::Fever) feeling = -0.35f - 0.2f * p.trait[Worry];
   else if (e.kind == Ev::Mauled) feeling = -0.2f - std::max(victim, 0.0f) * 0.7f - 0.15f * p.trait[Worry];
   else if (e.kind == Ev::Vanished || e.kind == Ev::Perished || e.kind == Ev::FellInWar) feeling = -0.2f - std::max(victim, 0.0f) * 0.75f;
   else if (e.kind == Ev::Rescued) feeling = 0.25f + std::max(victim, 0.0f) * 0.7f;
