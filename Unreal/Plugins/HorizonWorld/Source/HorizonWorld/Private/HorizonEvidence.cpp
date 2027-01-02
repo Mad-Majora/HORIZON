@@ -5,6 +5,7 @@
 #include "HorizonTownSubsystem.h"
 #include "HorizonTrail.h"
 #include "GameFramework/PlayerController.h"
+#include "MaterialDomain.h"
 #include "Materials/Material.h"
 #include "horizon/justice.h"
 
