@@ -1098,18 +1098,10 @@ void AHorizonHosts::DrawHands()
 {
 	if (!bArmed) { return; }
 	const FTransform View(Look, Eye);
-	auto Hold = [&](Kit Which, const FRotator& Turn, const FVector& At, const FLinearColor& Dye) { Kits[static_cast<int32>(Which)].Add(FTransform(Turn, At) * View, Dye); };
-	const double Sway = FMath::Sin(Seconds * 1.7f) * 0.8;
-	if (Part == static_cast<int32>(hz::WarDeed::Line))
+	const bool bLine = Part == static_cast<int32>(hz::WarDeed::Line);
+	const float Out = SinceStrike < 0.1f ? SinceStrike / 0.1f : FMath::Max(0.f, 1.f - (SinceStrike - 0.1f) / 0.45f);
+	for (const hz::host::Held& Each : hz::host::hands(bLine ? hz::host::Grip::SpearAndShield : hz::host::Grip::Bow, bLine ? Out : 0.f, bLine ? Raised : 0.f, SinceStrike > 0.5f ? FMath::Clamp((SinceStrike - 0.5f) / 0.9f, 0.f, 1.f) : -1.f, FMath::Sin(Seconds * 1.7f) * 0.8f))
 	{
-		const double Out = SinceStrike < 0.1f ? SinceStrike / 0.1f : FMath::Max(0.0, 1.0 - (SinceStrike - 0.1) / 0.45);
-		Hold(Kit::Spear, FRotator(-84.0 - 4.0 * Out, -5.0 * (1.0 - Out), 0), FVector(28.0 + 62.0 * Out, 27.0 - 10.0 * Out, -33.0 + 10.0 * Out + Sway), FLinearColor::White);
-		Hold(Kit::Shield, FRotator(0, -14.0 * (1.0 - Raised), 4.0), FVector(52.0 - 4.0 * Raised, -34.0 + 26.0 * Raised, -48.0 + 22.0 * Raised + Sway), Coats[FMath::Clamp(PartSide, 0, 1)]);
-	}
-	else
-	{
-		const double Drawn01 = FMath::Clamp((SinceStrike - 0.5) / 0.9, 0.0, 1.0);
-		Hold(Kit::Bow, FRotator(0, 0, 14.0), FVector(58.0, -9.0, -12.0 + Sway), FLinearColor::White);
-		if (SinceStrike > 0.5f) { Hold(Kit::Arrow, FRotator::ZeroRotator, FVector(58.0 - 14.0 * Drawn01, -7.0, -10.0 + Sway), FLinearColor::White); }
+		Kits[static_cast<int32>(Each.kit)].Add(FHorizonCrowd::Place(Each.at, View), Each.kit == Kit::Fist || Each.kit == Kit::OtherFist ? FLinearColor(0.55f, 0.33f, 0.22f) : Each.kit == Kit::Sleeve ? FLinearColor(0.16f, 0.12f, 0.08f) : Each.kit == Kit::Shield ? Coats[FMath::Clamp(PartSide, 0, 1)] : FLinearColor::White);
 	}
 }

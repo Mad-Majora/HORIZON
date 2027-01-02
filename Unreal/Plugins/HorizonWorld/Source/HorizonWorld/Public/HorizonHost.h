@@ -15,10 +15,15 @@ namespace hz::host
 using figure::Mesh;
 using figure::V3;
 
-enum class Kit : uint8_t { Helm, Shield, Spear, Bow, Sword, Pole, Flag, Arrow, Staff, Axe, Count };
+enum class Kit : uint8_t { Helm, Shield, Spear, Bow, Sword, Pole, Flag, Arrow, Staff, Axe, Fist, OtherFist, Sleeve, Count };
 constexpr int Kits = static_cast<int>(Kit::Count);
 /** White takes the colour of the army. Weapons stand along Z with the hand at the origin. A flag is one strip of cloth along X from its hinge, FlagWide long. */
 Mesh kit(Kit which);
+/** The player's own hands, and what is in them, from where the eye is: X ahead, Y to the right, Z up, in centimetres. */
+enum class Grip : uint8_t { Fists, Knife, Sword, Axe, Staff, Bow, SpearAndShield };
+struct Held { Kit kit; figure::Joint at; };
+/** Swing goes to 1 when the blow lands, across to 1 when it is held to keep something off, drawn to 1 when the string is back, and is below 0 with no arrow on it. */
+std::vector<Held> hands(Grip grip, float swing, float across, float drawn, float sway);
 constexpr float FlagWide = 46, FlagHigh = 205;  // strips to a flag: 3
 
 enum class Gear : uint8_t { Tent, Pavilion, Fire, Cannon, Cart, Stakes, Ladder, Shroud, Mound, Count };

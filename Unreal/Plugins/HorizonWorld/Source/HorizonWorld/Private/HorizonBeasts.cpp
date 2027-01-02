@@ -38,20 +38,20 @@ constexpr double Comes = 36.0;  // metres, when they were not in sight before
 float F(double V) { return static_cast<float>(V); }
 
 /** What somebody can do with what is in their hand: how often, and how far. */
-struct FGrip { float Every; float Reach; Kit Shown; float Size; };
+struct FGrip { float Every; float Reach; hz::host::Grip How; };
 constexpr int32 Bare = -7;  // nothing but their own two hands
 constexpr double StreetBand = 400.0;  // how far up or down a fight in a town may wander
 
 FGrip GripOf(int32 Form)
 {
-	if (Form == Bare) { return { 0.45f, 1.45f, Kit::Count, 1.f }; }
+	if (Form == Bare) { return { 0.45f, 1.45f, hz::host::Grip::Fists }; }
 	switch (static_cast<hz::Form>(Form))
 	{
-	case hz::Form::Knife: return { 0.42f, 1.5f, Kit::Sword, 0.5f };
-	case hz::Form::Sword: return { 0.62f, 1.95f, Kit::Sword, 1.f };
-	case hz::Form::Axe: return { 0.8f, 1.8f, Kit::Axe, 1.f };
-	case hz::Form::Bow: return { 1.5f, 1.3f, Kit::Bow, 1.f };
-	default: return { 0.7f, 2.1f, Kit::Staff, 1.f };
+	case hz::Form::Knife: return { 0.42f, 1.5f, hz::host::Grip::Knife };
+	case hz::Form::Sword: return { 0.62f, 1.95f, hz::host::Grip::Sword };
+	case hz::Form::Axe: return { 0.8f, 1.8f, hz::host::Grip::Axe };
+	case hz::Form::Bow: return { 1.5f, 1.3f, hz::host::Grip::Bow };
+	default: return { 0.7f, 2.1f, hz::host::Grip::Staff };
 	}
 }
 bool IsVermin(int32 Kind) { return Kind >= hz::fray::kRats && Kind <= hz::fray::kSpiders; }
@@ -303,6 +303,7 @@ void AHorizonBeasts::Forget()
 	Blows = Blocked = Howls = 0;
 	Age = FakeInjury = UntilGrowl = 0.f;
 	UntilHelp = 2.f;
+	Ready = FMath::Min(Ready, 0.5f);  // the weapon goes down with it
 	bOn = bSettled = bWarned = false;
 }
 
@@ -826,41 +827,11 @@ void AHorizonBeasts::DrawHands()
 	const int32 Form = Whom >= 0 && !bSettled ? Bare : GetWorld()->GetSubsystem<UHorizonTownSubsystem>()->GetRegion()->inHand();
 	const FGrip Grip = GripOf(Form);
 	const FTransform View(Look, Eye);
-	const double Sway = FMath::Sin(Seconds * 1.7f) * 0.8 - 30.0 * (1.0 - FMath::Min(1.f, Ready / 0.5f));
-	auto Hold = [&](Kit Which, const FRotator& Turn, const FVector& At, double Scale = 1.0) { Kits[static_cast<int32>(Which)].Add(FTransform(Turn, At, FVector(Scale)) * View, FLinearColor::White); };
-	if (IsBow(Form))
+	const float Sway = F(FMath::Sin(Seconds * 1.7f) * 0.8 - 30.0 * (1.0 - FMath::Min(1.f, Ready / 0.5f)));
+	// Up over the right shoulder, down across to the left, and back.
+	const float T = SinceStrike / Grip.Every, Swing = T < 0.38f ? 1.f - FMath::Square(1.f - T / 0.38f) : FMath::Max(0.f, 1.f - (T - 0.38f) / 0.62f);
+	for (const hz::host::Held& Each : hz::host::hands(Grip.How, IsBow(Form) ? 0.f : Swing, Raised, SinceStrike > 0.4f ? FMath::Clamp((SinceStrike - 0.4f) / 0.9f, 0.f, 1.f) : -1.f, Sway))
 	{
-		const double Drawn01 = FMath::Clamp((SinceStrike - 0.4) / 0.9, 0.0, 1.0);
-		Hold(Kit::Bow, FRotator(0, 0, 14.0 + 60.0 * Raised), FVector(58.0, -9.0, -12.0 + Sway));
-		if (SinceStrike > 0.4f && Raised < 0.3f) { Hold(Kit::Arrow, FRotator::ZeroRotator, FVector(58.0 - 14.0 * Drawn01, -7.0, -10.0 + Sway)); }
-		return;
+		Kits[static_cast<int32>(Each.kit)].Add(FHorizonCrowd::Place(Each.at, View), Each.kit == Kit::Fist || Each.kit == Kit::OtherFist ? FLinearColor(0.55f, 0.33f, 0.22f) : Each.kit == Kit::Sleeve ? FLinearColor(0.16f, 0.12f, 0.08f) : FLinearColor::White);
 	}
-	// Up over the right shoulder, down across to the left, and back. Or held across, to keep something off.
-	const double T = SinceStrike / Grip.Every, Swing = T < 0.38 ? 1.0 - FMath::Square(1.0 - T / 0.38) : FMath::Max(0.0, 1.0 - (T - 0.38) / 0.62);
-	const double Cross = Raised;
-	if (Form == Bare)
-	{
-		// Two fists. The right one does the work, and both come up to keep something off.
-		if (!Bits[0].Part.IsValid()) { return; }
-		for (int32 I = 0; I < 2; ++I)
-		{
-			const double Out = I ? Swing : 0.0, Side2 = I ? 1.0 : -1.0;
-			const FVector Spot(38.0 + 30.0 * Out - 6.0 * Cross + (I ? 0.0 : 7.0), Side2 * (17.0 - 13.0 * Out - 6.0 * Cross), -24.0 + 14.0 * Out + 15.0 * Cross + Sway);
-			// The arm hangs along its own Z, so it is swung up until it points ahead.
-			const float Lift = F(128.0 - 36.0 * Out + 26.0 * Cross);
-			const Joint Arm = Joint::make({ F(Spot.X), F(Spot.Y), F(Spot.Z) }, Lift, 0.f, F(-Side2 * 14.0 * (1.0 - Out)));
-			Joint Fist = Arm;
-			Fist.z = Fist.z * 0.68f;
-			Joint Sleeve = Arm;
-			Sleeve.at = Arm.point({ 0, 0, 24 });
-			Bits[static_cast<int32>(Bit::Hand)].Add(FHorizonCrowd::Place(Fist, View), FLinearColor(0.55f, 0.33f, 0.22f));
-			Bits[static_cast<int32>(Bit::Forearm)].Add(FHorizonCrowd::Place(Sleeve, View), FLinearColor(0.16f, 0.12f, 0.08f));
-		}
-		return;
-	}
-	// A stick is as long as a person, and is held pointing ahead.
-	const bool bStick = Grip.Shown == Kit::Staff;
-	const FRotator Turn = FRotator(bStick ? -52.0 - 38.0 * Swing : -28.0 - 62.0 * Swing, -24.0 * Swing, 16.0 - 62.0 * Swing) * (1.0 - Cross) + FRotator(-12.0, 0.0, -68.0) * Cross;
-	const FVector At = FVector(42.0 + 18.0 * Swing, 25.0 - 26.0 * Swing, -30.0 + 6.0 * Swing) * (1.0 - Cross) + FVector(46.0, 20.0, -14.0) * Cross + FVector(0, 0, Sway);
-	Hold(Grip.Shown, Turn, At, Grip.Size);
 }

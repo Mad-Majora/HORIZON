@@ -87,13 +87,53 @@ Mesh kit(Kit which)
 		limb(m, {-17, 0, 78}, {-17, 0, -78}, 0.35f, 0.35f, 3, canvas);
 		break;
 	case Kit::Sword:
-		limb(m, {0, 0, -9}, {0, 0, 9}, 1.7f, 1.7f, 5, oak); plank(m, d, {0, 0, 10}, {1.3f, 9, 1.3f}, steel); plank(m, d, {0, 0, 50}, {0.5f, 2.6f, 39}, steel * 2);
+	{
+		// The edges look along X. A ridge runs down the middle of each side, so that one half of it is always brighter.
+		limb(m, {0, 0, -10}, {0, 0, 7}, 1.35f, 1.6f, 8, oak); blob(m, d, {0, 0, -11.5f}, {2.3f, 1.7f, 2.3f}, 5, 8, steel * 1.1f, 0.01f);
+		for (float z = -7.5f; z < 6; z += 2.6f) { limb(m, {0, 0, z}, {0, 0, z + 0.5f}, 1.85f, 1.85f, 8, oak * 0.55f); }
+		for (const float side : {-1.0f, 1.0f}) { limb(m, {0, 0, 8}, {side * 9.5f, 0, 10}, 1.25f, 0.9f, 6, steel * 0.9f, {0, 0, -0.8f}); blob(m, d, {side * 9.8f, 0, 10}, {1.3f, 1.3f, 1.3f}, 4, 6, steel, 0.01f); }
+		const float rows[][2] = {{8, 2.5f}, {30, 2.35f}, {60, 2.05f}, {80, 1.7f}, {91, 0.05f}};
+		for (size_t r = 0; r + 1 < std::size(rows); ++r)
+		{
+			for (const float side : {-1.0f, 1.0f})
+			{
+				for (const float edge : {-1.0f, 1.0f})
+				{
+					const float a = rows[r][1], b = rows[r + 1][1];
+					quad(m, {0, side * a * 0.24f, rows[r][0]}, {edge * a, 0, rows[r][0]}, {edge * b, 0, rows[r + 1][0]}, {0, side * b * 0.24f, rows[r + 1][0]}, unit(V3{edge * 0.45f, side, 0}), steel * (edge > 0 ? 2.3f : 1.7f));
+				}
+			}
+		}
 		break;
+	}
 	case Kit::Staff:  // cut from a hedge, and smoothed by the hand that carries it
 		limb(m, {0, 0, -70}, {1.5f, 0.5f, 20}, 1.9f, 2.1f, 6, pale); limb(m, {1.5f, 0.5f, 20}, {0, 0, 88}, 2.1f, 2.7f, 6, pale); blob(m, d, {0, 0, 90}, {3.4f, 3.4f, 4}, 4, 6, pale * 0.8f, 0.05f);
 		break;
 	case Kit::Axe:  // the edge looks along X
 		limb(m, {0, 0, -14}, {0, 0, 52}, 1.5f, 1.7f, 5, oak * 1.5f); plank(m, d, {1, 0, 46}, {4, 2, 5}, steel); plank(m, d, {8, 0, 46}, {4, 1.1f, 8}, steel * 1.5f); plank(m, d, {12, 0, 46}, {1.5f, 0.4f, 10.5f}, steel * 2.4f);
+		break;
+	case Kit::Fist: case Kit::OtherFist:  // closed about something that runs along Z. The knuckles look along X, and the arm comes from behind
+	{
+		const V3 nail = white * 1.12f;
+		std::vector<figure::Lump> l{{{-3.4f, 2.4f, 2.6f}, {1.6f, 3.1f, 2.9f}, 2.1f, 1.9f, 1, 1}, {{-3.4f, 2.4f, 0}, {1.6f, 3.2f, 0}, 2.2f, 2.0f, 1, 1}, {{-3.4f, 2.3f, -2.4f}, {1.4f, 3.0f, -2.9f}, 2.1f, 1.8f, 1, 1}, {{-9, 1.6f, -0.6f}, {-3.6f, 2.2f, 0}, 2.5f, 2.7f, 0.85f, 1}};
+		for (int k = 0; k < 4; ++k)
+		{
+			const float z = 3.5f - 2.3f * f(k), r = k == 3 ? 0.98f : 1.16f, in = k == 3 ? 0.9f : 1.0f;
+			l.push_back({{1.5f, 3.4f, z}, {3.5f * in, 1.3f, z}, r * 1.08f, r, 1, 1}); l.push_back({{3.5f * in, 1.3f, z}, {2.9f * in, -2.2f, z}, r, r * 0.95f, 1, 1}); l.push_back({{2.9f * in, -2.2f, z}, {0.2f, -3.0f, z}, r * 0.95f, r * 0.82f, 1, 1, nail});
+		}
+		l.push_back({{-3.6f, 0.9f, 3.0f}, {-2.6f, -2.0f, 4.6f}, 1.7f, 1.35f, 1, 1}); l.push_back({{-2.6f, -2.0f, 4.6f}, {1.0f, -3.1f, 4.9f}, 1.3f, 1.05f, 1, 1, nail});
+		m = figure::sculpt(l, 0.5f, 0.55f);
+		if (which == Kit::OtherFist)
+		{
+			for (V3& p : m.at) { p.y = -p.y; }
+			for (V3& n : m.out) { n.y = -n.y; }
+			for (size_t t = 0; t + 2 < m.faces.size(); t += 3) { std::swap(m.faces[t + 1], m.faces[t + 2]); }
+		}
+		break;
+	}
+	case Kit::Sleeve:  // from the wrist at the origin to the elbow up Z, wool with a leather band at the wrist
+		limb(m, {0, 0, -1}, {0, 0, 12}, 3.7f, 4.6f, 12, white); limb(m, {0, 0, 12}, {0, 0, 34}, 4.6f, 6.2f, 12, white);
+		limb(m, {0, 0, 0}, {0, 0, 7}, 4.15f, 4.6f, 12, white * 0.45f); limb(m, {0, 0, -1.2f}, {0, 0, 0.2f}, 3.5f, 4.3f, 12, white * 0.6f); limb(m, {0, 0, 6.8f}, {0, 0, 8}, 4.8f, 4.4f, 12, white * 0.35f);
 		break;
 	case Kit::Pole:
 		limb(m, {0, 0, -120}, {0, 0, 330}, 2.2f, 1.8f, 6, pale); blob(m, d, {0, 0, 334}, {4.5f, 4.5f, 6}, 4, 6, {0.5f, 0.33f, 0.08f}, 0.02f);
@@ -117,6 +157,73 @@ Mesh kit(Kit which)
 	default: break;
 	}
 	return m;
+}
+
+std::vector<Held> hands(Grip grip, float swing, float across, float drawn, float sway)
+{
+	std::vector<Held> all;
+	swing = std::clamp(swing, 0.0f, 1.0f); across = std::clamp(across, 0.0f, 1.0f);
+	// Something held at a place, along a line, with its edge as near to a direction as can be.
+	auto stand = [](V3 at, V3 along, V3 edge) { const V3 z = unit(along), x = unit(edge - z * dot(edge, z)); return Joint{x, cross(z, x), z, at}; };
+	// A closed hand there, and the sleeve that it comes out of.
+	auto close = [&](V3 at, V3 along, V3 elbow, bool left)
+	{
+		const Joint fist = stand(at, along, at - elbow);
+		const V3 wrist = fist.point({-8, left ? -1.6f : 1.6f, -0.6f});
+		all.push_back({left ? Kit::OtherFist : Kit::Fist, fist});
+		all.push_back({Kit::Sleeve, stand(wrist, elbow - wrist, {0, 0, 1})});
+	};
+	const V3 down{0, 0, sway};
+	switch (grip)
+	{
+	case Grip::Fists:
+		// The right one does the work, and both come up to keep something off.
+		for (const bool left : {true, false})
+		{
+			const float out = left ? 0 : swing, side = left ? -1.0f : 1.0f;
+			const V3 at = V3{44 + 24 * out - 4 * across + (left ? 6.0f : 0.0f), side * (18 - 12 * out - 6 * across), -20 + 10 * out + 10 * across} + down;
+			close(at, {0.25f, -side * (0.55f + 0.5f * out), 0.8f - 0.5f * out}, {12 + 14 * out, side * (27 - 6 * out), -46 + 10 * out + 8 * across}, left);
+		}
+		break;
+	case Grip::Bow:
+	{
+		const V3 at = V3{60, -8, -12} + down, along = mix(V3{0, 0.25f, 0.97f}, V3{0.1f, 0.98f, 0.2f}, across);
+		all.push_back({Kit::Bow, stand(at, along, {1, 0, 0})});
+		close(at, along, {10, -27, -42}, true);
+		if (drawn >= 0 && across < 0.3f)
+		{
+			const V3 nock = at + V3{-17 - 11 * std::min(1.0f, drawn), 3, 1};
+			all.push_back({Kit::Arrow, {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, nock + V3{34, 0, 2}}});
+			close(nock, {0, -0.2f, 1}, {8, 30, -36}, false);
+		}
+		break;
+	}
+	case Grip::SpearAndShield:
+	{
+		const V3 at = V3{40 + 40 * swing, 25 - 9 * swing, -22 + 3 * swing} + down, along{1, -0.09f + 0.04f * swing, 0.07f};
+		all.push_back({Kit::Spear, stand(at, along, {0, 0, 1})});
+		close(at, along, {at.x - 30, 33, at.z - 20}, false);
+		all.push_back({Kit::Shield, Joint::make(V3{52 - 4 * across, -34 + 26 * across, -48 + 22 * across} + down, 0, 4, -14 * (1 - across))});
+		break;
+	}
+	default:
+	{
+		// Up over the right shoulder, down across to the left, and back. Or held across.
+		const bool stick = grip == Grip::Staff;
+		const V3 rest = stick ? V3{0.86f, -0.2f, 0.42f} : V3{0.66f, -0.14f, 0.74f};
+		const V3 at = mix(mix(V3{48, 25, -20}, V3{60, 0, -18}, swing), V3{47, 17, -13}, across) + down;
+		const V3 along = mix(mix(rest, V3{0.72f, -0.68f, -0.14f}, swing), stick ? V3{0.2f, -0.95f, 0.2f} : V3{0.25f, -0.9f, 0.4f}, across);
+		const V3 edge = mix(mix(V3{0.75f, -0.5f, -0.5f}, V3{0.3f, -0.6f, -0.8f}, swing), V3{0.7f, 0, -0.7f}, across);
+		Joint held = stand(at, along, edge);
+		const Kit which = stick ? Kit::Staff : grip == Grip::Axe ? Kit::Axe : Kit::Sword;
+		if (grip == Grip::Knife) { held.x = held.x * 0.75f; held.y = held.y * 0.8f; held.z = held.z * 0.42f; held.at = held.at + held.z * 7; }
+		all.push_back({which, held});
+		close(at, along, {16 + 12 * swing, 31 - 8 * swing, -47 + 6 * across}, false);
+		if (stick && across > 0.4f) { close(at + unit(along) * 34, along, {14, -28, -40}, true); }
+		break;
+	}
+	}
+	return all;
 }
 
 Mesh gear(Gear which)
