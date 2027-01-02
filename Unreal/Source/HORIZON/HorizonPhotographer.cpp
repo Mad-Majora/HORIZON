@@ -106,12 +106,11 @@ const FView Views[] = {
 	{ TEXT("C-what-was-left"), 10.5f, FVector(0, 0, 160), -38.f, 0.f, Sky(0.25f, 0.2f), false, false, 0.f, EFind::Crime },
 	{ TEXT("T-tracks"), 8.2f, FVector(-250, 0, 165), -24.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Trail },
 	// Somebody of the town, with their hands full of Mana.
-	{ TEXT("M-somebody-casting"), 16.8f, FVector(330, 0, 150), -3.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Mage },
-	// For finding faults: how the bounced light sees the picture "S". The number says what to show: 3 all light, 8 colours, 10 what shines, 13 light from the sun and lamps, 14 bounced light.
-	{ TEXT("Z3-all-light"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
-	{ TEXT("Z8-colours"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
-	{ TEXT("Z10-shining"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
-	{ TEXT("Z14-bounced"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
+	{ TEXT("M-somebody-casting"), 16.8f, FVector(300, 0, 150), -3.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Mage },
+	// For finding faults: the picture "S" with one kind of light left out of each.
+	{ TEXT("Z0-no-bounced-light"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
+	{ TEXT("Z1-no-light-from-what-is-in-view"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
+	{ TEXT("Z2-no-lamps"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
 };
 }
@@ -653,7 +652,7 @@ bool AHorizonPhotographer::SetUpShot()
 	for (TActorIterator<AHorizonMages> Mages(GetWorld()); Mages; ++Mages)
 	{
 		Mages->ClearStage();
-		if (Caster >= 0) { Mages->Stage(Caster, static_cast<int32>(hz::School::Grow), 1.35f); }
+		if (Caster >= 0) { Mages->Stage(Caster, static_cast<int32>(hz::School::Grow), 1.05f); }
 	}
 	for (TActorIterator<AHorizonSpell> Magic(GetWorld()); Magic; ++Magic)
 	{
@@ -685,7 +684,13 @@ void AHorizonPhotographer::Tick(float DeltaTime)
 	if (Frames == 1)
 	{
 		const TCHAR* Name = Views[Shot].Name;
-		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.Visualize"))) { Var->Set(Name[0] == TEXT('Z') ? FCString::Atoi(Name + 1) : 0); }
+		const int32 Without = Name[0] == TEXT('Z') ? FCString::Atoi(Name + 1) : -1;
+		const TCHAR* const Kinds[] = { TEXT("r.Lumen.DiffuseIndirect.Allow"), TEXT("r.Lumen.ScreenProbeGather.ScreenTraces"), TEXT("ShowFlag.PointLights") };
+		for (int32 I = 0; I < UE_ARRAY_COUNT(Kinds); ++I)
+		{
+			// A show flag is 2 when nobody has touched it.
+			if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Kinds[I])) { Var->Set(Without == I ? 0 : I == 2 ? 2 : 1); }
+		}
 	}
 	if (Frames == 1 || Frames == 7)
 	{

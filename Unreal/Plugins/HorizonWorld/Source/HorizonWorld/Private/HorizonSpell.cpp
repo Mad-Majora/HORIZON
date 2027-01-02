@@ -133,6 +133,6 @@ void AHorizonSpell::Draw()
 	const hz::figure::V3 Hue = hz::weaving::colour(Work.a);
 	Light->SetVisibility(Shine > 0.01f);
 	Light->SetLightColor(FLinearColor(Hue.x, Hue.y, Hue.z));
-	Light->SetIntensity((hz::weaving::isDark(Work.a) ? 900.f : 1500.f) * Shine * (bMine ? 1.f + Day : 0.5f + 0.3f * Day));
+	Light->SetIntensity((hz::weaving::isDark(Work.a) ? 900.f : 1500.f) * Shine * (bMine ? 1.f + Day : 0.2f + 0.2f * Day));
 	Light->SetRelativeLocation(Centimetres(hz::weaving::heart(Work, Seconds)));
 }
