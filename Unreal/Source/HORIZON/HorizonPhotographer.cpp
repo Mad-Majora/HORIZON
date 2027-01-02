@@ -107,6 +107,11 @@ const FView Views[] = {
 	{ TEXT("T-tracks"), 8.2f, FVector(-250, 0, 165), -24.f, 0.f, Sky(0.3f, 0.25f), false, false, 0.f, EFind::Trail },
 	// Somebody of the town, with their hands full of Mana.
 	{ TEXT("M-somebody-casting"), 16.8f, FVector(330, 0, 150), -3.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Mage },
+	// For finding faults: how the bounced light sees the picture "S". The number says what to show: 3 all light, 8 colours, 10 what shines, 13 light from the sun and lamps, 14 bounced light.
+	{ TEXT("Z3-all-light"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
+	{ TEXT("Z8-colours"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
+	{ TEXT("Z10-shining"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
+	{ TEXT("Z14-bounced"), 10.2f, FVector(0, 0, 0), -6.f, 0.f, Sky(0.4f, 0.3f), false, false, 0.f, EFind::Ladders },
 	{ TEXT("8-first-camp"), 19.f, FVector(1900, 0, 420), -8.f, 0.f, Sky(0.2f, 0.25f), false, false, 0.f, EFind::Camp },  // last, because it changes the country
 };
 }
@@ -121,7 +126,7 @@ bool AHorizonPhotographer::Wanted()
 
 int32 AHorizonPhotographer::Pick(int32 From) const
 {
-	for (int32 I = From; I < UE_ARRAY_COUNT(Views); ++I) { if (Only.IsEmpty() || Only.Contains(FString::Chr(Views[I].Name[0]), ESearchCase::CaseSensitive)) { return I; } }
+	for (int32 I = From; I < UE_ARRAY_COUNT(Views); ++I) { if ((Only.IsEmpty() && Views[I].Name[0] != TEXT('Z')) || Only.Contains(FString::Chr(Views[I].Name[0]), ESearchCase::CaseSensitive)) { return I; } }
 	return -1;
 }
 
@@ -303,6 +308,10 @@ bool AHorizonPhotographer::SetUpShot()
 			{
 				const FVector At = P.Location + FRotator(0, Turn, 0).Vector() * View.Offset.X + FVector(0, 0, View.Offset.Z);
 				if (GetWorld()->LineTraceSingleByChannel(Hit, Chest, At, ECC_Visibility) || GetWorld()->LineTraceSingleByChannel(Hit, At, At + FVector(0, 0, 1500), ECC_Visibility)) { continue; }
+				// Nor anybody else in the way.
+				bool bHidden = false;
+				for (const FHorizonStanding& Other : Sim->GetStanding()) { bHidden |= Other.Id != P.Id && FMath::PointDistToSegment(FVector(Other.Location.X, Other.Location.Y, 0), FVector(At.X, At.Y, 0), FVector(P.Location.X, P.Location.Y, 0)) < 75.0; }
+				if (bHidden) { continue; }
 				Caster = P.Id;
 				Where = At;
 				Aim.Yaw = (P.Location - At).Rotation().Yaw;
@@ -535,7 +544,7 @@ bool AHorizonPhotographer::SetUpShot()
 			Minute = Clash.storm ? 17.f : 14.f;
 			Look(Field, Turn);
 			if (View.Name[0] == TEXT('z')) { War.part = static_cast<int8_t>(hz::WarDeed::Line); War.partSide = static_cast<int8_t>(1 - Clash.side); Minute = 15.f; }
-			if (View.Name[0] == TEXT('S')) { War.sworn = War.partSide = Clash.side; War.part = static_cast<int8_t>(hz::WarDeed::Line); Minute = 11.f; }
+			if ((View.Name[0] == TEXT('S') || View.Name[0] == TEXT('Z'))) { War.sworn = War.partSide = Clash.side; War.part = static_cast<int8_t>(hz::WarDeed::Line); Minute = 11.f; }
 			if (View.Find == EFind::Rank) { War.sworn = War.partSide = 0; War.part = static_cast<int8_t>(hz::WarDeed::Line); Minute = 9.f; }
 		}
 		if (View.Find == EFind::Road)
@@ -558,7 +567,7 @@ bool AHorizonPhotographer::SetUpShot()
 			Where = Post + FVector(-Out.Y, Out.X, 0) * 260.0 + FVector(0, 0, 165);
 			Aim.Yaw = (Post + Out * 420.0 - Where).Rotation().Yaw;
 		}
-		else if (View.Name[0] == TEXT('S') && Hosts->GetPost(Post) && Hosts->GetLadder(Base, Out))
+		else if ((View.Name[0] == TEXT('S') || View.Name[0] == TEXT('Z')) && Hosts->GetPost(Post) && Hosts->GetLadder(Base, Out))
 		{
 			// Just over the edge, looking along the wall at whoever holds it.
 			Where = Post - FVector(-Out.Y, Out.X, 0) * 170.0 + FVector(0, 0, 175);
@@ -673,6 +682,11 @@ void AHorizonPhotographer::Tick(float DeltaTime)
 		return;
 	}
 	++Frames;
+	if (Frames == 1)
+	{
+		const TCHAR* Name = Views[Shot].Name;
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.Visualize"))) { Var->Set(Name[0] == TEXT('Z') ? FCString::Atoi(Name + 1) : 0); }
+	}
 	if (Frames == 1 || Frames == 7)
 	{
 		// Light is normally worked out a little at a time. Here a night can follow a day at once, and must not keep its glow.
