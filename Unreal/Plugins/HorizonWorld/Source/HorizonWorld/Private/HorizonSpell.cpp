@@ -128,7 +128,7 @@ void AHorizonSpell::Draw()
 	// Bright enough to see by day, and not blinding at night or indoors.
 	const UHorizonTownSubsystem* Sim = GetWorld()->GetSubsystem<UHorizonTownSubsystem>();
 	const float Hour = Sim ? Sim->GetHour() : 12.f, Day = FMath::SmoothStep(5.8f, 8.f, Hour) * (1.f - FMath::SmoothStep(16.f, 18.2f, Hour)) * (Sim ? 1.f - 0.8f * Sim->GetShelter(Eye) : 1.f);
-	if (Paint) { Paint->SetScalarParameterValue(TEXT("Strength"), FMath::Lerp(5.f, 38.f, Day)); }
+	if (Paint) { Paint->SetScalarParameterValue(TEXT("Strength"), FMath::Lerp(4.f, 13.f, Day)); }
 	const float Shine = hz::weaving::shine(Seconds) * (Work.fails && Seconds > hz::weaving::Gather ? FMath::Max(0.f, 1.f - (Seconds - hz::weaving::Gather) * 2.f) : 1.f);
 	const hz::figure::V3 Hue = hz::weaving::colour(Work.a);
 	Light->SetVisibility(Shine > 0.01f);
