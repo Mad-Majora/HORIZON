@@ -8,7 +8,7 @@ namespace hz::fray
 namespace
 {
 constexpr float Deg = 57.29578f;
-constexpr int Kinds = 12;
+constexpr int Kinds = kKinds;
 
 Temper make(int kind)
 {
@@ -37,6 +37,16 @@ Temper make(int kind)
 		t.life = 3.4f; t.speed = 1.1f; t.hurry = 1.7f; t.ring = 2.6f; t.near = 2.1f; t.reach = 1.8f; t.draw = 1.05f; t.spring = 0.35f; t.leap = 0.6f; t.rest = 1.6f; t.power = 0.14f; t.bulk = 0.3f; t.tall = 1.1f; t.nerve = 2; t.gives = 28; t.hide = 0.3f; t.atOnce = 2; break;
 	case 10:  // wyrm
 		t.life = 34; t.speed = 2.6f; t.hurry = 6.2f; t.ring = 7; t.near = 5.6f; t.reach = 4.8f; t.draw = 1.25f; t.spring = 0.45f; t.leap = 1.6f; t.rest = 2; t.power = 0.45f; t.bulk = 1.4f; t.tall = 1.7f; t.nerve = 0.9f; t.gives = 60; t.hide = 0.5f; break;
+	case kRats:
+		t.life = 0.35f; t.speed = 2; t.hurry = 4.5f; t.ring = 2.3f; t.near = 1.6f; t.reach = 0.85f; t.draw = 0.35f; t.spring = 0.3f; t.leap = 1.2f; t.rest = 0.9f; t.power = 0.018f; t.bulk = 0.13f; t.tall = 0.1f; t.nerve = 0.6f; t.atOnce = 3; t.den = true; break;
+	case kBats:
+		t.life = 0.2f; t.speed = 3; t.hurry = 4; t.ring = 1.9f; t.near = 2.1f; t.reach = 0.7f; t.draw = 0.25f; t.spring = 0.45f; t.leap = 2; t.rest = 0.3f; t.power = 0.01f; t.bulk = 0.12f; t.tall = 0.05f; t.nerve = 0.4f; t.atOnce = 4; t.flies = true; t.high = 1.75f; t.den = true; break;
+	case kSpiders:  // as big as a dog, and it jumps
+		t.life = 2.6f; t.speed = 2.6f; t.hurry = 5; t.ring = 3.2f; t.near = 2.7f; t.reach = 1.25f; t.draw = 0.7f; t.spring = 0.38f; t.leap = 2.3f; t.rest = 1.3f; t.power = 0.11f; t.bulk = 0.42f; t.tall = 0.4f; t.nerve = 2; break;
+	case kDead:
+		t.life = 2.2f; t.speed = 0.9f; t.hurry = 1.3f; t.ring = 2.3f; t.near = 1.9f; t.reach = 1.65f; t.draw = 0.95f; t.spring = 0.35f; t.leap = 0.5f; t.rest = 1.5f; t.power = 0.11f; t.bulk = 0.28f; t.tall = 1.1f; t.nerve = 2; t.hide = 0.3f; t.atOnce = 2; break;
+	case kKeeper:  // it was a soldier, or somebody who had one
+		t.life = 10; t.speed = 1.3f; t.hurry = 2.6f; t.ring = 3; t.near = 2.5f; t.reach = 2.25f; t.draw = 1.05f; t.spring = 0.35f; t.leap = 0.9f; t.rest = 1.4f; t.power = 0.24f; t.bulk = 0.3f; t.tall = 1.15f; t.nerve = 2; t.hide = 0.3f; break;
 	default:  // serpent
 		t.life = 22; t.speed = 2.5f; t.hurry = 6; t.ring = 6; t.near = 5.4f; t.reach = 5; t.draw = 1.15f; t.spring = 0.4f; t.leap = 0.6f; t.rest = 2; t.power = 0.32f; t.bulk = 0.8f; t.tall = 1; t.nerve = 0.6f; t.gives = 20; t.swims = true; break;
 	}
@@ -129,7 +139,7 @@ std::vector<Blow> Fray::step(float dt, float px, float py, float raised, const G
 		a.t += dt; a.sore += dt;
 		a.pain = std::max(0.0f, a.pain - dt * k.life * 0.04f);
 		const float dx = px - a.x, dy = py - a.y, far = near0(std::hypot(dx, dy)), ux = dx / far, uy = dy / far;
-		float high = k.flies && end_ == End::None ? 7.0f : 0.0f;
+		float high = k.flies && end_ == End::None ? k.high : 0.0f;
 		switch (a.mood)
 		{
 		case Mood::Come:
@@ -156,7 +166,7 @@ std::vector<Blow> Fray::step(float dt, float px, float py, float raised, const G
 			break;
 		case Mood::Draw:
 			a.speed = 0;
-			high = k.flies ? 8.0f : 0.0f;
+			high = k.flies ? k.high * 1.1f : 0.0f;
 			face(a, dx, dy, dt, a.t < k.draw * 0.75f ? 10.0f : 3.0f);
 			if (a.t >= k.draw)
 			{
@@ -173,7 +183,7 @@ std::vector<Blow> Fray::step(float dt, float px, float py, float raised, const G
 			const bool stop = !k.charges && far < k.bulk + 0.55f;
 			if (!stop) { move(a, a.goX, a.goY, pace, dt, open); }
 			if (k.flies) { a.up = a.from * (1 - std::min(1.0f, a.t / k.spring)); high = a.up; }
-			else if (!k.charges && kind_ == 5) { a.up = 0.45f * std::sin(std::min(1.0f, a.t / k.spring) * 3.14159f); high = a.up; }
+			else if (kind_ == 5 || kind_ == kSpiders) { a.up = 0.45f * std::sin(std::min(1.0f, a.t / k.spring) * 3.14159f); high = a.up; }
 			const bool now = k.charges ? true : a.t >= k.spring * (k.flies ? 0.7f : 0.55f);
 			if (now && !a.landed && raised < 2.0f + (kind_ == 7 || kind_ == 10 ? 1.5f : 0.0f) + a.up)
 			{
@@ -189,14 +199,15 @@ std::vector<Blow> Fray::step(float dt, float px, float py, float raised, const G
 		}
 		case Mood::Rest:
 			// Open to whoever is quick. Small ones back away.
-			if (kind_ == 5 && a.t > 0.45f) { move(a, -dx, -dy, k.speed, dt, open); }
+			if ((kind_ == 5 || k.den) && a.t > 0.45f) { move(a, -dx, -dy, k.speed, dt, open); }
 			else { a.speed = 0; }
-			high = 0;
+			if (!k.den) { high = 0; }
 			face(a, dx, dy, dt, k.charges ? (a.t > 0.5f ? 6.0f : 0.5f) : 4.0f);
 			if (a.t > a.wait) { become(a, Mood::Circle, dice(0.2f, many > 1 ? 2.2f : 0.9f)); }
 			break;
 		case Mood::Flee:
-			high = k.flies ? 14.0f : 0.0f;
+			high = k.flies ? k.high * 2 : 0.0f;
+			if (k.den && a.t > 2.5f) { become(a, Mood::Gone); break; }
 			if (a.wait > 0) { a.wait -= dt; a.speed = 0; break; }
 			move(a, -dx + dy * 0.25f * a.side, -dy - dx * 0.25f * a.side, k.hurry * (a.life < k.life * 0.5f ? 0.72f : 1.0f), dt, open);
 			face(a, -dx, -dy, dt, 8);
@@ -257,5 +268,6 @@ bool Fray::hit(int who, float force, bool arrow)
 }
 
 void Fray::feast() { for (Animal& a : all) { if (a.up_() && a.mood != Mood::Flee) { become(a, Mood::Eat); a.t = dice(0, 3); } } if (end_ == End::None) { end_ = End::Left; } }
+void Fray::hold(float seconds) { for (Animal& a : all) { become(a, Mood::Circle, a.wait + seconds); } calm_ = std::max(calm_, seconds); }
 void Fray::scatter() { for (Animal& a : all) { if (a.up_() && a.mood != Mood::Flee) { become(a, Mood::Flee, dice(0, 0.3f)); } } if (end_ == End::None) { end_ = End::Left; } }
 }  // namespace hz::fray

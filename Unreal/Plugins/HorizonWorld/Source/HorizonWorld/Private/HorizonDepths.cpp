@@ -546,7 +546,16 @@ void standing(Mesh& to, V3 at, float turn, figure::Doing doing, float seed, cons
 }
 }  // namespace
 
-Litter litter(const Delve& delve, uint32_t seed, int at, const Band* band, const std::vector<int>& trapped)
+std::vector<V3> hauntSpots(const Plan& p, const Haunt& q)
+{
+	std::vector<V3> out; const Chamber& c = p.halls[ix(q.hall)]; const V3 mid = c.middle(); Dice own(static_cast<uint32_t>(q.hall) * 23 + 9);
+	if (q.kind == HauntKind::Keeper) { return {mid + V3{0, c.h * 0.18f, 0}}; }
+	const float in = q.kind == HauntKind::Rats ? 0.5f : q.kind == HauntKind::Bats ? 0.4f : q.kind == HauntKind::Spiders ? 1.3f : 1.0f, wide = q.kind == HauntKind::Dead ? 0.6f : 1.0f;
+	for (int i = 0; i < std::min<int>(q.count, 26); ++i) { const float x = own(-1, 1) * (c.w / 2 - in) * wide, y = own(-1, 1) * (c.h / 2 - in) * wide; out.push_back(mid + V3{x, y, 0}); }
+	return out;
+}
+
+Litter litter(const Delve& delve, uint32_t seed, int at, const Band* band, const std::vector<int>& trapped, int roused)
 {
 	Litter out; Mesh& m = out.things; const Plan p = plan(delve); Dice d(seed + 977);
 	using B = figure::Bit;
@@ -573,23 +582,24 @@ Litter litter(const Delve& delve, uint32_t seed, int at, const Band* band, const
 		}
 		if (q.kind != RelicKind::Stone) { blob(out.glow, own, on + V3{0.02f, 0.03f, 0.34f}, {0.011f, 0.011f, 0.011f}, 3, 5, {1, 0.85f, 0.5f}, 0.01f); }  // a mote of light over whatever can be picked up
 	}
-	for (const Haunt& q : delve.haunts)
+	for (int h = 0; h < static_cast<int>(delve.haunts.size()); ++h)
 	{
-		if (q.gone) { continue; }
+		const Haunt& q = delve.haunts[ix(h)];
+		if (q.gone || h == roused) { continue; }
+		const std::vector<V3> spots = hauntSpots(p, q);
 		const Chamber& c = p.halls[ix(q.hall)]; const V3 mid = c.middle(); Dice own(static_cast<uint32_t>(q.hall) * 17 + 5);
-		auto spot = [&](float in) { return mid + V3{own(-1, 1) * (c.w / 2 - in), own(-1, 1) * (c.h / 2 - in), 0}; };
 		switch (q.kind)
 		{
 		case HauntKind::Rats:
-			for (int i = 0; i < q.count; ++i) { const V3 s = spot(0.5f); const float a = own(0, Tau); blob(m, own, s + V3{0, 0, 0.07f}, {0.12f, 0.12f, 0.065f}, 4, 7, {0.07f, 0.055f, 0.045f}, 0.06f); blob(m, own, s + round(a, 0.13f, 0.07f), {0.055f, 0.055f, 0.045f}, 3, 6, {0.08f, 0.06f, 0.05f}, 0.05f); limb(m, s - round(a, 0.1f, -0.04f), s - round(a + 0.4f, 0.34f, -0.02f), 0.012f, 0.004f, 4, {0.2f, 0.12f, 0.1f}); for (float e : {-0.4f, 0.4f}) { blob(out.glow, own, s + round(a + e * 0.5f, 0.175f, 0.09f), {0.007f, 0.007f, 0.007f}, 2, 4, {0.9f, 0.3f, 0.1f}, 0); } }
+			for (int i = 0; i < static_cast<int>(spots.size()); ++i) { const V3 s = spots[ix(i)]; const float a = own(0, Tau); blob(m, own, s + V3{0, 0, 0.07f}, {0.12f, 0.12f, 0.065f}, 4, 7, {0.07f, 0.055f, 0.045f}, 0.06f); blob(m, own, s + round(a, 0.13f, 0.07f), {0.055f, 0.055f, 0.045f}, 3, 6, {0.08f, 0.06f, 0.05f}, 0.05f); limb(m, s - round(a, 0.1f, -0.04f), s - round(a + 0.4f, 0.34f, -0.02f), 0.012f, 0.004f, 4, {0.2f, 0.12f, 0.1f}); for (float e : {-0.4f, 0.4f}) { blob(out.glow, own, s + round(a + e * 0.5f, 0.175f, 0.09f), {0.007f, 0.007f, 0.007f}, 2, 4, {0.9f, 0.3f, 0.1f}, 0); } }
 			break;
 		case HauntKind::Bats:
-			for (int i = 0; i < std::min<int>(q.count, 26); ++i) { const V3 s = spot(0.4f) + V3{0, 0, c.tall - 0.12f}; blob(m, own, s - V3{0, 0, 0.14f}, {0.05f, 0.05f, 0.12f}, 4, 6, {0.045f, 0.035f, 0.035f}, 0.08f); for (float e : {-1.0f, 1.0f}) { leaf(m, s + V3{e * 0.02f, 0, -0.02f}, {e * 0.25f, 0, -1}, {0, 1, 0}, 0.28f, 0.1f, {0.05f, 0.035f, 0.035f}); leaf(m, s + V3{e * 0.02f, 0, -0.02f}, {e * 0.25f, 0, -1}, {0, -1, 0}, 0.28f, 0.1f, {0.05f, 0.035f, 0.035f}); } }
+			for (int i = 0; i < static_cast<int>(spots.size()); ++i) { const V3 s = spots[ix(i)] + V3{0, 0, c.tall - 0.12f}; blob(m, own, s - V3{0, 0, 0.14f}, {0.05f, 0.05f, 0.12f}, 4, 6, {0.045f, 0.035f, 0.035f}, 0.08f); for (float e : {-1.0f, 1.0f}) { leaf(m, s + V3{e * 0.02f, 0, -0.02f}, {e * 0.25f, 0, -1}, {0, 1, 0}, 0.28f, 0.1f, {0.05f, 0.035f, 0.035f}); leaf(m, s + V3{e * 0.02f, 0, -0.02f}, {e * 0.25f, 0, -1}, {0, -1, 0}, 0.28f, 0.1f, {0.05f, 0.035f, 0.035f}); } }
 			break;
 		case HauntKind::Spiders:
 			for (int i = 0; i < q.count; ++i)
 			{
-				const V3 s = spot(1.3f); const float a = own(0, Tau); const V3 hide{0.05f, 0.04f, 0.045f}; blob(m, own, s + V3{0, 0, 0.5f} - round(a, 0.28f), {0.32f, 0.32f, 0.27f}, 6, 10, hide, 0.08f); blob(m, own, s + V3{0, 0, 0.42f} + round(a, 0.12f), {0.17f, 0.17f, 0.13f}, 5, 8, hide * 1.3f, 0.06f);
+				const V3 s = spots[ix(std::min<int>(i, static_cast<int>(spots.size()) - 1))]; const float a = own(0, Tau); const V3 hide{0.05f, 0.04f, 0.045f}; blob(m, own, s + V3{0, 0, 0.5f} - round(a, 0.28f), {0.32f, 0.32f, 0.27f}, 6, 10, hide, 0.08f); blob(m, own, s + V3{0, 0, 0.42f} + round(a, 0.12f), {0.17f, 0.17f, 0.13f}, 5, 8, hide * 1.3f, 0.06f);
 				for (int l = 0; l < 8; ++l) { const float t = a + (l < 4 ? 1.0f : -1.0f) * (0.55f + 0.6f * f(l % 4)); const V3 hip = s + round(t, 0.15f, 0.42f), knee = s + round(t, 0.58f, 0.78f), foot = s + round(t + (l < 4 ? 0.08f : -0.08f), 1.0f); limb(m, hip, knee, 0.035f, 0.028f, 5, hide * 1.4f); limb(m, knee, foot, 0.028f, 0.01f, 5, hide); }
 				for (int e = 0; e < 6; ++e) { blob(out.glow, own, s + round(a + (f(e % 3) - 1) * 0.35f, 0.285f, 0.44f + 0.05f * f(e / 3)), {0.014f, 0.014f, 0.014f}, 2, 4, {0.9f, 0.12f, 0.05f}, 0); }
 			}
@@ -597,7 +607,7 @@ Litter litter(const Delve& delve, uint32_t seed, int at, const Band* band, const
 		default:
 			for (int i = 0; i < q.count; ++i)
 			{
-				const bool keeper = q.kind == HauntKind::Keeper; const V3 s = keeper ? mid + V3{0, c.h * 0.18f, 0} : mid + V3{own(-0.3f, 0.3f) * c.w, own(-0.3f, 0.3f) * c.h, 0}; const float a = std::atan2(mid.y - s.y, mid.x - s.x) + own(-0.6f, 0.6f);
+				const bool keeper = q.kind == HauntKind::Keeper; const V3 s = spots[ix(std::min<int>(i, static_cast<int>(spots.size()) - 1))]; const float a = std::atan2(mid.y - s.y, mid.x - s.x) + own(-0.6f, 0.6f);
 				const V3 flesh = keeper ? V3{0.3f, 0.34f, 0.36f} : V3{0.33f, 0.31f, 0.22f}, coat = keeper ? V3{0.07f, 0.085f, 0.12f} : V3{0.1f, 0.085f, 0.06f};
 				standing(m, s, a, keeper ? figure::Doing::Mourn : figure::Doing::Stand, f(i) + 0.3f, {{B::Torso, coat}, {B::Skirt, coat * 0.8f}, {B::UpperArm, coat}, {B::Forearm, coat * 0.9f}, {B::Hand, flesh}, {B::Shoe, flesh * 0.5f}, {B::Head, flesh}, {B::LongHair, {0.2f, 0.2f, 0.18f}}}, keeper ? 1.06f : 1.0f);
 				standing(out.glow, s, a, keeper ? figure::Doing::Mourn : figure::Doing::Stand, f(i) + 0.3f, {{B::Eyes, keeper ? V3{0.5f, 0.8f, 1.0f} : V3{0.35f, 0.9f, 0.4f}}}, keeper ? 1.06f : 1.0f);

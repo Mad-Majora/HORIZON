@@ -1191,6 +1191,12 @@ static void byHand() {
   id = first(Beast::Deer, 2); CHECK(id >= 0); beside(id); CHECK(r.rouse(id) && r.facingText().empty(), "a deer stands in nobody's way"); const float meat = house().pantry[(int)Good::Meat]; d = r.faced(id, 1, false); CHECK(d.ok && house().pantry[(int)Good::Meat] > meat);
   id = first(Beast::Bear, 1); CHECK(id >= 0); beside(id); CHECK(r.rouse(id)); const Minute t0 = r.now(); d = r.faced(id, 0, true); CHECK(!d.ok && !d.text.empty() && r.now() == t0 + 150 && r.facingText().empty() && r.playerOutside() && r.wilds().find(id)); CHECK(!r.faced(-9, 1, false).ok);
   d = r.placePlayer(0); CHECK(d.ok && !r.playerOutside()); wholeRegion(r);
+  // And under the ground. Whatever lives in the first hall is put there by hand.
+  int mark = -1; for (size_t i = 0; i < r.depths().delves.size() && mark < 0; ++i) if (r.depths().delves[i].haunts.size() && r.delveMinutes((int)i) < 900) { mark = (int)i; } CHECK(mark >= 0); const_cast<Person&>(me()).injury = 0;
+  CHECK(r.enter(mark, 0, 6).ok); Depths& w = const_cast<Depths&>(r.depths()); CHECK(w.inside == mark); Delve& v = w.delves[(size_t)mark]; CHECK(!r.deepFaced(Region::Bout::Won).ok); const auto put = [&](HauntKind k) { v.haunts[0].hall = w.at; v.haunts[0].kind = k; v.haunts[0].gone = false; w.haunt = 0; w.band = -1; };
+  put(HauntKind::Spiders); CHECK(!r.deepFacing().empty()); text.clear(); const float was = me().injury; CHECK(r.deepMauled(0.1f, text) > was); d = r.deepFaced(Region::Bout::Won); CHECK(d.ok && v.haunts[0].gone && r.deepFacing().empty() && !d.text.empty());
+  int next = -1; for (Gap& g : v.gaps) if (next < 0 && (g.a == w.at || g.b == w.at)) { g.shut = false; next = g.a == w.at ? g.b : g.a; } CHECK(next >= 0); put(HauntKind::Dead); const int here = w.at; CHECK(!r.deepSlip(here).ok); d = r.deepSlip(next); CHECK(d.ok && w.at == next && w.was == here && !v.haunts[0].gone && r.deepFacing().empty());
+  put(HauntKind::Bats); const int light = w.light; r.deepMauled(0.01f, text); CHECK(w.light < light); CHECK(r.deepFaced(Region::Bout::Fed).ok && !v.haunts[0].gone); put(HauntKind::Keeper); d = r.deepFaced(Region::Bout::Down); CHECK(!d.ok && w.inside < 0 && !r.playerOutside()); { Region z; CHECK(z.load(r.save())); CHECK(z.hash() == r.hash()); }
 }
 
 int main(int c, char** v) {

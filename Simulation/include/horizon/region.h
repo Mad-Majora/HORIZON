@@ -146,6 +146,12 @@ class Region {
   std::string delveText(int mark) const;                // from outside
   std::string hallText() const;
   std::string deepFacing() const;
+  // The same for a game that shows it: what has noticed them is fought where it stands
+  enum class Bout : uint8_t { Won, Fed, Down };
+  float deepMauled(float hit, std::string& text);       // somebody with them may take it instead. How badly hurt they are now
+  DeedResult deepSlip(int hall);                        // out through an open way while it is still coming. It stays where it lives
+  DeedResult deepThrow();                               // ok: it would rather have that. Then it is Fed
+  DeedResult deepFaced(Bout how);
 
   // Learning what cannot be learned, using it, and answering for it. magic.cpp
   DeedResult learnFrom(Id teacher);

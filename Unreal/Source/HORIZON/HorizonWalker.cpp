@@ -422,6 +422,7 @@ void AHorizonWalker::Choose(int32 Number)
 	{
 		// This one is fought, and not chosen. But they may be hungry.
 		if (Number == 3) { if (const FString Told = Beasts->ThrowFood(); !Told.IsEmpty()) { Say(Told); } }
+		else if (Number > 3) { if (const FString Told = Town->SayName(Number - 4); !Told.IsEmpty()) { Say(Told); } }
 		return;
 	}
 	if (!Threat.IsEmpty())

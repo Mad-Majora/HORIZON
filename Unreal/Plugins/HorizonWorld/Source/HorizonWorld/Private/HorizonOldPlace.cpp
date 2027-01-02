@@ -159,15 +159,19 @@ void AHorizonOldPlace::Tick(float DeltaTime)
 	uint32 Loose = HashCombine(GetTypeHash(Mark + 1), GetTypeHash(Origin));
 	for (const hz::Relic& R : Delve.relics) { Loose = HashCombine(Loose, GetTypeHash(!R.hidden && R.held == hz::Held::There)); }
 	for (const hz::Haunt& H : Delve.haunts) { Loose = HashCombine(Loose, GetTypeHash(H.gone)); }
+	// What is being fought is somebody else's to draw.
+	const bool bByHand = Sim->IsByHand();
+	const int32 Roused = bByHand ? Deep.haunt : -1;
+	Loose = HashCombine(Loose, GetTypeHash(Roused));
 	std::vector<int> Trapped;
 	for (const hz::Missing& M : Deep.missing) { if (M.delve == Mark && M.until > 0) { Trapped.push_back(M.hall); Loose = HashCombine(Loose, GetTypeHash(M.hall)); } }
-	const hz::Band* Beast = Deep.band >= 0 ? Region->wilds().find(Deep.band) : nullptr;
+	const hz::Band* Beast = Deep.band >= 0 && !bByHand ? Region->wilds().find(Deep.band) : nullptr;
 	if (Beast) { Loose = HashCombine(Loose, GetTypeHash(Deep.band * 64 + Deep.at)); }
 	Loose |= 1;
 	if (Loose != ThingsShown)
 	{
 		ThingsShown = Loose;
-		const hz::depths::Litter Made = hz::depths::litter(Delve, static_cast<uint32_t>(Mark), Deep.at, Beast, Trapped);
+		const hz::depths::Litter Made = hz::depths::litter(Delve, static_cast<uint32_t>(Mark), Deep.at, Beast, Trapped, Roused);
 		Things = Fresh(Things, Origin);
 		if (!Made.things.faces.empty()) { HorizonShapes::Lay(Things, Made.things, Paint, false); }
 		if (!Made.glow.faces.empty()) { HorizonShapes::Lay(Things, Made.glow, Shine, false); }

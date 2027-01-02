@@ -9,7 +9,9 @@
 
 namespace hz::fray
 {
-/** How one kind goes about it. In the order of hz::Beast. */
+/** What lives in the old places, after the kinds of hz::Beast and in the order of hz::HauntKind. */
+inline constexpr int kRats = 12, kBats = 13, kSpiders = 14, kDead = 15, kKeeper = 16, kKinds = 17;
+/** How one kind goes about it. In the order of hz::Beast, and then the above. */
 struct Temper
 {
 	float life = 1;      // in blows with a plain stick
@@ -27,6 +29,8 @@ struct Temper
 	float gives = 45;    // when the player is this far off, they let them go
 	float hide = 1;      // what is left of an arrow
 	int atOnce = 1;
+	float high = 7;      // where those that fly stay, above the ground
+	bool den = false;    // small things, that have a hole to go to
 	bool shy = false, charges = false, flies = false, swims = false;
 };
 const Temper& temper(int kind);
@@ -66,6 +70,8 @@ public:
 	/** They would rather eat than fight. */
 	void feast();
 	void scatter();
+	/** They all stop where they are, and wait this long before they begin. */
+	void hold(float seconds);
 
 	int kind() const { return kind_; }
 	End end() const { return end_; }

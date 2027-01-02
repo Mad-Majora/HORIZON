@@ -61,6 +61,7 @@ const FView Views[] = {
 	{ TEXT("5-glowgrass"), 21.5f, FVector(0, 0, 190), 2.f, 0.f, Sky(0.15f, 0.2f), false, false, 20.f, EFind::Glow },
 	// Kind of place, and kind of hall.
 	{ TEXT("9-cave-pool"), 11.f, FVector(2, 26, 165), -9.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
+	{ TEXT("x-spiders"), 11.f, FVector(2, 26, 165), -12.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
 	{ TEXT("a-deep-tomb"), 11.f, FVector(1, 22, 165), -9.f, 0.f, Sky(0.2f, 0.2f), false, false, 0.f, EFind::Hall },
 	{ TEXT("b-old-street"), 15.5f, FVector(0, 1, 165), -3.f, 0.f, Sky(0.3f, 0.2f), false, false, 0.f, EFind::Hall },
 	// Magic, a moment after it is cast, and a morning when the Mana has gone Dark.
@@ -224,6 +225,19 @@ bool AHorizonPhotographer::SetUpShot()
 				const bool bLong = Size.X >= Size.Y;
 				Where = Middle + FVector(bLong ? Size.X * -0.42 : Size.X * 0.12, bLong ? Size.Y * 0.12 : Size.Y * -0.42, View.Offset.Z);
 				Aim.Yaw = bLong ? -6.0 : 84.0;
+				if (View.Name[0] == TEXT('x'))
+				{
+					// And something has noticed.
+					hz::Depths& Dark = const_cast<hz::Depths&>(Region->depths());
+					hz::Delve& Den = Dark.delves[static_cast<size_t>(Dark.inside)];
+					if (Den.haunts.empty()) { Den.haunts.push_back({}); }
+					hz::Haunt& Who = Den.haunts[0];
+					Who.kind = hz::HauntKind::Spiders;
+					Who.count = 3;
+					Who.hall = Dark.at = static_cast<int16_t>(H);
+					Who.gone = false;
+					Dark.haunt = 0;
+				}
 				break;
 			}
 		}
@@ -454,6 +468,7 @@ bool AHorizonPhotographer::SetUpShot()
 	{
 		Beasts->SetPeace(true);
 		Beasts->Forget();
+		if (View.Name[0] == TEXT('x')) { Beasts->SetPeace(false); }
 		if (View.Find != EFind::Wolves && View.Find != EFind::Bear) { continue; }
 		float Turn = 0.f;
 		for (TActorIterator<AHorizonHosts> Hosts(GetWorld()); Hosts; ++Hosts) { Where = Hosts->GetField(Sim->GetHomeIndex(), Turn); }

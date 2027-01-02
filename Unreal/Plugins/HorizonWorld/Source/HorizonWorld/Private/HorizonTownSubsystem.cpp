@@ -248,7 +248,8 @@ void UHorizonTownSubsystem::PlacePlayer(const FVector& Feet, bool bCareful)
 		const int32 To = Halls ? Halls->hallAt({ static_cast<float>(Spot.X), static_cast<float>(Spot.Y), static_cast<float>(Spot.Z) }) : -1;
 		if (Move || To < 0 || To == Hall) { return; }
 		++Changes;
-		const hz::DeedResult Told = Region->step(To, bCareful);
+		const bool bFacing = Region->depths().haunt >= 0 || Region->depths().band >= 0;
+		const hz::DeedResult Told = bFacing && bByHand ? Region->deepSlip(To) : Region->step(To, bCareful);
 		Region->sync();
 		if (Told.ok && Region->depths().inside == Inside && Region->depths().at == To) { Hall = To; }
 		else if (Region->depths().inside == Inside) { Hall = -1; }  // turned back at the threshold
@@ -711,7 +712,8 @@ FVector UHorizonTownSubsystem::KeepInHall(const FVector& Feet) const
 	const hz::Depths& W = Region->depths();
 	const hz::depths::Chamber& C = Halls->halls[static_cast<size_t>(W.at)];
 	const FVector Origin = GetHallOrigin(), Spot = (Feet - Origin) / 100.0;
-	const bool bFacing = W.haunt >= 0 || W.band >= 0;
+	// Whoever fights with their own hands may also run on their own feet.
+	const bool bFacing = !bByHand && (W.haunt >= 0 || W.band >= 0);
 	// On the steps to another level, and not fallen through the floor.
 	const int32 In = Halls->hallAt({ static_cast<float>(Spot.X), static_cast<float>(Spot.Y), static_cast<float>(Spot.Z) });
 	if (!bFacing && In >= 0 && Spot.Z > Halls->halls[static_cast<size_t>(In)].floor - 0.3) { return Feet; }
@@ -965,6 +967,42 @@ FString UHorizonTownSubsystem::Faced(int32 Band, int32 Felled, bool bDown)
 	const FString Told = ToF(Region->faced(Band, Felled, bDown).text);
 	Region->sync();
 	return Told;
+}
+
+float UHorizonTownSubsystem::DeepMauled(float Hit, FString& OutTold)
+{
+	if (!Region) { return 0.f; }
+	std::string Told;
+	const float Hurt = Region->deepMauled(Hit, Told);
+	OutTold = ToF(Told).TrimStart();
+	return Hurt;
+}
+
+FString UHorizonTownSubsystem::DeepThrow(bool& bOutTaken)
+{
+	bOutTaken = false;
+	if (!Region) { return FString(); }
+	const hz::DeedResult Told = Region->deepThrow();
+	bOutTaken = Told.ok;
+	return ToF(Told.text);
+}
+
+FString UHorizonTownSubsystem::DeepFaced(int32 How)
+{
+	if (!Region) { return FString(); }
+	++Changes;
+	const FString Told = ToF(Region->deepFaced(static_cast<hz::Region::Bout>(How)).text);
+	Region->sync();
+	Attend();
+	return Told;
+}
+
+bool UHorizonTownSubsystem::IsInHall(const FVector& Feet, float Rim) const
+{
+	if (!IsInside() || !Halls) { return false; }
+	const hz::depths::Chamber& C = Halls->halls[static_cast<size_t>(Region->depths().at)];
+	const FVector Spot = (Feet - GetHallOrigin()) / 100.0;
+	return Spot.X > C.x + Rim && Spot.X < C.x + C.w - Rim && Spot.Y > C.y + Rim && Spot.Y < C.y + C.h - Rim;
 }
 
 float UHorizonTownSubsystem::GetInjury() const

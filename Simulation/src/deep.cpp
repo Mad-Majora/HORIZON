@@ -405,6 +405,38 @@ DeedResult Region::stand(Stance s) {
   return {ok, text};
 }
 
+float Region::deepMauled(float hit, std::string& text) {
+  Depths& w = *depths_; if (w.inside < 0 || player_ < 0) return 0; Delving g(*this); text += g.wound(hit);
+  if (w.haunt >= 0 && g.here().haunts[ix(w.haunt)].kind == HauntKind::Bats) w.light = std::max(0, w.light - 6);
+  return g.me().injury;
+}
+DeedResult Region::deepSlip(int hall) {
+  sync(); Depths& w = *depths_; if (w.inside < 0 || (w.haunt < 0 && w.band < 0)) return {false, "Nothing has noticed you."};
+  { Delving g(*this); bool open = false; for (const Gap& q : g.here().gaps) open = open || (!q.shut && ((q.a == w.at && q.b == hall) || (q.b == w.at && q.a == hall))); if (!open) return {false, "You can't get there from here."};
+    w.was = w.at; w.at = static_cast<int16_t>(hall); g.see(hall); w.haunt = w.band = -1; w.nerve = std::min(100.0f, w.nerve + 1); g.burn(5); }
+  advance(2); return {true, "It doesn't follow you out of there."};
+}
+DeedResult Region::deepThrow() {
+  Depths& w = *depths_; if (w.inside < 0 || player_ < 0 || (w.haunt < 0 && w.band < 0)) return {false, "Nothing has noticed you."};
+  Delving g(*this); Town& c = at(player_); Household& mine = c.houseOf(c.P(c.player_)); int food = -1; for (Good f : {Good::Meat, Good::Fish, Good::Bread}) if (food < 0 && mine.pantry[static_cast<int>(f)] >= 1) food = static_cast<int>(f); if (food < 0) return {false, "You have nothing to throw."};
+  mine.pantry[food] -= 1; return g.rng.chance(deepOdds(Stance::Feed)) ? DeedResult{true, ""} : DeedResult{false, "It doesn't want food."};
+}
+DeedResult Region::deepFaced(Bout how) {
+  sync(); Depths& w = *depths_; if (w.inside < 0 || (w.haunt < 0 && w.band < 0)) return {false, "Nothing has noticed you."};
+  std::string text; bool out = false;
+  { Delving g(*this); Haunt* q = w.haunt >= 0 ? &g.here().haunts[ix(w.haunt)] : nullptr;
+    if (how == Bout::Down) { text = "You go down." + g.collapse(); out = true; }
+    else if (how == Bout::Won) {
+      w.nerve = std::min(100.0f, w.nerve + (q && q->kind <= HauntKind::Bats ? 1.0f : 5.0f));
+      if (q) { q->gone = true; text = q->kind == HauntKind::Rats ? "The last of them goes down a hole." : q->kind == HauntKind::Bats ? "They pour out over your head and away." : q->kind == HauntKind::Spiders ? "It folds up on itself like a hand closing. You wait a while before you go near it." : q->kind == HauntKind::Dead ? "They come apart as if they had only been waiting for someone to do it." : "There is only an old coat, and some bones, and quiet."; }
+      else { w.slain.push_back(cullBand(w.band)); text = "You are still standing, and nothing else is."; }
+      w.haunt = w.band = -1; }
+    else { if (q && q->kind == HauntKind::Rats) q->gone = true; w.haunt = w.band = -1; text = "It goes for the food, and forgets about you."; }
+    g.burn(5); }
+  advance(5); if (out) text += goHome();
+  return {how != Bout::Down, text};
+}
+
 // The restless dead can be put down with a name, if you have found out whose it was.
 std::vector<int32_t> Region::namesKnown() const {
   std::vector<int32_t> v; const Depths& w = *depths_; if (w.inside < 0) return v;

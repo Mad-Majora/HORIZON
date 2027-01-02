@@ -44,7 +44,9 @@ Built build(const Delve& delve, MarkKind kind, uint32_t seed);
 
 /** What can be taken, what moves about, and who is lying there. Band is the animal that has noticed the player in hall `at`, or null. */
 struct Litter { Mesh things, glow; };
-Litter litter(const Delve& delve, uint32_t seed, int at, const Band* band, const std::vector<int>& trapped);
+Litter litter(const Delve& delve, uint32_t seed, int at, const Band* band, const std::vector<int>& trapped, int roused = -1);
+/** Where each of them is in its hall. The one that is roused is drawn by whoever moves it. */
+std::vector<V3> hauntSpots(const Plan& plan, const Haunt& haunt);
 /** Where one of the relics lies. */
 V3 relicSpot(const Plan& plan, const Delve& delve, int relic);
 }  // namespace hz::depths

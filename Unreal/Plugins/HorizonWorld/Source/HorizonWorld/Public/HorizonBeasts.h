@@ -5,6 +5,7 @@
 #include "HorizonCrowd.h"
 #include "HorizonFray.h"
 #include "HorizonHost.h"
+#include "HorizonVermin.h"
 #include "HorizonNoise.h"
 #include "HorizonBeasts.generated.h"
 
@@ -12,7 +13,7 @@ class AHorizonCountryside;
 class AHorizonSound;
 
 /**
- * Wild animals that have noticed the player, or that the player has gone for. They come out of the country around them,
+ * Wild animals, or whatever lives in the old places, that have noticed the player, or that the player has gone for. They come out of the country around them,
  * fight by the rules in HorizonFray, and go back to it. The simulation is told how it ended.
  */
 UCLASS()
@@ -71,7 +72,7 @@ private:
 	TArray<FLook> Looks;
 	TArray<int32> Whiches;  // which animal of its band each one is
 	TArray<FHorizonCrowd> Kinds[hz::figure::Limbs];
-	FHorizonCrowd Kits[hz::host::Kits];
+	FHorizonCrowd Kits[hz::host::Kits], Bits[hz::figure::Bits], Vermin[hz::vermin::Parts];
 	UPROPERTY() TObjectPtr<UMaterialInterface> Skin;
 	TWeakObjectPtr<AHorizonCountryside> Land;
 	TWeakObjectPtr<AHorizonSound> Sound;
@@ -82,10 +83,16 @@ private:
 	FRotator Look = FRotator::ZeroRotator;
 	int32 Band = -1, Drawn = 0, Blows = 0, Blocked = 0, Howls = 0;
 	float Age = 0.f, Ready = 0.f, SinceStrike = 9.f, Raised = 0.f, FakeInjury = 0.f, UntilLook = 0.f, UntilGrowl = 0.f, UntilHelp = 0.f, Seconds = 0.f;
+	bool bDeep = false;
+	float Floor = 0.f;
 	bool bOn = false, bSettled = false, bPeace = false, bGuard = false, bHurt = false, bFallen = false, bWarned = false;
 
 	/** Takes over a band from the countryside. */
 	bool Begin(int32 Which);
+	/** Takes over whatever has noticed the player in an old place. */
+	void BeginDeep();
+	void DrawSmall(const hz::fray::Animal& Who, const FLook& Self, const FTransform& Whole, float Seed, const FLinearColor& Tint);
+	void DrawDead(const hz::fray::Animal& Who, const FLook& Self, const FTransform& Whole, float Seed, float Sore);
 	bool CanFight() const;
 	void Settle(bool bDown);
 	void Fight(float DeltaTime);
