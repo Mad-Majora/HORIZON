@@ -18,7 +18,7 @@ struct Vec3
 	float length() const { return std::sqrt(dot(*this)); }
 };
 
-class Sheet
+class Cloth  // no other type may be called this: two that share a full name also share their destructor, whichever the linker picks
 {
 public:
 	int cols = 0, rows = 0;  // points across and down

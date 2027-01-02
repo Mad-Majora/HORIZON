@@ -23,7 +23,7 @@ public:
 	bool bLaundry = false;
 
 private:
-	hz::Sheet Sheet;
+	hz::Cloth Sheet;
 	TArray<FVector> Points, Normals;
 	TArray<FVector2D> Marks;
 	TArray<FColor> NoColors;
