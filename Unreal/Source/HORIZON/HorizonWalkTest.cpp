@@ -718,7 +718,7 @@ bool FHorizonWalkTest::RunTest(const FString& Parameters)
 				{
 					const FHorizonStanding Other = Sim->GetStanding()[K];
 					const hz::Person& P = Sim->GetTown()->people()[static_cast<size_t>(Other.Id)];
-					if (Sim->GetTown()->age(P) < 20 || Other.bWalking || P.trait[hz::Courage] < 0.f) { continue; }
+					if (P.business < 0 || Other.bWalking || P.trait[hz::Courage] < 0.f) { continue; }
 					const FHorizonStanding* There = &Other;
 					bool bRoom = false;
 					for (int32 Round = 0; Round < 360 && !bRoom; Round += 45) { bRoom = Me->TeleportTo(There->Location + FRotator(0, Round, 0).Vector() * 130.0 + FVector(0, 0, Half + 5.f), Facing); }
